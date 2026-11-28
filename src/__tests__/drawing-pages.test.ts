@@ -12,6 +12,7 @@ import {
   canRemovePage,
   docForPage,
   drawingSetupOf,
+  assignPatchPages,
   frameForPage,
   groupPageReferences,
   listPages,
@@ -25,7 +26,15 @@ import {
   zoneOf,
 } from "@/lib/diagram/pages";
 import { buildMultifilarCommands, syncMultifilarCommands } from "@/lib/diagram/multifilar";
-import { diagramToSvg } from "@/lib/diagram/export-svg";
+import { diagramToSvg, wrapLabel } from "@/lib/diagram/export-svg";
+import { symbolSvgPaths } from "@/lib/diagram/render/symbol-svg";
+import { markAllUnconfirmed } from "@/lib/diagram/unconfirmed-params";
+import {
+  collectDrawingPages,
+  rasterScale,
+  svgSize,
+  toPrintPalette,
+} from "@/lib/diagram/export-pages-pdf";
 
 const EXTRA: Record<string, Record<string, unknown>> = {
   breaker: { in_A: 20, curve: "C", poles: 3 },
@@ -275,5 +284,152 @@ describe("folhas de desenho", () => {
     expect(marks).toHaveLength(1);
     expect(marks[0].count).toBe(2);
     expect(marks[0].label).toMatch(/^→ M1 \/2\.\d+ · M2 \/2\.\d+$/);
+  });
+
+  it("IA: equipamento novo vai para a folha de quem ele se liga", () => {
+    const { doc, p2 } = twoPageDoc();
+    const k = makeNode({
+      id: "k9",
+      sheet: "unifilar",
+      params: params("breaker", "Q9"),
+      position: { x: 0, y: 0 },
+    });
+    const m = makeNode({
+      id: "m9",
+      sheet: "unifilar",
+      params: params("motor", "M9"),
+      position: { x: 0, y: 0 },
+    });
+    const solo = makeNode({
+      id: "s9",
+      sheet: "unifilar",
+      params: params("motor", "M8"),
+      position: { x: 0, y: 0 },
+    });
+    const patch = {
+      addNodes: [k, m, solo],
+      addEdges: [
+        { source: "q1", target: "k9" },
+        { source: "k9", target: "m9" },
+      ],
+    };
+    const out = assignPatchPages(doc, patch, {});
+    const byId = Object.fromEntries(out.addNodes.map((n) => [n.id, n.page]));
+    expect(byId.k9).toBe(p2);
+    expect(byId.m9).toBe(p2);
+    expect(byId.s9).toBeUndefined();
+
+    const active = assignPatchPages(doc, { addNodes: [solo], addEdges: [] }, { unifilar: p2 });
+    expect(active.addNodes[0].page).toBe(p2);
+    // Ligado à folha 1: fica sem `page`, mesmo com outra folha ativa.
+    const toP1 = assignPatchPages(
+      doc,
+      { addNodes: [solo], addEdges: [{ source: "q0", target: "s9" }] },
+      { unifilar: p2 },
+    );
+    expect(toP1.addNodes[0].page).toBeUndefined();
+    // Sem nós novos: mesmo objeto.
+    const empty = { addNodes: [], addEdges: [] };
+    expect(assignPatchPages(doc, empty, { unifilar: p2 })).toBe(empty);
+  });
+
+  it("PDF: lista só folhas com conteúdo e usa cores de impressão", () => {
+    const { doc } = twoPageDoc();
+    let d = doc;
+    const { setup } = withAddedPage(d, "unifilar", "Vazia");
+    d = run(d, { type: "UpdateDrawingSetup", from: d.metadata.drawing, to: setup });
+    expect(collectDrawingPages(d).map((p) => [p.sheet, p.number])).toEqual([
+      ["unifilar", 1],
+      ["unifilar", 2],
+    ]);
+    const withMf = buildMultifilarCommands(d).reduce(applyCommand, d);
+    expect(collectDrawingPages(withMf).filter((p) => p.sheet === "multifilar")).toHaveLength(2);
+
+    const svg = diagramToSvg(d, "unifilar", DEFAULT_PAGE_ID);
+    const print = toPrintPalette(svg);
+    expect(print).not.toContain("#0b0f17");
+    expect(print).not.toContain('fill="url(#grid)"');
+    expect(print).toContain("#ffffff");
+    expect(print).toContain('id="title-block"');
+    const size = svgSize(svg);
+    expect(size.width).toBeGreaterThanOrEqual(420 * 4);
+    expect(rasterScale(size) * Math.max(size.width, size.height)).toBeLessThanOrEqual(4200.001);
+    expect(rasterScale({ width: 10, height: 10 })).toBe(4);
+  });
+
+  it("SVG/PDF usa os mesmos símbolos IEC do canvas", () => {
+    for (const kind of [
+      "breaker",
+      "contactor",
+      "thermal_relay",
+      "motor",
+      "transformer",
+      "busbar",
+      "vfd",
+    ] as const) {
+      const paths = symbolSvgPaths(kind, "#000");
+      expect(paths).toMatch(/^<path d="M/);
+      expect(paths).not.toMatch(/NaN|undefined/);
+    }
+    // Contator: arco de retenção do desenho do canvas.
+    expect(symbolSvgPaths("contactor", "#000")).toMatch(/A3 3 0 0 1/);
+    // Barramento com traço grosso como no canvas.
+    expect(symbolSvgPaths("busbar", "#000")).toContain('stroke-width="5.5"');
+
+    const svg = diagramToSvg(baseDoc(), "unifilar");
+    expect(svg).not.toMatch(/>BREA<|>MOTO</);
+    expect(svg).toContain("Q0");
+  });
+
+  it("barramento: tensão/corrente não confirmadas ficam fora da prancha", () => {
+    const doc = baseDoc();
+    const bus = makeNode({
+      id: "bb",
+      sheet: "unifilar",
+      params: NodeParamsSchema.parse({
+        kind: "busbar",
+        tag: "BB1",
+        voltage_V: 380,
+        current_A: 250,
+      }) as NodeParams,
+      position: { x: 2000, y: 2100 },
+    });
+    const confirmed = run(doc, { type: "AddNode", node: bus });
+    expect(diagramToSvg(confirmed, "unifilar")).toContain("BB1 · 380 V / 250 A");
+    const pending = run(doc, {
+      type: "AddNode",
+      node: { ...bus, params: markAllUnconfirmed(bus.params) as NodeParams },
+    });
+    const svg = diagramToSvg(pending, "unifilar");
+    expect(svg).toContain(">BB1<");
+    expect(svg).not.toContain("250 A");
+  });
+
+  it("prancha: rótulo longo em linhas curtas e sem repetir a tensão do barramento", () => {
+    expect(wrapLabel("Misturador caixa separação de metais 201")).toEqual([
+      "Misturador caixa",
+      "separação de",
+      "metais 201",
+    ]);
+    expect(
+      wrapLabel("a b c d e f g h i j k l m n o p q r s t u v w x y z a b c d", 6, 2),
+    ).toHaveLength(2);
+    expect(wrapLabel("")).toEqual([]);
+
+    const bus = makeNode({
+      id: "bb",
+      sheet: "unifilar",
+      label: "Barramento 380 V",
+      params: NodeParamsSchema.parse({
+        kind: "busbar",
+        tag: "BB1",
+        voltage_V: 380,
+        current_A: 250,
+      }) as NodeParams,
+      position: { x: 2000, y: 2100 },
+    });
+    const svg = diagramToSvg(run(baseDoc(), { type: "AddNode", node: bus }), "unifilar");
+    expect(svg).toContain("BB1 Barramento 380 V · 250 A");
+    expect(svg).not.toMatch(/380 V · 380 V/);
   });
 });

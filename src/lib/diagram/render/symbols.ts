@@ -1,15 +1,26 @@
-// Biblioteca mínima de símbolos IEC 60617 desenhados com PIXI.Graphics.
-// Cada função desenha em coordenadas locais (origem no centro do símbolo).
-// Cor única (currentColor) — overlays/labels via HTML.
+// Biblioteca mínima de símbolos IEC 60617.
+// Cada função desenha em coordenadas locais (origem no centro do símbolo) numa
+// "caneta" (`SymbolPen`): no canvas é o PIXI.Graphics; na exportação SVG/PDF é
+// o `SvgSymbolPen` (symbol-svg.ts) — o MESMO desenho nos dois.
 import { Graphics } from "pixi.js";
 import { CANVAS_PALETTE } from "./palette";
 import type { NodeKind } from "../schema";
 
 export const SYMBOL_SIZE = 56; // grid lógico
 
-type Draw = (g: Graphics) => void;
+/** Subconjunto do PIXI.Graphics usado pelos símbolos. */
+export interface SymbolPen {
+  moveTo(x: number, y: number): SymbolPen;
+  lineTo(x: number, y: number): SymbolPen;
+  circle(x: number, y: number, radius: number): SymbolPen;
+  rect(x: number, y: number, w: number, h: number): SymbolPen;
+  arc(cx: number, cy: number, radius: number, startAngle: number, endAngle: number): SymbolPen;
+  stroke(style: { width: number; color: number }): SymbolPen;
+}
 
-const stroke = (g: Graphics) => g.stroke({ width: 1.6, color: CANVAS_PALETTE.symbol });
+type Draw = (g: SymbolPen) => void;
+
+const stroke = (g: SymbolPen) => g.stroke({ width: 1.6, color: CANVAS_PALETTE.symbol });
 
 const breaker: Draw = (g) => {
   // Disjuntor IEC 60617 vertical/bidirecional com terminais de contato
@@ -248,7 +259,7 @@ const ccm: Draw = (g) => {
   stroke(g);
 };
 
-const instrumentBubble = (g: Graphics) => {
+const instrumentBubble = (g: SymbolPen) => {
   g.circle(0, 0, 11);
   stroke(g);
 };
@@ -320,6 +331,11 @@ const REGISTRY: Partial<Record<NodeKind, Draw>> = {
 
 export function drawSymbol(kind: NodeKind): Graphics {
   const g = new Graphics();
-  (REGISTRY[kind] ?? generic)(g);
+  drawSymbolWith(kind, g);
   return g;
+}
+
+/** Desenha o símbolo do tipo em qualquer caneta (canvas ou SVG). */
+export function drawSymbolWith(kind: NodeKind, pen: SymbolPen): void {
+  (REGISTRY[kind] ?? generic)(pen);
 }

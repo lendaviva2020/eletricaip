@@ -788,6 +788,18 @@ export function WebglCanvas({ sheet, projectId }: Props) {
     }
   }, [doc, projectId, listBomFn, t]);
 
+  const handleExportSheetsPdf = useCallback(async () => {
+    try {
+      const { exportDrawingPagesPdf } = await import("@/lib/diagram/export-pages-pdf");
+      const safe = (doc.metadata.title || "projeto").replace(/[^a-z0-9-_]+/gi, "_").slice(0, 60);
+      const count = await exportDrawingPagesPdf(doc, `${safe}_folhas.pdf`);
+      toast.success(t("drawingPages.pdfDone", { n: count }));
+      setExportMenuOpen(false);
+    } catch (err) {
+      toast.error((err as Error).message);
+    }
+  }, [doc, t]);
+
   // Transição de abas Unifilar <-> Multifilar com sincronização bidirecional
   const handleSwitchTab = useCallback(
     (targetSheet: SheetKind) => {
@@ -1071,6 +1083,19 @@ export function WebglCanvas({ sheet, projectId }: Props) {
                     <div className="font-semibold">Memorial de Cálculo PDF</div>
                     <div className="text-[10px] text-muted-foreground">
                       NBR 5410 com BOM e cabos
+                    </div>
+                  </div>
+                </button>
+                <button
+                  onClick={handleExportSheetsPdf}
+                  data-testid="export-sheets-pdf"
+                  className="flex w-full items-center gap-2 rounded px-2.5 py-2 text-left hover:bg-[#1c2b44] text-foreground"
+                >
+                  <DownloadSimple className="h-4 w-4 text-[#38bdf8]" />
+                  <div>
+                    <div className="font-semibold">{t("drawingPages.pdfTitle")}</div>
+                    <div className="text-[10px] text-muted-foreground">
+                      {t("drawingPages.pdfHint")}
                     </div>
                   </div>
                 </button>

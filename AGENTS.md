@@ -1661,4 +1661,11 @@ O módulo de Diagrama Unifilar e Conectividade Elétrica é o núcleo de distrib
 - **SVG** exporta a folha ativa com moldura, zonas, carimbo e referências (tudo escapado). O "selo ElétricAi · CAD Elétrico" fixo foi removido.
 - **Dados inventados removidos do cabeçalho do canvas**: título "MCC-01_REFORCO", "FOLHA 01/03" e "380V / 60Hz" fixos. O diálogo "Configurações técnicas" era falso (tensão/frequência/normas sem efeito e escrita direta em `doc.metadata.title`, que é estado congelado) — removido; a engrenagem abre o carimbo.
 - Verificado em E2E no projeto de demonstração (desktop e Pixel 7, sem erros): nova folha, mover 4 ramais (seleção em área) para a folha 2, referências nos dois lados, carimbo preenchido. Testes: `drawing-pages.test.ts`.
-- Pendente: PDF com várias folhas; a IA cria equipamentos sempre na folha 1.
+
+### PDF das folhas, símbolos IEC na exportação e IA por folha (2026-11-28, 35ª rodada)
+
+- **PDF das folhas** (`lib/diagram/export-pages-pdf.ts`, menu Exportar → "PDF das folhas"): uma página por folha com conteúdo (unifilar e depois multifilar), no formato da prancha (A4–A1 paisagem), com moldura, zonas, carimbo e referências. Cada página é o MESMO SVG da exportação vetorial em cores de impressão (`toPrintPalette`: fundo branco, sem grade), rasterizado no navegador (lado maior ≈ 4200 px, `rasterScale`). Verificado em E2E: 2 folhas A3 no projeto de demonstração.
+- **Símbolos IEC na exportação SVG/PDF**: a exportação desenhava caixas com "BREA"/"MOTO". Agora `symbols.ts` desenha numa caneta (`SymbolPen`) — Pixi no canvas, `SvgSymbolPen` (`render/symbol-svg.ts`) na exportação: o MESMO símbolo nos dois. Traçado igual ao canvas (porta visual `resolveVisualPort`, `routeOrthogonalEdge` com desvio de equipamentos e pontos de derivação). Rótulo = `nodeDisplayLabel` (tag em destaque, descrição em até 3 linhas curtas, halo no fundo). Barramento: tensão/corrente só se confirmadas (`params.unconfirmed`) e sem repetir o que já está no rótulo.
+- **Moldura**: ancorada a 20 px e mais próxima do conteúdo (folga 20 mm à esquerda, 12 mm no topo) — sobrava faixa vazia em cima e as cargas caíam sobre o carimbo.
+- **IA por folha** (`assignPatchPages`, aplicado no `applyAiPatch`): equipamento criado pela IA vai para a folha do equipamento existente a que se liga (seguindo cadeias de nós novos); sem ligação, para a folha ativa.
+- Testes: `drawing-pages.test.ts` (17).

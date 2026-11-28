@@ -627,6 +627,9 @@ export const ptBR = {
     save: "Salvar",
     cancel: "Cancelar",
     exportPage: "SVG da folha (com carimbo)",
+    pdfTitle: "PDF das folhas",
+    pdfHint: "Todas as folhas com moldura e carimbo, para impressão",
+    pdfDone: "PDF gerado com {n} folha(s).",
   },
   canvasToolbar: {
     canvasUnifilar: "Canvas Unifilar",

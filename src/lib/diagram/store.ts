@@ -7,6 +7,7 @@ import { applyCommand, buildAiPatchCommand, cmd, invertCommand, type Command } f
 import { emptyHistory, popRedo, popUndo, pushHistory, type History } from "./history";
 import { createEmptyDoc } from "./model";
 import { sanitizeAiPatch } from "./ai-patch-sanitizer";
+import { assignPatchPages } from "./pages";
 import type { AiDiagramPatch, DiagramDoc, Position, SheetKind } from "./schema";
 
 export const GRID_SIZE = 25;
@@ -93,8 +94,10 @@ export const useDiagramStore = create<DiagramState>()(
       // Saneia contra o doc ATUAL: o usuário pode ter editado o diagrama enquanto
       // a IA respondia (IDs novos colidindo, nós já removidos). Sem isso, o
       // Ctrl+Z de um nó sobrescrito apagava o equipamento original.
-      const { patch: safe, warnings } = sanitizeAiPatch(doc, patch);
+      const { patch: sanitized, warnings } = sanitizeAiPatch(doc, patch);
       if (warnings.length > 0) console.warn("[applyAiPatch] patch saneado:", warnings);
+      // Equipamento novo vai para a folha de quem ele se liga (senão, a folha ativa).
+      const safe = assignPatchPages(doc, sanitized, get().activePageBySheet);
       get().dispatch(buildAiPatchCommand(doc, safe));
     },
 

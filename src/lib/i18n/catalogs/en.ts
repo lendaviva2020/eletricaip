@@ -624,6 +624,9 @@ export const en: TranslationCatalog = {
     save: "Save",
     cancel: "Cancel",
     exportPage: "Sheet SVG (with title block)",
+    pdfTitle: "Sheets PDF",
+    pdfHint: "Every sheet with frame and title block, ready to print",
+    pdfDone: "PDF created with {n} sheet(s).",
   },
   canvasToolbar: {
     canvasUnifilar: "Single-Line Canvas",

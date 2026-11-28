@@ -8,7 +8,7 @@
 //    ("→ Q1 /2.4": equipamento, folha e coluna da zona na outra folha).
 //  * Moldura e zonas pelos formatos ABNT NBR 10068 / ISO 5457 (paisagem).
 //  * Carimbo (NBR 10582): só o que o usuário informou; campo vazio fica em branco.
-import { findPort, getPorts, rotatePort } from "./render/ports";
+import { resolveVisualPort, rotatePort } from "./render/ports";
 import type {
   DiagramDoc,
   DiagramEdge,
@@ -231,7 +231,11 @@ function boundsOf(nodes: ReadonlyArray<DiagramNode>): {
   return { minX, minY, maxX, maxY };
 }
 
-const FRAME_ANCHOR = 100;
+/** Grade de ancoragem da moldura: pequena para não sobrar faixa vazia, estável na edição. */
+const FRAME_ANCHOR = 20;
+/** Folga entre a faixa de zonas e o primeiro equipamento (mm): cabe o rótulo/ligação. */
+const CONTENT_LEAD_LEFT_MM = 20;
+const CONTENT_LEAD_TOP_MM = 12;
 
 /**
  * Moldura da folha posicionada pelo conteúdo: canto ancorado numa grade de
@@ -248,11 +252,10 @@ export function frameForPage(
   const height = f.heightMm * PX_PER_MM;
   const nodes = Object.values(doc.nodes).filter((n) => n.sheet === sheet && pageIdOf(n) === pageId);
   const b = boundsOf(nodes);
-  const lead = (MARGIN_LEFT_MM + 30) * PX_PER_MM;
-  const x = b ? Math.floor((b.minX - lead) / FRAME_ANCHOR) * FRAME_ANCHOR : 1500;
-  const y = b
-    ? Math.floor((b.minY - (MARGIN_MM + 30) * PX_PER_MM) / FRAME_ANCHOR) * FRAME_ANCHOR
-    : 1500;
+  const leadX = (MARGIN_LEFT_MM + ZONE_BAND_MM + CONTENT_LEAD_LEFT_MM) * PX_PER_MM;
+  const leadY = (MARGIN_MM + ZONE_BAND_MM + CONTENT_LEAD_TOP_MM) * PX_PER_MM;
+  const x = b ? Math.floor((b.minX - leadX) / FRAME_ANCHOR) * FRAME_ANCHOR : 1500;
+  const y = b ? Math.floor((b.minY - leadY) / FRAME_ANCHOR) * FRAME_ANCHOR : 1500;
   const inner = {
     x: x + MARGIN_LEFT_MM * PX_PER_MM,
     y: y + MARGIN_MM * PX_PER_MM,
@@ -381,9 +384,13 @@ export interface PageReference {
   label: string;
 }
 
-function portWorld(node: DiagramNode, portId: string | undefined): { x: number; y: number } {
-  const kind = node.params.kind as Parameters<typeof getPorts>[0];
-  const port = findPort(kind, portId) ?? getPorts(kind)[0];
+/** Porta como o canvas resolve (id visual, papel de origem/destino, rotação). */
+function portWorld(
+  node: DiagramNode,
+  portId: string | undefined,
+  role: "source" | "target",
+): { x: number; y: number } {
+  const port = resolveVisualPort(node.params.kind, portId, role, node.params);
   if (!port) return { ...node.position };
   const local = rotatePort(port, node.rotation ?? 0);
   return { x: node.position.x + local.x, y: node.position.y + local.y };
@@ -418,15 +425,15 @@ export function pageReferences(doc: DiagramDoc, sheet: SheetKind, pageId: string
     const pa = pageIdOf(a);
     const pb = pageIdOf(b);
     if (pa === pb) continue;
-    const pairs: Array<[DiagramNode, string | undefined, DiagramNode]> = [];
-    if (pa === pageId) pairs.push([a, e.sourcePort, b]);
-    if (pb === pageId) pairs.push([b, e.targetPort, a]);
-    for (const [local, port, remote] of pairs) {
+    const pairs: Array<[DiagramNode, string | undefined, DiagramNode, "source" | "target"]> = [];
+    if (pa === pageId) pairs.push([a, e.sourcePort, b, "source"]);
+    if (pb === pageId) pairs.push([b, e.targetPort, a, "target"]);
+    for (const [local, port, remote, role] of pairs) {
       const remotePage = pageIdOf(remote);
       const zone = zoneOf(frameOf(remotePage), remote.position);
       const number = numberOf.get(remotePage) ?? 0;
       const tag = nodeDisplayTag(remote);
-      const at = portWorld(local, port);
+      const at = portWorld(local, port, role);
       const dx = at.x - local.position.x;
       const dy = at.y - local.position.y;
       const dir: PageReference["dir"] =
@@ -556,3 +563,76 @@ export function titleBlockCells(
 
 export const TITLE_BLOCK_ROWS = 5;
 export const TITLE_BLOCK_COLS = 4;
+
+// ===== Equipamento criado pela IA =====
+
+/**
+ * Folha dos nós que a IA cria: a do equipamento existente ao qual cada um se
+ * liga (seguindo cadeias de nós novos), senão a folha ativa do tipo. Nó que já
+ * vem com `page` válido é respeitado. Folha 1 = sem `page` (como os antigos).
+ */
+export function assignPatchPages<
+  P extends {
+    addNodes: ReadonlyArray<DiagramNode>;
+    addEdges: ReadonlyArray<Pick<DiagramEdge, "source" | "target">>;
+  },
+>(doc: DiagramDoc, patch: P, activePageBySheet: Partial<Record<SheetKind, string>>): P {
+  if (patch.addNodes.length === 0) return patch;
+  const newIds = new Set(patch.addNodes.map((n) => n.id));
+  const pageOf = new Map<string, string>();
+  for (const n of patch.addNodes) if (n.page) pageOf.set(n.id, n.page);
+
+  const neighbors = new Map<string, string[]>();
+  const link = (a: string, b: string) => {
+    const list = neighbors.get(a);
+    if (list) list.push(b);
+    else neighbors.set(a, [b]);
+  };
+  for (const e of patch.addEdges) {
+    link(e.source, e.target);
+    link(e.target, e.source);
+  }
+
+  // Propaga a folha a partir dos equipamentos existentes (BFS pelos nós novos).
+  const queue: string[] = [];
+  for (const id of newIds) {
+    if (pageOf.has(id)) {
+      queue.push(id);
+      continue;
+    }
+    const sheet = patch.addNodes.find((n) => n.id === id)?.sheet;
+    for (const other of neighbors.get(id) ?? []) {
+      const existing = doc.nodes[other];
+      if (existing && !newIds.has(other) && existing.sheet === sheet) {
+        pageOf.set(id, pageIdOf(existing));
+        queue.push(id);
+        break;
+      }
+    }
+  }
+  while (queue.length > 0) {
+    const id = queue.shift() as string;
+    const page = pageOf.get(id) as string;
+    for (const other of neighbors.get(id) ?? []) {
+      if (newIds.has(other) && !pageOf.has(other)) {
+        pageOf.set(other, page);
+        queue.push(other);
+      }
+    }
+  }
+
+  let changed = false;
+  const addNodes = patch.addNodes.map((n) => {
+    const page = pageOf.get(n.id) ?? activePageBySheet[n.sheet] ?? DEFAULT_PAGE_ID;
+    const want = page === DEFAULT_PAGE_ID ? undefined : page;
+    if (n.page === want) return n;
+    changed = true;
+    if (!want) {
+      const { page: _drop, ...rest } = n;
+      void _drop;
+      return rest as DiagramNode;
+    }
+    return { ...n, page: want };
+  });
+  return changed ? { ...patch, addNodes } : patch;
+}
