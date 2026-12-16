@@ -14,6 +14,7 @@ import {
   Gear,
   FolderOpen,
   Cube,
+  BookOpenText,
 } from "@phosphor-icons/react";
 import { BrandBolt } from "@/components/brand-bolt";
 import { cn } from "@/lib/utils";
@@ -27,6 +28,7 @@ const items = [
   { title: "Analytics", url: "/analytics", icon: ChartBar },
   { title: "Cálculos", url: "/calculations", icon: Calculator },
   { title: "Clientes", url: "/clients", icon: Users },
+  { title: "Documentos", url: "/documents", icon: BookOpenText },
   { title: "Configurações", url: "/settings", icon: Gear },
 ];
 

@@ -4,6 +4,7 @@ import { CircleNotch } from "@phosphor-icons/react";
 import { supabase } from "@/integrations/supabase/client";
 import { AuthShell, Input } from "./login";
 import { passwordPolicyError } from "@/lib/security/password-policy";
+import { checkAuthRateLimit } from "@/lib/auth-rate-limit.functions";
 
 export const Route = createFileRoute("/reset-password")({
   head: () => ({ meta: [{ title: "Nova senha - EletricAI" }] }),
@@ -32,6 +33,11 @@ function ResetPage() {
     if (password !== confirm) return setError("As senhas não coincidem.");
     setError("");
     setLoading(true);
+    const rl = await checkAuthRateLimit({ data: { action: "reset-password" } }).catch(() => null);
+    if (rl && !rl.allowed) {
+      setLoading(false);
+      return setError(`Muitas tentativas. Tente novamente em ${rl.retryAfterSeconds}s.`);
+    }
     const { error } = await supabase.auth.updateUser({ password });
     setLoading(false);
     if (error) return setError(error.message);

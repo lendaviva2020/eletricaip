@@ -7,24 +7,36 @@
  *  - código ambíguo (2+ fabricantes no catálogo e BOM sem fabricante) não é
  *    preenchido;
  *  - só preço em BRL (a BOM é em reais; não há conversão de moeda);
- *  - por padrão não sobrescreve preço já digitado.
+ *  - por padrão não sobrescreve preço já digitado;
+ *  - num casamento único, completa fabricante e descrição que estiverem em
+ *    branco no item (nunca sobrescreve o que o usuário já escreveu).
  */
 export interface BomPricingItem {
   readonly id: string;
   readonly part_number: string | null;
   readonly manufacturer: string | null;
+  readonly description?: string | null;
   readonly unit_price_brl: number | null;
 }
 
 export interface CatalogPriceEntry {
   readonly manufacturer: string;
   readonly part_number: string;
+  readonly description?: string | null;
   readonly unit_price: number | null;
   readonly currency: string | null;
 }
 
+/** Campos copiados de um casamento único. O código da peça não muda: é a chave. */
+export interface BomCatalogUpdate {
+  readonly id: string;
+  readonly unitPriceBRL?: number;
+  readonly manufacturer?: string;
+  readonly description?: string;
+}
+
 export interface BomPricingPlan {
-  readonly updates: ReadonlyArray<{ id: string; unitPriceBRL: number }>;
+  readonly updates: ReadonlyArray<BomCatalogUpdate>;
   readonly notFound: number;
   readonly ambiguous: number;
   readonly otherCurrency: number;
@@ -33,6 +45,7 @@ export interface BomPricingPlan {
 }
 
 const norm = (s: string | null | undefined) => (s ?? "").trim().toLowerCase();
+const trimmed = (s: string | null | undefined) => (s ?? "").trim();
 
 export function planBomPricing(
   items: readonly BomPricingItem[],
@@ -48,7 +61,7 @@ export function planBomPricing(
     byPart.set(key, list);
   }
 
-  const updates: { id: string; unitPriceBRL: number }[] = [];
+  const updates: BomCatalogUpdate[] = [];
   let notFound = 0;
   let ambiguous = 0;
   let otherCurrency = 0;
@@ -81,7 +94,21 @@ export function planBomPricing(
       otherCurrency++;
       continue;
     }
-    updates.push({ id: item.id, unitPriceBRL: Math.round(entry.unit_price * 100) / 100 });
+
+    const manufacturer = trimmed(entry.manufacturer);
+    const description = trimmed(entry.description);
+    const update: {
+      id: string;
+      unitPriceBRL?: number;
+      manufacturer?: string;
+      description?: string;
+    } = {
+      id: item.id,
+      unitPriceBRL: Math.round(entry.unit_price * 100) / 100,
+    };
+    if (!trimmed(item.manufacturer) && manufacturer) update.manufacturer = manufacturer;
+    if (!trimmed(item.description) && description) update.description = description;
+    updates.push(update);
   }
 
   return { updates, notFound, ambiguous, otherCurrency, withoutPrice, keptExisting };

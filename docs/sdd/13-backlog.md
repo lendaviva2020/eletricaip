@@ -87,6 +87,14 @@ Cada item tem ID estável (referenciado por commits e PRs). Não remova IDs — 
 - **#INV-01** Wire `/invite/:token` ao RPC `accept_invite`
 - **#ONB-01** Tour guiado pós-criação de tenant — ✅ `components/onboarding-tour.tsx` (overlay 6 passos: Welcome → Unifilar → Ladder → FBD → SCADA → Fim, ativando cada modo) + gatilho via `markTourPending()` no `/onboarding` após `createProject`; flags `eletricai:tour-pending` / `eletricai:tour-seen:v1` no localStorage. Cobertura: `onboarding-tour.test.tsx`
 
+## Fase 7 — Documentos, BOM e hardening (2026-12-16)
+
+- **#DOC-01** ✅ Tela `/documents` com tabelas `knowledge_*`: upload de arquivo texto (≤ 1 MB) ou conteúdo colado, divisão determinística em trechos (`lib/documents/chunking.ts`), busca por trecho, exclusão em cascata, escrita admin/engineer. Cobertura: `documents-knowledge.test.ts`.
+- **#DOC-02** ❌ OCR/PDF, armazenamento binário em `files`/`file_versions` e embeddings para busca semântica (fora do escopo de #DOC-01).
+- **#BOM-02** ✅ BOM ← catálogo completa fabricante e descrição em branco no casamento único em BRL, sem sobrescrever dados do usuário. Cobertura: `legal-seo-bom-xref.test.tsx`.
+- **#AUTH-01** ✅ `/reset-password` passa por `checkAuthRateLimit` (`action: "reset-password"`), completando o RISK-006; limites nativos do Supabase seguem não verificados.
+- **#TEST-01** ✅ `src/test/setup-env.ts` + `vitest.config.ts` suprem `localStorage` no jsdom (Node 25+), corrigindo a suíte completa.
+
 ## Transversais
 
 - **#R-01** `workspace.tsx` aceita `?projectId=:id` e hidrata stores

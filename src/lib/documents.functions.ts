@@ -1,0 +1,270 @@
+/**
+ * Documentos e manuais da organização (tabelas `knowledge_documents` e
+ * `knowledge_chunks`, já existentes no banco).
+ *
+ * Toda leitura/escrita usa o cliente Supabase do usuário (RLS isola o tenant);
+ * o servidor repete a checagem de papel para devolver 403 claro antes de tocar
+ * no banco. Escrita restrita a admin/engineer (igual às policies RLS); leitura para membros.
+ * Os trechos são gerados no servidor a partir do texto normalizado
+ * (`lib/documents/chunking`), sem inventar conteúdo nem gerar embeddings.
+ */
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+import { requireSupabaseAuth, type AuthContext } from "@/integrations/supabase/auth-middleware";
+import {
+  DOCUMENT_MAX_CHARS,
+  normalizeDocumentText,
+  splitIntoChunks,
+} from "@/lib/documents/chunking";
+
+// Mesmo conjunto das policies RLS de escrita em knowledge_* (admin/engineer).
+const MANAGE_ROLES = new Set(["admin", "engineer"]);
+
+interface DocumentsAccess {
+  db: AuthContext["supabase"];
+  tenantId: string;
+  canManage: boolean;
+}
+
+async function resolveAccess(ctx: AuthContext): Promise<DocumentsAccess> {
+  const db = ctx.supabase;
+  const { data: profile, error: pErr } = await db
+    .from("profiles")
+    .select("tenant_id")
+    .eq("id", ctx.userId)
+    .maybeSingle();
+  if (pErr) throw new Response("Falha ao identificar a organização.", { status: 500 });
+  const tenantId = profile?.tenant_id;
+  if (!tenantId) throw new Response("Forbidden: nenhuma organização ativa.", { status: 403 });
+
+  const { data: membership, error: mErr } = await db
+    .from("tenant_memberships")
+    .select("role")
+    .eq("tenant_id", tenantId)
+    .eq("user_id", ctx.userId)
+    .maybeSingle();
+  if (mErr) throw new Response("Falha ao verificar o papel na organização.", { status: 500 });
+  const role = membership?.role;
+  if (!role) throw new Response("Forbidden: sem vínculo com a organização.", { status: 403 });
+  return { db, tenantId, canManage: MANAGE_ROLES.has(role) };
+}
+
+function requireManage(access: DocumentsAccess): void {
+  if (!access.canManage) {
+    throw new Response("Forbidden: apenas admin ou engineer alteram documentos.", {
+      status: 403,
+    });
+  }
+}
+
+function documentTitle(metadata: unknown, fallback: string): string {
+  if (metadata && typeof metadata === "object" && !Array.isArray(metadata)) {
+    const raw = (metadata as Record<string, unknown>).title;
+    if (typeof raw === "string" && raw.trim()) return raw.trim().slice(0, 160);
+  }
+  return fallback;
+}
+
+function chunkIndex(metadata: unknown): number | null {
+  if (metadata && typeof metadata === "object" && !Array.isArray(metadata)) {
+    const raw = (metadata as Record<string, unknown>).index;
+    if (typeof raw === "number" && Number.isFinite(raw)) return raw;
+  }
+  return null;
+}
+
+function sanitizeSearch(s: string): string {
+  return s
+    .trim()
+    .replace(/[,().\\*"'%_]/g, "")
+    .slice(0, 120);
+}
+
+export const listKnowledgeDocuments = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const access = await resolveAccess(context as unknown as AuthContext);
+    const { data: docs, error } = await access.db
+      .from("knowledge_documents")
+      .select("id, source_type, source_id, metadata, created_at")
+      .eq("tenant_id", access.tenantId)
+      .order("created_at", { ascending: false })
+      .limit(200);
+    if (error) throw new Response(error.message, { status: 500 });
+
+    const ids = (docs ?? []).map((d) => d.id);
+    const counts = new Map<string, number>();
+    if (ids.length > 0) {
+      const { data: chunks, error: cErr } = await access.db
+        .from("knowledge_chunks")
+        .select("document_id")
+        .in("document_id", ids);
+      if (cErr) throw new Response(cErr.message, { status: 500 });
+      for (const c of chunks ?? []) {
+        counts.set(c.document_id, (counts.get(c.document_id) ?? 0) + 1);
+      }
+    }
+
+    return {
+      canManage: access.canManage,
+      documents: (docs ?? []).map((d) => ({
+        id: d.id,
+        title: documentTitle(d.metadata, d.source_id || "Documento"),
+        sourceType: d.source_type,
+        sourceId: d.source_id,
+        createdAt: d.created_at,
+        chunkCount: counts.get(d.id) ?? 0,
+      })),
+    };
+  });
+
+export const createKnowledgeDocument = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) =>
+    z
+      .object({
+        title: z.string().trim().min(1).max(160),
+        content: z.string().min(1).max(DOCUMENT_MAX_CHARS),
+        fileName: z.string().trim().max(200).optional(),
+      })
+      .parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    const access = await resolveAccess(context as unknown as AuthContext);
+    requireManage(access);
+
+    const normalized = normalizeDocumentText(data.content);
+    const chunks = splitIntoChunks(normalized);
+    if (chunks.length === 0) {
+      throw new Response("Documento vazio.", { status: 400 });
+    }
+
+    const fileName = data.fileName?.trim() || null;
+    const { data: doc, error } = await access.db
+      .from("knowledge_documents")
+      .insert({
+        tenant_id: access.tenantId,
+        content: normalized,
+        source_type: fileName ? "upload" : "manual",
+        source_id: fileName,
+        metadata: { title: data.title, chunkCount: chunks.length },
+      })
+      .select("id")
+      .single();
+    if (error || !doc) {
+      throw new Response(error?.message ?? "Falha ao salvar documento.", { status: 500 });
+    }
+
+    const { error: chunkErr } = await access.db.from("knowledge_chunks").insert(
+      chunks.map((c) => ({
+        document_id: doc.id,
+        chunk_text: c.text,
+        metadata: { index: c.index, title: data.title },
+      })),
+    );
+    if (chunkErr) {
+      // Desfaz o documento para não deixar registro sem trechos pesquisáveis.
+      await access.db
+        .from("knowledge_documents")
+        .delete()
+        .eq("id", doc.id)
+        .eq("tenant_id", access.tenantId);
+      throw new Response(chunkErr.message, { status: 500 });
+    }
+
+    return { id: doc.id, chunks: chunks.length };
+  });
+
+export const deleteKnowledgeDocument = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => z.object({ id: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }) => {
+    const access = await resolveAccess(context as unknown as AuthContext);
+    requireManage(access);
+
+    const { data: doc, error: docErr } = await access.db
+      .from("knowledge_documents")
+      .select("id")
+      .eq("id", data.id)
+      .eq("tenant_id", access.tenantId)
+      .maybeSingle();
+    if (docErr) throw new Response(docErr.message, { status: 500 });
+    if (!doc) throw new Response("Documento não encontrado.", { status: 404 });
+
+    // Trechos primeiro; se falharem, o documento permanece íntegro.
+    const { error: chunkErr } = await access.db
+      .from("knowledge_chunks")
+      .delete()
+      .eq("document_id", data.id);
+    if (chunkErr) throw new Response(chunkErr.message, { status: 500 });
+
+    const { error: delErr } = await access.db
+      .from("knowledge_documents")
+      .delete()
+      .eq("id", data.id)
+      .eq("tenant_id", access.tenantId);
+    if (delErr) throw new Response(delErr.message, { status: 500 });
+
+    return { deleted: true };
+  });
+
+export const searchKnowledgeDocuments = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) =>
+    z
+      .object({
+        query: z.string().trim().min(1).max(120),
+        limit: z.number().int().min(1).max(50).default(20),
+      })
+      .parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    const access = await resolveAccess(context as unknown as AuthContext);
+    const term = sanitizeSearch(data.query);
+    if (!term) return { results: [] };
+
+    const { data: chunks, error } = await access.db
+      .from("knowledge_chunks")
+      .select("id, document_id, chunk_text, metadata")
+      .ilike("chunk_text", `%${term}%`)
+      .limit(data.limit);
+    if (error) throw new Response(error.message, { status: 500 });
+
+    const docIds = Array.from(new Set((chunks ?? []).map((c) => c.document_id)));
+    const docsById = new Map<
+      string,
+      { title: string; sourceId: string | null; createdAt: string }
+    >();
+    if (docIds.length > 0) {
+      const { data: docs, error: docErr } = await access.db
+        .from("knowledge_documents")
+        .select("id, tenant_id, source_id, metadata, created_at")
+        .in("id", docIds)
+        .eq("tenant_id", access.tenantId);
+      if (docErr) throw new Response(docErr.message, { status: 500 });
+      for (const d of docs ?? []) {
+        docsById.set(d.id, {
+          title: documentTitle(d.metadata, d.source_id || "Documento"),
+          sourceId: d.source_id,
+          createdAt: d.created_at,
+        });
+      }
+    }
+
+    return {
+      results: (chunks ?? []).flatMap((c) => {
+        const doc = docsById.get(c.document_id);
+        if (!doc) return [];
+        return [
+          {
+            chunkId: c.id,
+            documentId: c.document_id,
+            title: doc.title,
+            chunkText: c.chunk_text,
+            chunkIndex: chunkIndex(c.metadata),
+            createdAt: doc.createdAt,
+          },
+        ];
+      }),
+    };
+  });

@@ -86,6 +86,11 @@ export function CommandPalette() {
             <span>Catálogo Técnico</span>
             <CommandShortcut>/catalog</CommandShortcut>
           </CommandItem>
+          <CommandItem onSelect={() => runCommand(() => router.navigate({ to: "/documents" }))}>
+            <BookOpen className="mr-2 h-4 w-4 text-muted-foreground" />
+            <span>Documentos e manuais</span>
+            <CommandShortcut>/documents</CommandShortcut>
+          </CommandItem>
           <CommandItem onSelect={() => runCommand(() => router.navigate({ to: "/ai" }))}>
             <Sparkle className="mr-2 h-4 w-4 text-primary" />
             <span>IA Industrial</span>

@@ -1,7 +1,7 @@
 ---
 status: living-document
 owner: equipe
-last_review: 2026-06-24
+last_review: 2026-12-16
 ---
 
 # 12 · Painel de Auditoria de Status
@@ -21,8 +21,9 @@ Legenda: ✅ done · 🟡 partial (gaps) · ❌ missing · 🔒 manual
 | `/login` · `/signup` · `/forgot-password` · `/reset-password` · `/onboarding`           | *                        | ✅     | —                                                    |
 | `/dashboard` · `/projects` · `/projects/:id/bom` · `/projects/:id/export`               | *                        | ✅     | —                                                    |
 | `/workspace`                                                                            | `workspace.tsx`          | ✅     | `?projectId=` aceito e hidrata stores                |
-| `/digital-twin`                                                                         | `digital-twin.tsx`       | ✅     | Auto-seed via `seedDigitalTwinDemo`                  |
-| `/ai` · `/chat` · `/analytics` · `/catalog` · `/clients` · `/clients/:id` · `/realtime` | *                        | ✅     | Analytics ainda usa mocks (#AI-03)                   |
+| `/digital-twin`                                                                         | removido                 | ✅ done | Módulo removido (`drop_digital_twin_module`)          |
+| `/ai` · `/chat` · `/analytics` · `/catalog` · `/clients` · `/clients/:id` · `/realtime` | *                        | ✅     | Analytics usa `getAiUsageSummary` e telemetria reais (#AI-03 concluído) |
+| `/documents`                                                                            | `documents.tsx`          | ✅     | Documentos/manuais em `knowledge_documents`/`knowledge_chunks`; upload texto ≤ 1 MB, busca por trecho, escrita admin/engineer; OCR/PDF pendente |
 | `/invite/:token`                                                                        | `invite.$token.tsx`      | ✅     | Wire `acceptInviteByToken` → RPC `accept_invite`     |
 | `/settings` + subrotas                                                                  | `settings.*.tsx`         | ✅     | 14 cards funcionais, com guards de `isPlatformAdmin` |
 | `/settings/protocols`                                                                   | `settings.protocols.tsx` | ✅     | OPC-UA/Modbus/MQTT via `tenant_settings`             |

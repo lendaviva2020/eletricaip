@@ -96,7 +96,7 @@ describe("BOM ← catálogo da empresa", () => {
       catalog,
     );
     expect(plan.updates).toEqual([
-      { id: "1", unitPriceBRL: 321.45 },
+      { id: "1", unitPriceBRL: 321.45, manufacturer: "Siemens" },
       { id: "2", unitPriceBRL: 99.9 },
     ]);
     expect(plan).toMatchObject({
@@ -106,6 +106,53 @@ describe("BOM ← catálogo da empresa", () => {
       notFound: 1,
       keptExisting: 1,
     });
+  });
+
+  it("completa fabricante e descrição em branco sem sobrescrever o texto do usuário", () => {
+    const plan = planBomPricing(
+      [
+        {
+          id: "a",
+          part_number: "CWB9",
+          manufacturer: null,
+          description: null,
+          unit_price_brl: null,
+        },
+        {
+          id: "b",
+          part_number: "CWB9",
+          manufacturer: null,
+          description: "Meu texto",
+          unit_price_brl: null,
+        },
+        {
+          id: "c",
+          part_number: "CWB9",
+          manufacturer: "WEG",
+          description: "  ",
+          unit_price_brl: null,
+        },
+      ],
+      [
+        {
+          manufacturer: "WEG",
+          part_number: "CWB9",
+          description: "Disjuntor motor 9 A",
+          unit_price: 99.9,
+          currency: "BRL",
+        },
+      ],
+    );
+    expect(plan.updates).toEqual([
+      {
+        id: "a",
+        unitPriceBRL: 99.9,
+        manufacturer: "WEG",
+        description: "Disjuntor motor 9 A",
+      },
+      { id: "b", unitPriceBRL: 99.9, manufacturer: "WEG" },
+      { id: "c", unitPriceBRL: 99.9, description: "Disjuntor motor 9 A" },
+    ]);
   });
 
   it("com 'sobrescrever', atualiza preço já digitado", () => {

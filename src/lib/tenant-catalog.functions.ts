@@ -528,7 +528,7 @@ export const applyCatalogPricesToBom = createServerFn({ method: "POST" })
 
     const { data: bomRows, error: bomErr } = await ctx.supabase
       .from("project_bom_items")
-      .select("id, part_number, manufacturer, unit_price_brl")
+      .select("id, part_number, manufacturer, description, unit_price_brl")
       .eq("project_id", data.projectId);
     if (bomErr) throw new Response(bomErr.message, { status: 500 });
     const items = z
@@ -537,6 +537,7 @@ export const applyCatalogPricesToBom = createServerFn({ method: "POST" })
           id: z.string(),
           part_number: z.string().nullable(),
           manufacturer: z.string().nullable(),
+          description: z.string().nullable().optional(),
           unit_price_brl: z
             .union([z.number(), z.string()])
             .nullable()
@@ -557,7 +558,7 @@ export const applyCatalogPricesToBom = createServerFn({ method: "POST" })
 
     const { data: catRows, error: catErr } = await access.db
       .from(TABLE)
-      .select("manufacturer, part_number, unit_price, currency")
+      .select("manufacturer, part_number, description, unit_price, currency")
       .eq("tenant_id", access.tenantId);
     if (isMissingTable(catErr)) {
       throw new Response("Catálogo da empresa ainda não ativado no banco.", { status: 409 });
@@ -568,6 +569,7 @@ export const applyCatalogPricesToBom = createServerFn({ method: "POST" })
         z.object({
           manufacturer: z.string(),
           part_number: z.string(),
+          description: z.string().nullable().optional(),
           unit_price: z
             .union([z.number(), z.string()])
             .nullable()
@@ -582,9 +584,18 @@ export const applyCatalogPricesToBom = createServerFn({ method: "POST" })
 
     let updated = 0;
     for (const u of plan.updates) {
+      const patch: {
+        unit_price_brl?: number;
+        manufacturer?: string;
+        description?: string;
+      } = {};
+      if (u.unitPriceBRL !== undefined) patch.unit_price_brl = u.unitPriceBRL;
+      if (u.manufacturer !== undefined) patch.manufacturer = u.manufacturer;
+      if (u.description !== undefined) patch.description = u.description;
+      if (Object.keys(patch).length === 0) continue;
       const { error } = await ctx.supabase
         .from("project_bom_items")
-        .update({ unit_price_brl: u.unitPriceBRL })
+        .update(patch)
         .eq("id", u.id)
         .eq("project_id", data.projectId);
       if (!error) updated++;

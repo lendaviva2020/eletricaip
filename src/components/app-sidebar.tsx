@@ -2,6 +2,7 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import {
   Calculator,
   SquaresFour,
+  BookOpenText,
   FolderOpen as FolderOpenIcon,
   Cpu,
   ChartBar,
@@ -45,6 +46,7 @@ const items: NavItem[] = [
   { key: "analytics", defaultTitle: "Analytics", url: "/analytics", icon: ChartBar },
   { key: "calculations", defaultTitle: "Cálculos", url: "/calculations", icon: Calculator },
   { key: "clients", defaultTitle: "Clientes", url: "/clients", icon: Users },
+  { key: "documents", defaultTitle: "Documentos", url: "/documents", icon: BookOpenText },
   { key: "settings", defaultTitle: "Configurações", url: "/settings", icon: Gear },
 ];
 

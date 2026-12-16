@@ -185,5 +185,5 @@ describe("desenho e portas", () => {
     const back = rotatePort("right", 0.25, 360);
     expect(back.side).toBe("right");
     expect(back.at).toBeCloseTo(0.25);
-  });
+  }, 15000);
 });

@@ -35,7 +35,7 @@ Legenda: ✅ funcional com dados reais · 🟡 funcional com lacunas · 🔴 dad
 | Realtime/IoT | ✅ | Depende de dispositivos cadastrados (hoje 0 no banco) |
 | Catálogo | ✅ | **Catálogo da empresa** (`tenant_catalog_items`, RLS por organização) começa vazio; o cliente escolhe: cadastro manual, planilha CSV/XLSX ou busca na API gratuita da Mouser (preço/estoque reais, reconsultados no servidor, botão "Atualizar preços"). Ativar a Mouser: `MOUSER_API_KEY` na Vercel. Catálogo global da plataforma segue vazio e só aparece quando tiver itens |
 | IA (arquiteto/chat) | 🟡 | 🔴 **base normativa vazia** (`normative_chunks` = 0) e busca que **nunca encontrava palavras acentuadas** (`ai-architect.functions.ts:406-420`) — corrigido nesta rodada |
-| Documentos/manuais | ⚪ | Tabelas `knowledge_*` existem, sem tela de upload |
+| Documentos/manuais | ✅ | Tela `/documents` (2026-12-16): upload de texto/arquivo `.txt/.md/.csv/.json` ou colar conteúdo, divisão determinística em trechos (`lib/documents/chunking.ts`), busca por trecho e exclusão; usa as tabelas `knowledge_documents`/`knowledge_chunks` existentes. Escrita restrita a admin/engineer (igual à RLS); extração de PDF/OCR e indexação por embeddings seguem fora de escopo |
 
 ## 3. Executado nesta rodada
 
@@ -46,15 +46,22 @@ Legenda: ✅ funcional com dados reais · 🟡 funcional com lacunas · 🔴 dad
 5. Busca funcionando nas barras de PLC e SCADA e na biblioteca do FB Electric Studio.
 6. IA: base normativa EletricAI (resumos técnicos próprios, sem reproduzir texto de norma) e busca insensível a acento.
 
+### Rodada 2026-12-16 (documentos, BOM←catálogo, reset e testes)
+
+1. **Documentos/manuais** (`/documents`, `lib/documents/chunking.ts`, `lib/documents.functions.ts`): upload de arquivo de texto (≤ 1 MB) ou cola de conteúdo, normalização e trechos determinísticos, busca por trecho, lista com contagem e exclusão em cascata lógica (trechos primeiro). Auth + papel admin/engineer na escrita; RLS do tenant em leitura/escrita. Entrada em sidebar, menu mobile e command palette.
+2. **BOM ← catálogo da empresa**: além do preço BRL, casamento único agora completa `manufacturer` e `description` quando estão em branco no item (nunca sobrescreve texto do usuário); servidor seleciona/valida/grava os três campos.
+3. **Reset de senha**: `/reset-password` passa por `checkAuthRateLimit({ action: "reset-password" })` antes de `updateUser`, fechando a lacuna do RISK-006.
+4. **Testes**: `src/test/setup-env.ts` fornece `localStorage` em memória no jsdom (Node 25+ expõe global experimental indefinido que quebrava 42 testes em 10 arquivos); `vitest.config.ts` registra o setup. Testes novos em `documents-knowledge.test.ts` e casos extras em `legal-seo-bom-xref.test.tsx`.
+
 ## 4. Próximas etapas (ordem recomendada)
 
 | # | Item | Por quê | Depende de você? |
 |---|---|---|---|
-| 1 | ~~Catálogo real~~ — feito (2026-11-16): catálogo por empresa + Mouser. Pendente: criar a chave gratuita da Mouser e configurar `MOUSER_API_KEY`; ligar o BOM ao catálogo da empresa | BOM com preço real | Só a chave da Mouser |
-| 2 | Referência cruzada dentro do editor Ladder | Ver contatos de cada bobina enquanto programa | Não |
-| 3 | Unifilar com várias folhas e carimbo | Projetos grandes e documentação de entrega | Não |
-| 4 | Tela de documentos/manuais (upload + busca) | Usa as tabelas `knowledge_*` já existentes | Não |
-| 5 | Política RLS exigindo `aal2` para quem tem MFA | Fecha o MFA no acesso direto ao banco | Não |
+| 1 | ~~Catálogo real~~ — feito (2026-11-16): catálogo por empresa + Mouser. Pendente: criar a chave gratuita da Mouser e configurar `MOUSER_API_KEY`; ~~ligar o BOM ao catálogo da empresa~~ — feito (2026-11-16, ampliado 2026-12-16 com fabricante/descrição) | BOM com preço real | Só a chave da Mouser |
+| 2 | ~~Referência cruzada dentro do editor Ladder~~ — feito (2026-11-16: `ladder-xref-panel.tsx`) | Ver contatos de cada bobina enquanto programa | Não |
+| 3 | ~~Unifilar com várias folhas e carimbo~~ — feito (2026-11-21: `drawing-pages.test.ts`, PDF das folhas) | Projetos grandes e documentação de entrega | Não |
+| 4 | ~~Tela de documentos/manuais (upload + busca)~~ — feito (2026-12-16: `/documents`, texto/arquivo texto; PDF/OCR fora de escopo) | Usa as tabelas `knowledge_*` já existentes | Não |
+| 5 | Política RLS exigindo `aal2` para quem tem MFA | Fecha o MFA no acesso direto ao banco | Não (exige migration — não criada nesta rodada) |
 | 6 | Proteção contra senhas vazadas | Exige plano Pro do Supabase | **Sim** — plano |
-| 7 | Fusão das 57 regras RLS duplicadas, tabela por tabela | Desempenho, sem mudar quem vê o quê | Não |
-| 8 | Regenerar `types.ts` do banco e remover `untyped()` | Tipagem real das tabelas novas | Não |
+| 7 | Fusão das 57 regras RLS duplicadas, tabela por tabela | Desempenho, sem mudar quem vê o quê | Não (exige migration — não criada nesta rodada) |
+| 8 | ~~Regenerar `types.ts` do banco e remover `untyped()`~~ — feito (2026-11-21, 33ª rodada; sem `untyped(` no `src/`) | Tipagem real das tabelas novas | Não |

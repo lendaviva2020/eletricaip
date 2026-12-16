@@ -7,7 +7,7 @@
 title: Segurança
 status: in-progress
 owner: platform
-last_review: 2026-05-27
+last_review: 2026-12-16
 ---
 
 # 10. Segurança
@@ -43,6 +43,7 @@ last_review: 2026-05-27
 - IA: `consume_ai_credits` consome quota mensal por operação.
 - IoT ingest: `ingest_iot_reading` valida `api_key` com `sha256` e scope `iot:ingest`.
 - (Pendente #SEC-05) Rate limit burst por IP em endpoints públicos.
+- Auth (login/signup/forgot/reset): `checkAuthRateLimit` (bucket `auth`, 5/15 min por IP) antes das chamadas ao Supabase Auth; com Upstash indisponível cai para limite local por instância.
 
 ## 10.6 Auditoria
 
