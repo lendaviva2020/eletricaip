@@ -8,6 +8,7 @@
  * cai para o outro automaticamente — a IA não fica fora do ar por um só
  * fornecedor. A mensagem ao usuário nunca cita nome de variável de ambiente.
  */
+import { recordAiTokens, reportAiProviderFailure } from "@/lib/telemetry-alerts";
 import {
   getGeminiApiKey,
   getGeminiClient,
@@ -355,27 +356,35 @@ export async function generateJson(opts: {
   let last: AiCallError | null = null;
   for (const p of order) {
     try {
-      return p === "deepseek"
-        ? await deepSeekJson(
-            opts.task,
-            opts.system,
-            opts.turns,
-            opts.jsonSchema,
-            opts.temperature ?? 0.2,
-          )
-        : await geminiJson(
-            opts.task,
-            opts.system,
-            opts.turns,
-            opts.jsonSchema,
-            opts.temperature ?? 0.2,
-          );
+      const result =
+        p === "deepseek"
+          ? await deepSeekJson(
+              opts.task,
+              opts.system,
+              opts.turns,
+              opts.jsonSchema,
+              opts.temperature ?? 0.2,
+            )
+          : await geminiJson(
+              opts.task,
+              opts.system,
+              opts.turns,
+              opts.jsonSchema,
+              opts.temperature ?? 0.2,
+            );
+      recordAiTokens(result.tokensUsed, {
+        provider: result.provider,
+        model: result.model,
+        task: opts.task,
+      });
+      return result;
     } catch (err) {
       last = toCallError(p, err);
       console.error(`[ai.${p}] generateJson falhou:`, last.code, last.status ?? "");
       if (!shouldFallback(last)) break;
     }
   }
+  reportAiProviderFailure({ ...last!, operation: "generateJson" });
   throw new AiProviderError(last!);
 }
 
@@ -415,7 +424,10 @@ export async function* streamText(opts: {
           yield { type: "provider", provider: p };
         }
         if (part.delta) yield { type: "delta", text: part.delta };
-        if (part.tokens) yield { type: "usage", tokens: part.tokens };
+        if (part.tokens) {
+          recordAiTokens(part.tokens, { provider: p, task: "stream" });
+          yield { type: "usage", tokens: part.tokens };
+        }
       }
       if (!started) yield { type: "provider", provider: p };
       return;
@@ -425,6 +437,7 @@ export async function* streamText(opts: {
       if (started || !shouldFallback(last)) break;
     }
   }
+  reportAiProviderFailure({ ...last!, operation: "streamText" });
   throw new AiProviderError(last!);
 }
 

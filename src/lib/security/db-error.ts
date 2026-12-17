@@ -8,7 +8,7 @@
 // (`RAISE EXCEPTION` → SQLSTATE P0001): ela é texto de domínio (ex.: limite do
 // plano) e segue para o usuário, com tamanho limitado e dados sensíveis
 // mascarados.
-import { maskSensitiveString } from "@/lib/error-capture";
+import { captureException, maskSensitiveString } from "@/lib/error-capture";
 
 /** Formato comum de `PostgrestError`/`AuthError`/erro de RPC. */
 export interface DbErrorLike {
@@ -106,6 +106,17 @@ export function dbError(
       hint: err?.hint ? maskSensitiveString(String(err.hint)).slice(0, 200) : undefined,
     }),
   );
+
+  // Só o inesperado vai ao Sentry: negação de RLS, conflito e regra de negócio
+  // são respostas normais do banco e virariam ruído.
+  if (kind === "UNAVAILABLE" || kind === "UNKNOWN") {
+    captureException(new Error(`db_error ${op}: ${kind}`), {
+      source: "db_error",
+      operation: op,
+      kind,
+      code: dbCode,
+    });
+  }
 
   let publicMessage = PUBLIC_MESSAGE[kind];
   if (kind === "BUSINESS_RULE") {

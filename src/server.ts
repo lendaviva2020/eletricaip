@@ -6,6 +6,10 @@ import {
   maskSensitiveString,
 } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
+import { reportObservabilityOnStartup } from "./lib/telemetry-alerts";
+
+// E-7: em produção, a falta do DSN do Sentry aparece como ERRO no log de partida.
+reportObservabilityOnStartup();
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
