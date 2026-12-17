@@ -14,6 +14,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { SUBSCRIPTION_PLANS, type PlanId } from "@/lib/plans";
+import { dbError } from "@/lib/security/db-error";
 
 const MonthRowSchema = z.object({
   month: z.string().regex(/^\d{4}-\d{2}$/),
@@ -81,7 +82,7 @@ export const getPlatformMonthlyMetrics = createServerFn({ method: "GET" })
     const { data: raw, error } = await rpc.call(supabaseAdmin, "platform_monthly_metrics", {
       p_months: data.months,
     });
-    if (error) throw new Error(`metrics_failed: ${error.message}`);
+    if (error) throw dbError("metrics_failed", error);
 
     const parsed = PlatformMetricsSchema.safeParse(raw);
     if (!parsed.success) throw new Error("metrics_invalid_shape");

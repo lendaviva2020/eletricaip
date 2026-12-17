@@ -14,6 +14,7 @@ import type { IndustrialNode, IndustrialEdge } from "@/lib/project-store";
 import { importLadderProgram } from "@/lib/ladder/importer";
 import { useEditorStore } from "@/lib/editor/store";
 import { supabase } from "@/integrations/supabase/client";
+import { dbError } from "@/lib/security/db-error";
 
 export type EquipmentType =
   | "motor"
@@ -359,7 +360,7 @@ export async function saveMappings(
     .from("unifilar_ladder_mapping")
     .delete()
     .eq("project_id", projectId);
-  if (delError) throw new Error(delError.message);
+  if (delError) throw dbError("saveMappings", delError);
 
   if (mappings.length === 0) return;
 
@@ -374,7 +375,7 @@ export async function saveMappings(
   }));
 
   const { error } = await supabase.from("unifilar_ladder_mapping").insert(rows);
-  if (error) throw new Error(error.message);
+  if (error) throw dbError("saveMappings", error);
 }
 
 export async function loadMappings(projectId: string): Promise<UnifilarLadderMapping[]> {
@@ -385,7 +386,7 @@ export async function loadMappings(projectId: string): Promise<UnifilarLadderMap
     )
     .eq("project_id", projectId)
     .order("created_at", { ascending: true });
-  if (error) throw new Error(error.message);
+  if (error) throw dbError("loadMappings", error);
 
   return (data as Array<Record<string, unknown>>).map((row) => ({
     unifilarNodeId: String(row.unifilar_node_id),

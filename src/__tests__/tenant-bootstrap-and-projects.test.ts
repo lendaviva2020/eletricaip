@@ -628,7 +628,7 @@ describe("Provisionamento de Tenant (bootstrap_personal_tenant_if_missing) e Cri
         { supabase: client, userId, claims: {} },
         { name: "Projeto com falha no insert" },
       ),
-    ).rejects.toThrow(/simulated_project_insert_failure/i);
+    ).rejects.toThrow(/^createProjectRecord: falha ao acessar o banco de dados$/);
 
     expect(db.projects).toHaveLength(0);
     expect(db.diagrams).toHaveLength(0);

@@ -16,6 +16,7 @@ import {
   whichProviderAnswer,
 } from "@/lib/ai/provider-switch";
 import { loadUserAiProvider, saveUserAiProvider } from "@/lib/ai-preference.functions";
+import { dbError } from "@/lib/security/db-error";
 
 export type ChatConversation = {
   id: string;
@@ -42,7 +43,7 @@ export const listConversations = createServerFn({ method: "GET" })
       .select("id, title, created_at, updated_at")
       .order("updated_at", { ascending: false })
       .limit(50);
-    if (error) throw new Error(error.message);
+    if (error) throw dbError("listConversations", error);
     return (data ?? []) as ChatConversation[];
   });
 
@@ -58,7 +59,7 @@ export const createConversation = createServerFn({ method: "POST" })
       .insert({ user_id: userId, title: data.title })
       .select("id, title, created_at, updated_at")
       .single();
-    if (error) throw new Error(error.message);
+    if (error) throw dbError("createConversation", error);
     return row as ChatConversation;
   });
 
@@ -72,7 +73,7 @@ export const getConversationMessages = createServerFn({ method: "GET" })
       .select("id, conversation_id, role, content, created_at, tokens_used")
       .eq("conversation_id", data.conversationId)
       .order("created_at", { ascending: true });
-    if (error) throw new Error(error.message);
+    if (error) throw dbError("getConversationMessages", error);
     return (rows ?? []) as ChatMessage[];
   });
 
@@ -88,12 +89,12 @@ export const deleteConversation = createServerFn({ method: "POST" })
       .from("ai_messages")
       .delete()
       .eq("conversation_id", data.conversationId);
-    if (msgErr) throw new Error(msgErr.message);
+    if (msgErr) throw dbError("deleteConversation", msgErr);
     const { error } = await supabase
       .from("ai_conversations")
       .delete()
       .eq("id", data.conversationId);
-    if (error) throw new Error(error.message);
+    if (error) throw dbError("deleteConversation", error);
     return { ok: true as const };
   });
 
@@ -138,7 +139,7 @@ export const getOrCreateProjectConversation = createServerFn({ method: "POST" })
         .order("updated_at", { ascending: false })
         .limit(1);
 
-      if (searchErr) throw new Error(searchErr.message);
+      if (searchErr) throw dbError("getOrCreateProjectConversation", searchErr);
 
       let conversation = existing?.[0] as ChatConversation | undefined;
 
@@ -153,7 +154,7 @@ export const getOrCreateProjectConversation = createServerFn({ method: "POST" })
           .select("id, title, created_at, updated_at")
           .single();
 
-        if (createErr) throw new Error(createErr.message);
+        if (createErr) throw dbError("getOrCreateProjectConversation", createErr);
         conversation = created as ChatConversation;
       }
 
@@ -164,7 +165,7 @@ export const getOrCreateProjectConversation = createServerFn({ method: "POST" })
         .eq("conversation_id", conversation.id)
         .order("created_at", { ascending: true });
 
-      if (msgErr) throw new Error(msgErr.message);
+      if (msgErr) throw dbError("getOrCreateProjectConversation", msgErr);
 
       return {
         conversation,
@@ -204,7 +205,7 @@ export const persistChatMessage = createServerFn({ method: "POST" })
       .select("id, conversation_id, role, content, created_at, tokens_used")
       .single();
 
-    if (error) throw new Error(error.message);
+    if (error) throw dbError("persistChatMessage", error);
 
     await supabase
       .from("ai_conversations")

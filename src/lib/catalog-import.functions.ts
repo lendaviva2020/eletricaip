@@ -7,6 +7,7 @@ import { z } from "zod";
 import { requireActiveSession } from "@/integrations/supabase/auth-middleware";
 import { toSafeExternalHref } from "@/lib/security/url-safety";
 import type { Json, TablesInsert } from "@/integrations/supabase/types";
+import { dbError } from "@/lib/security/db-error";
 
 const numeric = z
   .union([z.number(), z.string()])
@@ -105,7 +106,7 @@ export const importCatalogBatch = createServerFn({ method: "POST" })
         .select("id, name")
         .ilike("name", name)
         .limit(1);
-      if (findErr) throw new Error(findErr.message);
+      if (findErr) throw dbError("importCatalogBatch", findErr);
       if (found?.[0]?.id) {
         manufacturerCache.set(key, found[0].id);
         return found[0].id;
@@ -115,7 +116,7 @@ export const importCatalogBatch = createServerFn({ method: "POST" })
         .insert({ name })
         .select("id")
         .single();
-      if (insErr) throw new Error(insErr.message);
+      if (insErr) throw dbError("importCatalogBatch", insErr);
       manufacturerCache.set(key, created.id);
       return created.id;
     }
@@ -129,7 +130,7 @@ export const importCatalogBatch = createServerFn({ method: "POST" })
         .select("id, name")
         .ilike("name", name)
         .limit(1);
-      if (findErr) throw new Error(findErr.message);
+      if (findErr) throw dbError("importCatalogBatch", findErr);
       if (found?.[0]?.id) {
         categoryCache.set(key, found[0].id);
         return found[0].id;
@@ -139,7 +140,7 @@ export const importCatalogBatch = createServerFn({ method: "POST" })
         .insert({ name })
         .select("id")
         .single();
-      if (insErr) throw new Error(insErr.message);
+      if (insErr) throw dbError("importCatalogBatch", insErr);
       categoryCache.set(key, created.id);
       return created.id;
     }
@@ -184,18 +185,18 @@ export const importCatalogBatch = createServerFn({ method: "POST" })
           .eq("manufacturer_id", manufacturerId)
           .eq("part_number", row.partNumber)
           .maybeSingle();
-        if (existErr) throw new Error(existErr.message);
+        if (existErr) throw dbError("importCatalogBatch", existErr);
 
         if (existing?.id) {
           const { error } = await db
             .from("catalog_components")
             .update(payload)
             .eq("id", existing.id);
-          if (error) throw new Error(error.message);
+          if (error) throw dbError("importCatalogBatch", error);
           report.updated++;
         } else {
           const { error } = await db.from("catalog_components").insert(payload);
-          if (error) throw new Error(error.message);
+          if (error) throw dbError("importCatalogBatch", error);
           report.inserted++;
         }
       } catch (err) {

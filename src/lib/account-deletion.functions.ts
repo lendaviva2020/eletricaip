@@ -15,6 +15,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth, requireActiveSession } from "@/integrations/supabase/auth-middleware";
 import type { AuthContext } from "@/integrations/supabase/auth-middleware";
+import { dbError } from "@/lib/security/db-error";
 
 export interface EraseStep {
   step: string;
@@ -37,7 +38,7 @@ export const requestAccountDeletion = createServerFn({ method: "POST" })
       .eq("user_id", userId)
       .eq("status", "pending")
       .maybeSingle();
-    if (existErr) throw new Error(existErr.message);
+    if (existErr) throw dbError("requestAccountDeletion", existErr);
     if (existing)
       return { ok: true as const, requestId: existing.id as string, duplicate: true as const };
 
@@ -46,7 +47,7 @@ export const requestAccountDeletion = createServerFn({ method: "POST" })
       .insert({ user_id: userId, reason: data.reason ?? null })
       .select("id")
       .single();
-    if (error) throw new Error(error.message);
+    if (error) throw dbError("requestAccountDeletion", error);
     return { ok: true as const, requestId: row.id as string, duplicate: false as const };
   });
 
@@ -66,7 +67,7 @@ export const listMyDeletionRequests = createServerFn({ method: "GET" })
       .select("id, status, requested_at, processed_at")
       .eq("user_id", userId)
       .order("requested_at", { ascending: false });
-    if (error) throw new Error(error.message);
+    if (error) throw dbError("listMyDeletionRequests", error);
     return { requests: (data ?? []) as DeletionRequestSummary[] };
   });
 
@@ -105,7 +106,7 @@ export const eraseUserData = createServerFn({ method: "POST" })
         .update({ status: "processing" })
         .eq("user_id", target)
         .eq("status", "pending");
-      if (error) throw new Error(error.message);
+      if (error) throw dbError("eraseUserData", error);
       return "pending→processing";
     });
 
@@ -114,44 +115,44 @@ export const eraseUserData = createServerFn({ method: "POST" })
         .from("ai_conversations")
         .select("id")
         .eq("user_id", target);
-      if (listErr) throw new Error(listErr.message);
+      if (listErr) throw dbError("eraseUserData", listErr);
       const ids = ((convs ?? []) as Array<{ id: string }>).map((c) => c.id);
       if (ids.length > 0) {
         const { error: msgErr } = await admin
           .from("ai_messages")
           .delete()
           .in("conversation_id", ids);
-        if (msgErr) throw new Error(msgErr.message);
+        if (msgErr) throw dbError("eraseUserData", msgErr);
       }
       const { error: convErr } = await admin
         .from("ai_conversations")
         .delete()
         .eq("user_id", target);
-      if (convErr) throw new Error(convErr.message);
+      if (convErr) throw dbError("eraseUserData", convErr);
       return `${ids.length} conversations + messages removed`;
     });
 
     await run("api_keys", async () => {
       const { error } = await admin.from("api_keys").delete().eq("user_id", target);
-      if (error) throw new Error(error.message);
+      if (error) throw dbError("eraseUserData", error);
       return "user api keys removed";
     });
 
     await run("memberships", async () => {
       const { error } = await admin.from("tenant_memberships").delete().eq("user_id", target);
-      if (error) throw new Error(error.message);
+      if (error) throw dbError("eraseUserData", error);
       return "memberships removed";
     });
 
     await run("profile", async () => {
       const { error } = await admin.from("profiles").delete().eq("id", target);
-      if (error) throw new Error(error.message);
+      if (error) throw dbError("eraseUserData", error);
       return "profile removed";
     });
 
     await run("auth_user", async () => {
       const { error } = await supabaseAdmin.auth.admin.deleteUser(target);
-      if (error) throw new Error(error.message);
+      if (error) throw dbError("eraseUserData", error);
       return "auth.users removed";
     });
 

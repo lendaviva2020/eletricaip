@@ -27,6 +27,7 @@ import {
   verifyRevision,
   type RevisionSeal,
 } from "./revision-seal";
+import { dbError } from "@/lib/security/db-error";
 
 const APPROVER_ROLES = new Set(["owner", "admin", "engineer"]);
 
@@ -130,7 +131,7 @@ export const getEngineeringDossier = createServerFn({ method: "POST" })
         .maybeSingle(),
     ]);
 
-    if (pErr) throw new Error(pErr.message);
+    if (pErr) throw dbError("getEngineeringDossier", pErr);
     if (!project) throw new Error("Projeto não encontrado");
 
     const parsedSnap = SnapshotSchema.safeParse(diagram?.canvas_data ?? {});

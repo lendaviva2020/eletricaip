@@ -4,6 +4,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { IS_PHYSICAL_CONTROL_ALLOWED } from "@/lib/edge/protocol-classification";
 import { logSecurityEvent } from "@/lib/security/security-audit-log.server";
+import { dbErrorMessage } from "@/lib/security/db-error";
 
 export const listIotDevices = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
@@ -13,7 +14,7 @@ export const listIotDevices = createServerFn({ method: "GET" })
       .from("iot_devices")
       .select("id, device_external_id, name, kind, metadata, created_at")
       .order("created_at", { ascending: false });
-    if (error) return { ok: false as const, error: error.message };
+    if (error) return { ok: false as const, error: dbErrorMessage("listIotDevices", error) };
     return { ok: true as const, devices: data ?? [] };
   });
 
@@ -78,7 +79,7 @@ export const listIotAlerts = createServerFn({ method: "GET" })
       .select("id, device_id, level, message, value, timestamp, is_resolved, created_at")
       .order("timestamp", { ascending: false })
       .limit(50);
-    if (error) return { ok: false as const, error: error.message };
+    if (error) return { ok: false as const, error: dbErrorMessage("listIotAlerts", error) };
     return { ok: true as const, alerts: data ?? [] };
   });
 
@@ -92,7 +93,8 @@ export const acknowledgeAlert = createServerFn({ method: "POST" })
       .select("id, device_id")
       .eq("id", data.alertId)
       .maybeSingle();
-    if (alertError) return { ok: false as const, error: alertError.message };
+    if (alertError)
+      return { ok: false as const, error: dbErrorMessage("acknowledgeAlert", alertError) };
     if (!alert?.device_id) return { ok: false as const, error: "not_found" };
 
     const { data: device, error: deviceError } = await supabaseAdmin
@@ -100,7 +102,8 @@ export const acknowledgeAlert = createServerFn({ method: "POST" })
       .select("tenant_id")
       .eq("id", alert.device_id)
       .maybeSingle();
-    if (deviceError) return { ok: false as const, error: deviceError.message };
+    if (deviceError)
+      return { ok: false as const, error: dbErrorMessage("acknowledgeAlert", deviceError) };
     if (!device?.tenant_id) return { ok: false as const, error: "not_found" };
 
     const { data: membership, error: membershipError } = await supabaseAdmin
@@ -109,14 +112,15 @@ export const acknowledgeAlert = createServerFn({ method: "POST" })
       .eq("tenant_id", device.tenant_id)
       .eq("user_id", userId)
       .maybeSingle();
-    if (membershipError) return { ok: false as const, error: membershipError.message };
+    if (membershipError)
+      return { ok: false as const, error: dbErrorMessage("acknowledgeAlert", membershipError) };
     if (!membership) return { ok: false as const, error: "forbidden" };
 
     const { error } = await supabaseAdmin
       .from("iot_alerts")
       .update({ is_resolved: true })
       .eq("id", data.alertId);
-    if (error) return { ok: false as const, error: error.message };
+    if (error) return { ok: false as const, error: dbErrorMessage("acknowledgeAlert", error) };
     return { ok: true as const };
   });
 
@@ -154,7 +158,8 @@ export const enqueueIotCommand = createServerFn({ method: "POST" })
       .select("tenant_id")
       .eq("id", userId)
       .maybeSingle();
-    if (profileError) return { ok: false as const, error: profileError.message };
+    if (profileError)
+      return { ok: false as const, error: dbErrorMessage("enqueueIotCommand", profileError) };
     if (!profile?.tenant_id) return { ok: false as const, error: "no_tenant" };
 
     const { data: membership, error: membershipError } = await supabaseAdmin
@@ -163,7 +168,8 @@ export const enqueueIotCommand = createServerFn({ method: "POST" })
       .eq("tenant_id", profile.tenant_id)
       .eq("user_id", userId)
       .maybeSingle();
-    if (membershipError) return { ok: false as const, error: membershipError.message };
+    if (membershipError)
+      return { ok: false as const, error: dbErrorMessage("enqueueIotCommand", membershipError) };
     if (!membership || !["owner", "admin", "engineer"].includes(membership.role)) {
       return { ok: false as const, error: "forbidden" };
     }
@@ -174,7 +180,8 @@ export const enqueueIotCommand = createServerFn({ method: "POST" })
       .eq("tenant_id", profile.tenant_id)
       .eq("device_external_id", data.deviceExternalId)
       .maybeSingle();
-    if (deviceError) return { ok: false as const, error: deviceError.message };
+    if (deviceError)
+      return { ok: false as const, error: dbErrorMessage("enqueueIotCommand", deviceError) };
     if (!device) return { ok: false as const, error: "device_not_found" };
 
     const commandExternalId = crypto.randomUUID().replace(/-/g, "").slice(0, 16);
@@ -200,7 +207,7 @@ export const enqueueIotCommand = createServerFn({ method: "POST" })
       })
       .select("id")
       .single();
-    if (error) return { ok: false as const, error: error.message };
+    if (error) return { ok: false as const, error: dbErrorMessage("enqueueIotCommand", error) };
 
     return {
       ok: true as const,
@@ -221,7 +228,12 @@ export const checkRealtimeFeature = createServerFn({ method: "GET" })
       .select("tenant_id")
       .eq("id", userId)
       .maybeSingle();
-    if (profileError) return { ok: false as const, error: profileError.message, enabled: false };
+    if (profileError)
+      return {
+        ok: false as const,
+        error: dbErrorMessage("checkRealtimeFeature", profileError),
+        enabled: false,
+      };
     if (!profile?.tenant_id) return { ok: true as const, enabled: false };
 
     const { data: tenant, error: tenantError } = await supabase
@@ -229,14 +241,24 @@ export const checkRealtimeFeature = createServerFn({ method: "GET" })
       .select("plan")
       .eq("id", profile.tenant_id)
       .maybeSingle();
-    if (tenantError) return { ok: false as const, error: tenantError.message, enabled: false };
+    if (tenantError)
+      return {
+        ok: false as const,
+        error: dbErrorMessage("checkRealtimeFeature", tenantError),
+        enabled: false,
+      };
 
     const { data: limits, error: limitsError } = await supabase
       .from("plan_limits")
       .select("features")
       .eq("plan", tenant?.plan ?? "free")
       .maybeSingle();
-    if (limitsError) return { ok: false as const, error: limitsError.message, enabled: false };
+    if (limitsError)
+      return {
+        ok: false as const,
+        error: dbErrorMessage("checkRealtimeFeature", limitsError),
+        enabled: false,
+      };
 
     const features = Array.isArray(limits?.features) ? limits.features : [];
     const enabled = features.includes("realtime") || features.includes("all_features");
@@ -273,7 +295,7 @@ export const createIotApiKey = createServerFn({ method: "POST" })
       scopes: ["iot:ingest"],
       is_active: true,
     });
-    if (error) return { ok: false as const, error: error.message };
+    if (error) return { ok: false as const, error: dbErrorMessage("createIotApiKey", error) };
     return { ok: true as const, apiKey: raw };
   });
 
@@ -319,7 +341,8 @@ export const getDashboardTelemetry = createServerFn({ method: "POST" })
       projectsQuery = projectsQuery.eq("id", data.projectId);
     }
     const { data: projects, error: projectsError } = await projectsQuery;
-    if (projectsError) return { ok: false as const, error: projectsError.message };
+    if (projectsError)
+      return { ok: false as const, error: dbErrorMessage("getDashboardTelemetry", projectsError) };
     const projectIds = (projects ?? []).map((p) => p.id);
     if (projectIds.length === 0) {
       return { ok: true as const, series: {} };
@@ -346,7 +369,8 @@ export const getDashboardTelemetry = createServerFn({ method: "POST" })
       .order("sampled_at", { ascending: true })
       .limit(5000);
 
-    if (samplesError) return { ok: false as const, error: samplesError.message };
+    if (samplesError)
+      return { ok: false as const, error: dbErrorMessage("getDashboardTelemetry", samplesError) };
 
     // Agregar por tag_name e bucket de tempo (1 hora)
     const bucketMs = 60 * 60 * 1000; // 1 hora

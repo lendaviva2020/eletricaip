@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { dbError } from "@/lib/security/db-error";
 
 export const listCatalog = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -34,7 +35,7 @@ export const listCatalog = createServerFn({ method: "POST" })
       }
     }
     const { data: rows, error } = await q;
-    if (error) throw new Error(error.message);
+    if (error) throw dbError("listCatalog", error);
     return { components: rows ?? [] };
   });
 
@@ -46,6 +47,6 @@ export const listCatalogCategories = createServerFn({ method: "POST" })
       .from("catalog_component_categories")
       .select("id, name, parent_id, description")
       .order("name");
-    if (error) throw new Error(error.message);
+    if (error) throw dbError("listCatalogCategories", error);
     return { categories: data ?? [] };
   });

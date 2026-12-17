@@ -17,6 +17,7 @@ import { requireSupabaseAuth, type AuthContext } from "@/integrations/supabase/a
 import { toSafeExternalHref } from "@/lib/security/url-safety";
 import { CatalogRowSchema } from "@/lib/catalog-import.functions";
 import { SupplierError, type SupplierPart } from "@/lib/catalog/mouser";
+import { dbErrorMessage } from "@/lib/security/db-error";
 
 const TABLE = "tenant_catalog_items";
 const WRITE_ROLES = new Set(["owner", "admin", "engineer"]);
@@ -348,7 +349,10 @@ export const importTenantCatalogRows = createServerFn({ method: "POST" })
         ? await access.db.from(TABLE).update(payload).eq("id", id).eq("tenant_id", access.tenantId)
         : await access.db.from(TABLE).insert(payload);
       if (error) {
-        report.errors.push({ row: rowNumber, reason: error.message });
+        report.errors.push({
+          row: rowNumber,
+          reason: dbErrorMessage("importTenantCatalogRows", error),
+        });
         report.skipped++;
       } else if (id) report.updated++;
       else report.inserted++;

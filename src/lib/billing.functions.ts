@@ -4,6 +4,7 @@ import { z } from "zod";
 import { requireSupabaseAuth, requireActiveSession } from "@/integrations/supabase/auth-middleware";
 import { LAUNCH_OFFER, planCharge, type BillingInterval } from "@/lib/plans";
 import { STRIPE_PRICE_ENV } from "@/lib/billing/stripe-plan";
+import { dbError } from "@/lib/security/db-error";
 // NOTE: do NOT import `supabaseAdmin` at module scope — the getter throws if
 // SUPABASE_SERVICE_ROLE_KEY is absent, which would break every handler in this
 // file (including ones that don't need admin). Load it lazily inside handlers.
@@ -209,7 +210,7 @@ export const changePlanManual = createServerFn({ method: "POST" })
       .select("tenant_id")
       .eq("id", userId)
       .maybeSingle();
-    if (profileError) throw new Error(profileError.message);
+    if (profileError) throw dbError("changePlanManual", profileError);
     if (!profile?.tenant_id) throw new Error("no_tenant");
 
     const { data: tenant, error: tenantError } = await supabaseAdmin
@@ -217,7 +218,7 @@ export const changePlanManual = createServerFn({ method: "POST" })
       .select("plan")
       .eq("id", profile.tenant_id)
       .maybeSingle();
-    if (tenantError) throw new Error(tenantError.message);
+    if (tenantError) throw dbError("changePlanManual", tenantError);
 
     const oldPlan = (tenant?.plan ?? "free").toLowerCase();
     const oldPlanType =
@@ -237,7 +238,7 @@ export const changePlanManual = createServerFn({ method: "POST" })
       .from("tenants")
       .update({ plan: data.plan, updated_at: new Date().toISOString() })
       .eq("id", profile.tenant_id);
-    if (updateError) throw new Error(updateError.message);
+    if (updateError) throw dbError("changePlanManual", updateError);
 
     const { error: auditError } = await supabaseAdmin.from("subscription_audit_log").insert({
       user_id: userId,
@@ -246,7 +247,7 @@ export const changePlanManual = createServerFn({ method: "POST" })
       new_plan_type: newPlanType,
       reason: "platform_admin_override",
     });
-    if (auditError) throw new Error(auditError.message);
+    if (auditError) throw dbError("changePlanManual", auditError);
 
     return { tenant_id: profile.tenant_id, plan: data.plan };
   });

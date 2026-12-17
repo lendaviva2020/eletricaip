@@ -33,6 +33,7 @@ import {
 import type { AiProviderId } from "@/lib/ai/provider-switch";
 import { loadUserAiProvider } from "@/lib/ai-preference.functions";
 import { corePrinciples, editorRules } from "@/lib/ai/knowledge/engineering-rules";
+import { dbErrorMessage } from "@/lib/security/db-error";
 
 function baseArchitectSystemPrompt(locale: "pt-BR" | "en" = "pt-BR"): string {
   const isEn = locale === "en";
@@ -618,7 +619,7 @@ export const getAiCredits = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     const { supabase } = context;
     const { data, error } = await supabase.rpc("get_ai_credits_remaining");
-    if (error) return { ok: false as const, error: error.message };
+    if (error) return { ok: false as const, error: dbErrorMessage("getAiCredits", error) };
     const row = (Array.isArray(data) ? data[0] : data) as {
       plan: string;
       max_credits: number;

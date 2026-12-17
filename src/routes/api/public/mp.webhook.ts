@@ -9,6 +9,7 @@ import {
   runTransactionalWebhookHandler,
   type DbWriteResult,
 } from "@/lib/security/webhook-ledger.server";
+import { dbError } from "@/lib/security/db-error";
 
 const ALLOWED_MP_TRANSITIONS: Record<string, Set<string>> = {
   pending: new Set([
@@ -206,7 +207,7 @@ async function recordMpSubscriptionPeriod(
     const res = existing.data
       ? await db.from("subscriptions").update(row).eq("id", existing.data.id)
       : await db.from("subscriptions").insert(row);
-    if (res.error) throw new Error(res.error.message);
+    if (res.error) throw dbError("recordMpSubscriptionPeriod", res.error);
   } catch (err) {
     console.error("[mp.webhook] período da assinatura não registrado:", err);
   }
@@ -234,7 +235,7 @@ async function syncMpPayment(
     const msg = String(dupErr.message ?? "").toLowerCase();
     const isDuplicate = msg.includes("duplicate") || (dupErr as { code?: string }).code === "23505";
     if (!isDuplicate) {
-      throw new Error(`dedup_failed:${dupErr.message}`);
+      throw dbError("dedup_failed", dupErr);
     }
     const existingLedger = asyncStore
       ? await asyncStore.getWebhookEvent("mercadopago", dedupKey)

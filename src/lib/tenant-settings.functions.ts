@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { dbError } from "@/lib/security/db-error";
 
 /**
  * Tenant-scoped JSONB key/value store used by Settings pages
@@ -42,7 +43,7 @@ export const getTenantSetting = createServerFn({ method: "POST" })
       .eq("tenant_id", tenantId)
       .eq("key", data.key)
       .maybeSingle();
-    if (error) throw new Error(error.message);
+    if (error) throw dbError("getTenantSetting", error);
     if (!row) return null;
     return {
       value: (row as { value: JsonValue }).value as JsonValue,
@@ -72,7 +73,7 @@ export const setTenantSetting = createServerFn({ method: "POST" })
     const { error } = await supabase
       .from("tenant_settings")
       .upsert(payload, { onConflict: "tenant_id,key" });
-    if (error) throw new Error(error.message);
+    if (error) throw dbError("setTenantSetting", error);
     return { ok: true as const };
   });
 
@@ -99,7 +100,7 @@ export const recordAiStatusEvent = createServerFn({ method: "POST" })
       code: data.code ?? null,
       latency_ms: data.latencyMs,
     });
-    if (error) throw new Error(error.message);
+    if (error) throw dbError("recordAiStatusEvent", error);
     return { ok: true as const };
   });
 
@@ -117,7 +118,7 @@ export const listAiStatusEvents = createServerFn({ method: "POST" })
       .eq("tenant_id", tenantId)
       .order("created_at", { ascending: false })
       .limit(data.limit ?? 50);
-    if (error) throw new Error(error.message);
+    if (error) throw dbError("listAiStatusEvents", error);
     return (rows ?? []) as Array<{
       ok: boolean;
       code: string | null;

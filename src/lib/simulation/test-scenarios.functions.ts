@@ -21,6 +21,7 @@ import {
   type PlantMotorSpec,
   type PlantState,
 } from "@/lib/simulation/plant-engine";
+import { dbError } from "@/lib/security/db-error";
 
 // ---------------------------------------------------------------------------
 // Schemas
@@ -411,7 +412,7 @@ export const listTestScenarios = createServerFn({ method: "GET" })
     if (data.projectId) query = query.eq("project_id", data.projectId);
 
     const { data: rows, error } = await query.order("created_at", { ascending: false }).limit(200);
-    if (error) throw new Error(error.message);
+    if (error) throw dbError("listTestScenarios", error);
     return ((rows ?? []) as Array<Record<string, unknown>>).map(normalizeScenarioRow);
   });
 
@@ -435,7 +436,7 @@ export const createTestScenario = createServerFn({ method: "POST" })
       })
       .select("id")
       .single();
-    if (error) throw new Error(error.message);
+    if (error) throw dbError("createTestScenario", error);
     return { ok: true as const, id: String(row.id) };
   });
 
@@ -454,7 +455,7 @@ export const updateTestScenario = createServerFn({ method: "POST" })
     if (data.isTemplate !== undefined) patch.is_template = data.isTemplate;
 
     const { error } = await db.from("test_scenarios").update(patch).eq("id", data.id);
-    if (error) throw new Error(error.message);
+    if (error) throw dbError("updateTestScenario", error);
     return { ok: true as const };
   });
 
@@ -464,7 +465,7 @@ export const deleteTestScenario = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const db = context.supabase;
     const { error } = await db.from("test_scenarios").delete().eq("id", data.id);
-    if (error) throw new Error(error.message);
+    if (error) throw dbError("deleteTestScenario", error);
     return { ok: true as const };
   });
 
@@ -525,7 +526,7 @@ export const listScenarioRuns = createServerFn({ method: "GET" })
       .eq("scenario_id", data.scenarioId)
       .order("started_at", { ascending: false })
       .limit(100);
-    if (error) throw new Error(error.message);
+    if (error) throw dbError("listScenarioRuns", error);
     return ((rows ?? []) as Array<Record<string, unknown>>).map(normalizeRunRow);
   });
 
@@ -541,7 +542,7 @@ export const runTestScenario = createServerFn({ method: "POST" })
       .select("id, plant_config, expected_results")
       .eq("id", data.scenarioId)
       .maybeSingle();
-    if (loadErr) throw new Error(loadErr.message);
+    if (loadErr) throw dbError("runTestScenario", loadErr);
     if (!scenario) throw new Error("scenario_not_found");
 
     const config = ScenarioConfig.parse(scenario.plant_config ?? {});
@@ -568,7 +569,7 @@ export const runTestScenario = createServerFn({ method: "POST" })
       })
       .select("id")
       .single();
-    if (runErr) throw new Error(runErr.message);
+    if (runErr) throw dbError("runTestScenario", runErr);
 
     const { error: updErr } = await db
       .from("test_scenarios")
@@ -580,7 +581,7 @@ export const runTestScenario = createServerFn({ method: "POST" })
         } as unknown as Json,
       })
       .eq("id", scenario.id);
-    if (updErr) throw new Error(updErr.message);
+    if (updErr) throw dbError("runTestScenario", updErr);
 
     return {
       ok: true as const,

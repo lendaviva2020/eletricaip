@@ -25,6 +25,7 @@ import {
   type ShortCircuitResult,
   type VoltageDropResult,
 } from "@/lib/electrical-sim";
+import { dbError } from "@/lib/security/db-error";
 
 /**
  * Forma serializável do resultado de um estudo. Precisa ser concreta (sem
@@ -286,7 +287,7 @@ export const runElectricalStudy = createServerFn({ method: "POST" })
         })
         .select("id")
         .single();
-      if (error) throw new Error(error.message);
+      if (error) throw dbError("runElectricalStudy", error);
       resultId = String(row.id);
     }
 
@@ -319,7 +320,7 @@ export const listElectricalStudies = createServerFn({ method: "GET" })
       .eq("project_id", data.projectId)
       .order("created_at", { ascending: false })
       .limit(100);
-    if (error) throw new Error(error.message);
+    if (error) throw dbError("listElectricalStudies", error);
     return rows ?? [];
   });
 
@@ -329,6 +330,6 @@ export const deleteElectricalStudy = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const db = context.supabase;
     const { error } = await db.from("electrical_simulation_results").delete().eq("id", data.id);
-    if (error) throw new Error(error.message);
+    if (error) throw dbError("deleteElectricalStudy", error);
     return { ok: true as const };
   });

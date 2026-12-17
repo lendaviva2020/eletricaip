@@ -156,7 +156,7 @@ describe("deleteConversation", () => {
       errors: { "delete:ai_messages": "new row violates row-level security" },
     });
     await expect(call(deleteConversation, { conversationId: CONV_ID }, db)).rejects.toThrow(
-      /row-level security/,
+      /^deleteConversation: falha ao acessar o banco de dados$/,
     );
     expect(log).toEqual(["delete:ai_messages"]);
   });

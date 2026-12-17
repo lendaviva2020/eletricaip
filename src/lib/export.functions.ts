@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
+import { dbError } from "@/lib/security/db-error";
 
 interface AuthCtx {
   supabase: SupabaseClient<Database>;
@@ -26,7 +27,7 @@ export const getProjectExportData = createServerFn({ method: "POST" })
         .select("part_number, description, manufacturer, quantity, unit, unit_price_brl")
         .eq("project_id", data.projectId),
     ]);
-    if (pErr) throw new Error(pErr.message);
+    if (pErr) throw dbError("getProjectExportData", pErr);
     if (!project) throw new Error("Projeto não encontrado");
     const totalBRL = (bom ?? []).reduce(
       (s: number, it) => s + Number(it.quantity) * Number(it.unit_price_brl ?? 0),

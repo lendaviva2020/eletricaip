@@ -4,6 +4,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, TablesUpdate } from "@/integrations/supabase/types";
+import { dbError } from "@/lib/security/db-error";
 
 interface AuthCtx {
   supabase: SupabaseClient<Database>;
@@ -22,7 +23,7 @@ export const listBom = createServerFn({ method: "POST" })
       )
       .eq("project_id", data.projectId)
       .order("created_at", { ascending: false });
-    if (error) throw new Error(error.message);
+    if (error) throw dbError("listBom", error);
     const totalBRL = (items ?? []).reduce(
       (sum: number, it) => sum + Number(it.unit_price_brl ?? 0) * Number(it.quantity ?? 0),
       0,
@@ -68,7 +69,7 @@ export const addBomItem = createServerFn({ method: "POST" })
       })
       .select()
       .single();
-    if (error) throw new Error(error.message);
+    if (error) throw dbError("addBomItem", error);
     return { item: row };
   });
 
@@ -93,7 +94,7 @@ export const updateBomItem = createServerFn({ method: "POST" })
     if (data.notes !== undefined) patch.notes = data.notes;
     if (data.reference !== undefined) patch.reference = data.reference;
     const { error } = await supabase.from("project_bom_items").update(patch).eq("id", data.id);
-    if (error) throw new Error(error.message);
+    if (error) throw dbError("updateBomItem", error);
     return { ok: true };
   });
 
@@ -103,7 +104,7 @@ export const deleteBomItem = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { supabase } = context as unknown as AuthCtx;
     const { error } = await supabase.from("project_bom_items").delete().eq("id", data.id);
-    if (error) throw new Error(error.message);
+    if (error) throw dbError("deleteBomItem", error);
     return { ok: true };
   });
 
@@ -116,6 +117,6 @@ export const generateBomFromCanvas = createServerFn({ method: "POST" })
       p_user_id: userId,
       p_project_id: data.projectId,
     });
-    if (error) throw new Error(error.message);
+    if (error) throw dbError("generateBomFromCanvas", error);
     return { itemsAdded: (result?.[0]?.items_added ?? 0) as number };
   });

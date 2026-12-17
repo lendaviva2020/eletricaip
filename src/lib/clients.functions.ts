@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { dbError } from "@/lib/security/db-error";
 
 export type ClientStatus = "active" | "prospect" | "inactive";
 
@@ -110,7 +111,7 @@ export const listClients = createServerFn({ method: "POST" })
       }
     }
     const { data: rows, error } = await q;
-    if (error) throw new Error(error.message);
+    if (error) throw dbError("listClients", error);
     return { clients: (rows ?? []) as unknown as ClientRow[] };
   });
 
@@ -124,7 +125,7 @@ export const getClient = createServerFn({ method: "POST" })
       .select("*")
       .eq("id", data.id)
       .maybeSingle();
-    if (error) throw new Error(error.message);
+    if (error) throw dbError("getClient", error);
     if (!client) throw new Error("Cliente não encontrado.");
 
     const { data: projects } = await supabase
@@ -155,7 +156,7 @@ export const createClient = createServerFn({ method: "POST" })
       .insert({ ...data, tenant_id, created_by: userId })
       .select("*")
       .single();
-    if (error) throw new Error(error.message);
+    if (error) throw dbError("createClient", error);
     return { client: inserted as unknown as ClientRow };
   });
 
@@ -173,7 +174,7 @@ export const updateClient = createServerFn({ method: "POST" })
       .eq("id", id)
       .select("*")
       .single();
-    if (error) throw new Error(error.message);
+    if (error) throw dbError("updateClient", error);
     return { client: updated as unknown as ClientRow };
   });
 
@@ -183,6 +184,6 @@ export const deleteClient = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { supabase } = context;
     const { error } = await supabase.from("clients").delete().eq("id", data.id);
-    if (error) throw new Error(error.message);
+    if (error) throw dbError("deleteClient", error);
     return { ok: true as const };
   });

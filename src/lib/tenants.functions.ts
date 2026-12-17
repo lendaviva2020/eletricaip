@@ -4,6 +4,7 @@ import { z } from "zod";
 import { requireSupabaseAuth, requireActiveSession } from "@/integrations/supabase/auth-middleware";
 import type { Database } from "@/integrations/supabase/types";
 import { getPlan } from "@/lib/plans";
+import { dbError } from "@/lib/security/db-error";
 
 /** Validade do convite de equipe (7 dias). */
 const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -50,7 +51,7 @@ export const listMyTenants = createServerFn({ method: "GET" })
       .from("tenant_memberships")
       .select("role, tenant_id, tenants(id, name, slug, plan)")
       .eq("user_id", userId);
-    if (error) throw new Error(error.message);
+    if (error) throw dbError("listMyTenants", error);
     return (
       (memberships ?? []) as Array<{
         role: string;
@@ -87,7 +88,7 @@ export const switchActiveTenant = createServerFn({ method: "POST" })
       .from("profiles")
       .update({ tenant_id: data.tenantId })
       .eq("id", userId);
-    if (error) throw new Error(error.message);
+    if (error) throw dbError("switchActiveTenant", error);
     return { ok: true as const, tenantId: data.tenantId };
   });
 
@@ -108,7 +109,7 @@ export const listTenantMembers = createServerFn({ method: "GET" })
       .select("user_id, role, accepted_at, created_at")
       .eq("tenant_id", tenantId)
       .order("created_at", { ascending: true });
-    if (error) throw new Error(error.message);
+    if (error) throw dbError("listTenantMembers", error);
     const rows = (data ?? []) as Array<{
       user_id: string;
       role: string;
@@ -149,7 +150,7 @@ export const listTenantInvites = createServerFn({ method: "GET" })
       .select("id, email, role, token, created_at, expires_at, accepted_at")
       .eq("tenant_id", tenantId)
       .order("created_at", { ascending: false });
-    if (error) throw new Error(error.message);
+    if (error) throw dbError("listTenantInvites", error);
     return (data ?? []) as InviteSummary[];
   });
 
@@ -233,7 +234,7 @@ export const createInvite = createServerFn({ method: "POST" })
       })
       .select("id, token, expires_at")
       .single();
-    if (error) throw new Error(error.message);
+    if (error) throw dbError("createInvite", error);
     return invite;
   });
 
@@ -248,7 +249,7 @@ export const revokeInvite = createServerFn({ method: "POST" })
       .delete()
       .eq("id", data.inviteId)
       .eq("tenant_id", tenantId);
-    if (error) throw new Error(error.message);
+    if (error) throw dbError("revokeInvite", error);
     return { ok: true as const };
   });
 
@@ -264,7 +265,7 @@ export const removeMember = createServerFn({ method: "POST" })
       .delete()
       .eq("tenant_id", tenantId)
       .eq("user_id", data.userId);
-    if (error) throw new Error(error.message);
+    if (error) throw dbError("removeMember", error);
     return { ok: true as const };
   });
 
@@ -286,7 +287,7 @@ export const updateMemberRole = createServerFn({ method: "POST" })
       .update({ role: data.role })
       .eq("tenant_id", tenantId)
       .eq("user_id", data.userId);
-    if (error) throw new Error(error.message);
+    if (error) throw dbError("updateMemberRole", error);
     return { ok: true as const };
   });
 
@@ -336,7 +337,7 @@ export const acceptInviteByToken = createServerFn({ method: "POST" })
       .is("accepted_at", null)
       .gt("expires_at", new Date().toISOString())
       .maybeSingle();
-    if (inviteError) throw new Error(inviteError.message);
+    if (inviteError) throw dbError("acceptInviteByToken", inviteError);
     if (!invite) throw new Error("invalid_or_expired_invite");
     if (invite.email.toLowerCase() !== email) throw new Error("email_mismatch");
 
@@ -349,14 +350,14 @@ export const acceptInviteByToken = createServerFn({ method: "POST" })
       },
       { onConflict: "tenant_id,user_id" },
     );
-    if (membershipError) throw new Error(membershipError.message);
+    if (membershipError) throw dbError("acceptInviteByToken", membershipError);
 
     const acceptedAt = new Date().toISOString();
     const { error: updateInviteError } = await supabaseAdmin
       .from("invites")
       .update({ accepted_at: acceptedAt })
       .eq("id", invite.id);
-    if (updateInviteError) throw new Error(updateInviteError.message);
+    if (updateInviteError) throw dbError("acceptInviteByToken", updateInviteError);
 
     const r = { tenant_id: invite.tenant_id, role: invite.role };
     if (r.tenant_id) {

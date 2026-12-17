@@ -8,6 +8,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import type { Json } from "@/integrations/supabase/types";
 import { CompactProgramModelSchema } from "@/lib/compact-studio/domain/schemas";
+import { dbError, dbErrorMessage } from "@/lib/security/db-error";
 
 // ── Types ──────────────────────────────────────────────────────
 
@@ -202,7 +203,7 @@ export async function ensureTenant(
     .maybeSingle();
 
   if (profileReadError) {
-    throw new Error(`Falha ao consultar perfil do usuário: ${profileReadError.message}`);
+    throw dbError("Falha ao consultar perfil do usuário", profileReadError);
   }
 
   if (profile?.tenant_id) {
@@ -219,7 +220,7 @@ export async function ensureTenant(
     .maybeSingle();
 
   if (membershipReadError) {
-    throw new Error(`Falha ao consultar membros do workspace: ${membershipReadError.message}`);
+    throw dbError("Falha ao consultar membros do workspace", membershipReadError);
   }
 
   if (existingMembership?.tenant_id) {
@@ -239,7 +240,7 @@ export async function ensureTenant(
   );
 
   if (rpcError) {
-    throw new Error(`Não foi possível provisionar o workspace pessoal: ${rpcError.message}`);
+    throw dbError("Não foi possível provisionar o workspace pessoal", rpcError);
   }
 
   if (typeof rpcTenantId === "string" && rpcTenantId.trim().length > 0) {
@@ -253,7 +254,7 @@ export async function ensureTenant(
     .maybeSingle();
 
   if (refreshError) {
-    throw new Error(`Falha ao confirmar workspace provisionado: ${refreshError.message}`);
+    throw dbError("Falha ao confirmar workspace provisionado", refreshError);
   }
 
   if (refreshedProfile?.tenant_id) {
@@ -319,7 +320,7 @@ export async function createProjectRecord(
     })
     .select("id, name, metadata")
     .single();
-  if (error) throw new Error(error.message);
+  if (error) throw dbError("createProjectRecord", error);
 
   const { error: diagramError } = await supabase.from("diagrams").insert({
     project_id: row.id,
@@ -331,7 +332,7 @@ export async function createProjectRecord(
   if (diagramError) {
     // Evitar registro órfão/inconsistente caso a criação do diagrama inicial falhe
     await supabase.from("projects").delete().eq("id", row.id);
-    throw new Error(`Falha ao criar diagrama do projeto: ${diagramError.message}`);
+    throw dbError("Falha ao criar diagrama do projeto", diagramError);
   }
 
   const metadata = row.metadata as Record<string, unknown> | null;
@@ -354,7 +355,7 @@ export const listProjects = createServerFn({ method: "POST" })
       .select("id, name, description, status, metadata, updated_at")
       .order("updated_at", { ascending: false })
       .limit(100);
-    if (error) throw new Error(error.message);
+    if (error) throw dbError("listProjects", error);
     return {
       projects: (data ?? []).map((p) => ({
         id: p.id,
@@ -392,7 +393,7 @@ export const loadProject = createServerFn({ method: "POST" })
       .select("id, name, description, metadata, updated_at, tenant_id")
       .eq("id", data.projectId)
       .maybeSingle();
-    if (pErr) throw new Error(pErr.message);
+    if (pErr) throw dbError("loadProject", pErr);
     if (!project) throw new Error("Projeto não encontrado");
 
     const { data: diagram } = await supabase
@@ -486,7 +487,7 @@ export async function saveProjectRecord(
         ? update.is("version", null)
         : update.eq("version", existing.version);
     const { data: updatedRows, error } = await update.select("id");
-    if (error) throw new Error(error.message);
+    if (error) throw dbError("saveProjectRecord", error);
     if (!updatedRows || updatedRows.length !== 1) {
       throw new Error(
         "VERSION_CONFLICT: O projeto foi alterado por outra sessão durante o salvamento, ou você não tem permissão para editá-lo.",
@@ -504,7 +505,7 @@ export async function saveProjectRecord(
       })
       .select("id, version")
       .single();
-    if (error) throw new Error(error.message);
+    if (error) throw dbError("saveProjectRecord", error);
     diagramId = row.id;
     nextVersion = row.version;
   }
@@ -534,7 +535,7 @@ export async function saveProjectRecord(
     });
     // O diagrama foi salvo; só a cópia no histórico falhou. Não lança (o
     // cliente reenviaria com versão antiga e daria conflito), mas avisa.
-    if (versionInsertError) versionError = versionInsertError.message;
+    if (versionInsertError) versionError = dbErrorMessage("saveProjectRecord", versionInsertError);
   }
 
   return {
@@ -569,7 +570,7 @@ export const saveProject = createServerFn({ method: "POST" })
         .order("updated_at", { ascending: false })
         .limit(1)
         .maybeSingle();
-      if (readError) throw new Error(readError.message);
+      if (readError) throw dbError("saveProject", readError);
       if (current && readStoredSnapshot(current.canvas_data).status === "invalid") {
         throw new Error(
           "SNAPSHOT_UNREADABLE: O projeto salvo não pôde ser lido por esta versão do app. O salvamento automático foi bloqueado para não apagá-lo.",
@@ -593,7 +594,7 @@ export const duplicateProject = createServerFn({ method: "POST" })
       .select("id, name, description, metadata")
       .eq("id", data.projectId)
       .maybeSingle();
-    if (pErr) throw new Error(pErr.message);
+    if (pErr) throw dbError("duplicateProject", pErr);
     if (!original) throw new Error("Projeto não encontrado");
 
     // Enforce plan_limits.max_projects
@@ -647,7 +648,7 @@ export const duplicateProject = createServerFn({ method: "POST" })
       })
       .select("id, name")
       .single();
-    if (error) throw new Error(error.message);
+    if (error) throw dbError("duplicateProject", error);
 
     // Copy diagram snapshot
     const { error: diagramError } = await supabase.from("diagrams").insert({
@@ -658,7 +659,7 @@ export const duplicateProject = createServerFn({ method: "POST" })
     });
     if (diagramError) {
       await supabase.from("projects").delete().eq("id", row.id);
-      throw new Error(`Falha ao duplicar diagrama do projeto: ${diagramError.message}`);
+      throw dbError("Falha ao duplicar diagrama do projeto", diagramError);
     }
 
     return { id: row.id, name: row.name };
@@ -674,7 +675,7 @@ export const archiveProject = createServerFn({ method: "POST" })
       .from("projects")
       .update({ status: "archived", updated_at: new Date().toISOString() })
       .eq("id", data.projectId);
-    if (error) throw new Error(error.message);
+    if (error) throw dbError("archiveProject", error);
     return { ok: true };
   });
 
@@ -704,7 +705,7 @@ async function deleteProjectChildren(
 ): Promise<void> {
   for (const table of PROJECT_CHILD_TABLES) {
     const { error } = await supabase.from(table).delete().eq("project_id", projectId);
-    if (error) throw new Error(`delete_${table}_failed: ${error.message}`);
+    if (error) throw dbError(`delete_${table}_failed`, error);
   }
 }
 
@@ -723,7 +724,7 @@ export const deleteProject = createServerFn({ method: "POST" })
       .select("id, tenant_id")
       .eq("id", data.projectId)
       .maybeSingle();
-    if (projErr) throw new Error(projErr.message);
+    if (projErr) throw dbError("deleteProject", projErr);
     if (!project?.tenant_id) throw new Error("project_not_found_or_forbidden");
 
     const { data: membership, error: memberErr } = await supabase
@@ -732,7 +733,7 @@ export const deleteProject = createServerFn({ method: "POST" })
       .eq("tenant_id", project.tenant_id)
       .eq("user_id", userId)
       .maybeSingle();
-    if (memberErr) throw new Error(memberErr.message);
+    if (memberErr) throw dbError("deleteProject", memberErr);
     if (membership?.role !== "owner" && membership?.role !== "admin") {
       throw new Error("forbidden: owner/admin required");
     }
@@ -740,7 +741,7 @@ export const deleteProject = createServerFn({ method: "POST" })
     await deleteProjectChildren(supabase, data.projectId);
 
     const { error } = await supabase.from("projects").delete().eq("id", data.projectId);
-    if (error) throw new Error(error.message);
+    if (error) throw dbError("deleteProject", error);
     return { ok: true };
   });
 
@@ -756,7 +757,7 @@ export const listProjectVersions = createServerFn({ method: "POST" })
       .eq("project_id", data.projectId)
       .order("version_number", { ascending: false })
       .limit(50);
-    if (error) throw new Error(error.message);
+    if (error) throw dbError("listProjectVersions", error);
     return { versions: rows ?? [] };
   });
 
@@ -773,7 +774,7 @@ export const restoreProjectVersion = createServerFn({ method: "POST" })
       .eq("id", data.versionId)
       .eq("project_id", data.projectId)
       .maybeSingle();
-    if (verErr) throw new Error(verErr.message);
+    if (verErr) throw dbError("restoreProjectVersion", verErr);
     if (!ver) throw new Error("Versão não encontrada.");
 
     // Só restaura snapshot COMPLETO e válido: versões antigas gravadas em outro
@@ -815,7 +816,7 @@ export async function exportProjectPackageData(
     .select("id, name, description, metadata")
     .eq("id", projectId)
     .maybeSingle();
-  if (pErr) throw new Error(pErr.message);
+  if (pErr) throw dbError("exportProjectPackageData", pErr);
   if (!project) throw new Error("Projeto não encontrado");
 
   const { data: diagram } = await supabase
@@ -876,7 +877,7 @@ export async function importProjectPackageData(
     .eq("project_id", created.id);
 
   if (dErr) {
-    throw new Error(`Falha ao carregar conteúdo do projeto importado: ${dErr.message}`);
+    throw dbError("Falha ao carregar conteúdo do projeto importado", dErr);
   }
 
   return {
