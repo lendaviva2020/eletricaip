@@ -3,6 +3,7 @@ import {
   createProject as createProjectOnServer,
   listProjects as listProjectsOnServer,
 } from "@/lib/projects.functions";
+import type { NewBoardSetup } from "@/lib/onboarding/new-board";
 
 export interface CurrentProject {
   id: string;
@@ -58,6 +59,7 @@ export async function createProject(input: {
   name: string;
   client?: string;
   description?: string;
+  board?: NewBoardSetup;
 }): Promise<CurrentProject | null> {
   try {
     const project = await createProjectOnServer({
@@ -65,6 +67,7 @@ export async function createProject(input: {
         name: input.name,
         description: input.description,
         client: input.client,
+        board: input.board,
       },
     });
     return {

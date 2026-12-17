@@ -1,6 +1,11 @@
 // Project server functions — CRUD operations for industrial projects
 import { HmiDocSchema } from "@/lib/hmi/hmi-model";
 import { createServerFn } from "@tanstack/react-start";
+import {
+  buildNewBoardDiagram,
+  NewBoardSetupSchema,
+  type NewBoardSetup,
+} from "@/lib/onboarding/new-board";
 import { z } from "zod";
 import { requireSupabaseAuth, requireActiveSession } from "@/integrations/supabase/auth-middleware";
 import type { AuthContext } from "@/integrations/supabase/auth-middleware";
@@ -268,6 +273,20 @@ export interface CreateProjectInput {
   name: string;
   description?: string;
   client?: string;
+  /** Assistente "Novo prontuário/quadro": folha, carimbo, rede e exemplo opcional. */
+  board?: NewBoardSetup;
+}
+
+/** Snapshot inicial: vazio, ou com o diagrama montado pelo assistente. */
+export function initialProjectSnapshot(data: CreateProjectInput, now?: Date): ProjectSnapshot {
+  if (!data.board) return EMPTY_SNAPSHOT;
+  const diagram = buildNewBoardDiagram({
+    projectName: data.name,
+    client: data.client,
+    setup: data.board,
+    now,
+  });
+  return { ...EMPTY_SNAPSHOT, diagram };
 }
 
 export async function createProjectRecord(
@@ -278,6 +297,8 @@ export async function createProjectRecord(
   if (!userId) {
     throw new Error("Unauthorized: Authentication required");
   }
+  // Monta o diagrama ANTES de gravar: dado inválido não deixa projeto pela metade.
+  const initialSnapshot = initialProjectSnapshot(data);
 
   const tenant_id = await ensureTenant(supabase, userId, claims);
 
@@ -326,7 +347,7 @@ export async function createProjectRecord(
     project_id: row.id,
     name: "main",
     version: 1,
-    canvas_data: EMPTY_SNAPSHOT as unknown as Json,
+    canvas_data: initialSnapshot as unknown as Json,
   });
 
   if (diagramError) {
@@ -375,6 +396,7 @@ export const createProject = createServerFn({ method: "POST" })
       name: z.string().min(1).max(200),
       description: z.string().max(2000).optional(),
       client: z.string().max(200).optional(),
+      board: NewBoardSetupSchema.optional(),
     }),
   )
   .handler(async ({ data, context }) => {

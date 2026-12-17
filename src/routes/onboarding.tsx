@@ -11,6 +11,13 @@ import {
   type CurrentProject,
 } from "@/lib/current-project";
 import { useI18n } from "@/lib/i18n";
+import { NewBoardFields } from "@/components/onboarding/new-board-fields";
+import {
+  EMPTY_BOARD_FORM,
+  boardSetupFromForm,
+  isUtilitySccInvalid,
+  type BoardFormState,
+} from "@/lib/onboarding/new-board";
 
 export const Route = createFileRoute("/onboarding")({
   head: () => ({ meta: [{ title: "Bem-vindo - EletricAI" }] }),
@@ -27,6 +34,7 @@ function OnboardingPage() {
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
   const [client, setClient] = useState("");
+  const [board, setBoard] = useState<BoardFormState>(EMPTY_BOARD_FORM);
   const [loadError, setLoadError] = useState("");
   const [formError, setFormError] = useState("");
   const [step, setStep] = useState<"choose" | "create">("choose");
@@ -64,6 +72,10 @@ function OnboardingPage() {
   const handleCreate = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!name.trim() || creating) return;
+    if (isUtilitySccInvalid(board.utilityScc)) {
+      setFormError('Informe o S"k como número positivo (MVA) ou deixe em branco.');
+      return;
+    }
 
     setCreating(true);
     setFormError("");
@@ -71,6 +83,7 @@ function OnboardingPage() {
       const project = await createProject({
         name: name.trim(),
         client: client.trim() || undefined,
+        board: boardSetupFromForm(board),
       });
 
       if (!project) {
@@ -207,6 +220,7 @@ function OnboardingPage() {
                 className="mt-1 h-11 w-full rounded-md bg-input/60 border border-border px-3 text-sm outline-none focus:ring-2 focus:ring-ring"
               />
             </label>
+            <NewBoardFields value={board} onChange={setBoard} />
             {formError && <p className="text-xs text-destructive">{formError}</p>}
             <div className="flex gap-2 pt-2">
               {projects.length > 0 && (

@@ -158,10 +158,10 @@ export function useProjectPersistence(projectId: string | null) {
 
       const ds = useDiagramStore.getState();
       let loadedDiagramDoc = snap.diagram as DiagramDoc | undefined;
-      if (loadedDiagramDoc && Object.keys(loadedDiagramDoc.nodes ?? {}).length > 0) {
+      if (loadedDiagramDoc && diagramDocHasContent(loadedDiagramDoc)) {
         // Se houver nós mas as conexões estiverem vazias ou desconectadas, repara
         if (
-          Object.keys(loadedDiagramDoc.nodes).length > 1 &&
+          Object.keys(loadedDiagramDoc.nodes ?? {}).length > 1 &&
           (!loadedDiagramDoc.edges || Object.keys(loadedDiagramDoc.edges).length === 0)
         ) {
           const repaired = repairDiagramConnections(loadedDiagramDoc);
@@ -520,6 +520,16 @@ export async function snapshotVersion(
   if (blocked) throw new Error(blocked);
   const snapshot = buildProjectSnapshot();
   return save({ data: { projectId, snapshot, createVersion: true, force: true } });
+}
+
+/**
+ * O diagrama salvo tem algo a carregar: equipamentos OU a configuração do
+ * desenho/rede (o assistente de novo quadro cria folha, carimbo e dados da
+ * rede antes de qualquer equipamento — antes isso era descartado ao abrir).
+ */
+export function diagramDocHasContent(doc: Partial<DiagramDoc>): boolean {
+  if (Object.keys(doc.nodes ?? {}).length > 0) return true;
+  return Boolean(doc.metadata?.drawing || doc.metadata?.network);
 }
 
 export function buildProjectSnapshot(): ProjectSnapshot {
