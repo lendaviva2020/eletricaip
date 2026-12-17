@@ -76,6 +76,11 @@ jobs:
             echo "::error::expected_ref inválido."
             exit 1
           fi
+          # A conexão direta (db.<ref>.supabase.co) só tem IPv6 e os runners não alcançam.
+          if printf '%s' "$SUPABASE_DB_URL" | grep -q "@db\.${EXPECTED_REF}\.supabase\.co"; then
+            echo "::error::SUPABASE_DB_URL usa a conexão direta (só IPv6). Use a string do Session pooler (…pooler.supabase.com:5432)."
+            exit 1
+          fi
           # A URL do pooler carrega o ref no usuário (postgres.<ref>). Recusa banco diferente.
           if ! printf '%s' "$SUPABASE_DB_URL" | grep -q "$EXPECTED_REF"; then
             echo "::error::SUPABASE_DB_URL não pertence ao projeto $EXPECTED_REF."
