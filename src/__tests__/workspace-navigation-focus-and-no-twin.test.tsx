@@ -6,6 +6,7 @@ import { ModeTabs } from "@/components/mode-tabs";
 import { NormativeCompliancePanel } from "@/components/diagnostics/normative-compliance-panel";
 import { MODES } from "@/lib/workspace-data";
 import { useEditorStore } from "@/lib/editor/store";
+import { useProductScopeStore } from "@/lib/product-scope";
 import { useDiagramStore } from "@/lib/diagram/store";
 import { createEmptyDoc, makeNode } from "@/lib/diagram/model";
 
@@ -18,6 +19,8 @@ function renderWithClient(ui: React.ReactElement) {
 
 describe("P0.4 / P0.5 / P0.7 — Navegação Industrial, Modo Foco e Eliminação do Digital Twin", () => {
   beforeEach(() => {
+    // Estes testes cobrem o workspace completo (escopo "full", admin da plataforma).
+    useProductScopeStore.getState().setScope("full");
     cleanup();
     useEditorStore.setState({
       activeMode: "unifilar",

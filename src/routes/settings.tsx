@@ -29,6 +29,7 @@ import { Badge } from "@/components/ui/badge";
 import { useSettingsStore } from "@/lib/settings-store";
 import { getIsPlatformAdmin } from "@/lib/billing.functions";
 import { useI18n } from "@/lib/i18n";
+import { isRouteInScope, useProductScope } from "@/lib/product-scope";
 
 export const Route = createFileRoute("/settings")({
   head: () => ({
@@ -73,6 +74,7 @@ function SettingsPage() {
     enabled: isIndex,
   });
   const isPlatformAdmin = !!adminInfo?.isPlatformAdmin;
+  const scope = useProductScope();
   const protocols = useSettingsStore((s) => s.protocols);
   const normas = useSettingsStore((s) => s.normas);
   const toggleProtocol = useSettingsStore((s) => s.toggleProtocol);
@@ -162,67 +164,71 @@ function SettingsPage() {
               to="/settings/appearance"
               badge={null}
             />
-            <SettingsLinkCard
-              icon={Plug}
-              title={t("settings_ext.integrations")}
-              desc={t("settings_ext.integrationsDesc")}
-              to="/settings/integrations"
-              badge={null}
-            />
+            {isRouteInScope("/settings/integrations", scope) && (
+              <SettingsLinkCard
+                icon={Plug}
+                title={t("settings_ext.integrations")}
+                desc={t("settings_ext.integrationsDesc")}
+                to="/settings/integrations"
+                badge={null}
+              />
+            )}
           </div>
         </section>
 
-        <section>
-          <SectionLabel icon={WifiHigh} title={t("settings_ext.industrialProtocols")} />
-          <div className="grid gap-3">
-            <SettingsLinkCard
-              icon={Plug}
-              title={t("settings_ext.protocolConfig")}
-              desc={t("settings_ext.protocolConfigDesc")}
-              to="/settings/protocols"
-              badge={t("pages2.badgeNew")}
-            />
-            <SettingsLinkCard
-              icon={HardDrives}
-              title={t("settings_ext.edgeFleet")}
-              desc={t("settings_ext.edgeFleetDesc")}
-              to="/settings/edge-fleet"
-              badge="Gate 3.5"
-            />
-            <SettingsLinkCard
-              icon={Pulse}
-              title={t("settings_ext.noc")}
-              desc={t("settings_ext.nocDesc")}
-              to="/settings/observability"
-              badge="Gate 3.7"
-            />
-          </div>
-          <Card className="mt-3">
-            <CardContent className="p-0 divide-y divide-border">
-              {PROTOCOLS.map((p) => {
-                const on = protocols[p.name];
-                return (
-                  <div key={p.name} className="flex items-center justify-between px-5 py-3.5">
-                    <div className="flex items-center gap-3">
-                      <div className="flex h-8 w-8 items-center justify-center rounded-md bg-muted">
-                        {on ? (
-                          <Lightning className="h-4 w-4 text-primary" />
-                        ) : (
-                          <ToggleLeft className="h-4 w-4 text-muted-foreground" />
-                        )}
+        {scope === "full" && (
+          <section>
+            <SectionLabel icon={WifiHigh} title={t("settings_ext.industrialProtocols")} />
+            <div className="grid gap-3">
+              <SettingsLinkCard
+                icon={Plug}
+                title={t("settings_ext.protocolConfig")}
+                desc={t("settings_ext.protocolConfigDesc")}
+                to="/settings/protocols"
+                badge={t("pages2.badgeNew")}
+              />
+              <SettingsLinkCard
+                icon={HardDrives}
+                title={t("settings_ext.edgeFleet")}
+                desc={t("settings_ext.edgeFleetDesc")}
+                to="/settings/edge-fleet"
+                badge="Gate 3.5"
+              />
+              <SettingsLinkCard
+                icon={Pulse}
+                title={t("settings_ext.noc")}
+                desc={t("settings_ext.nocDesc")}
+                to="/settings/observability"
+                badge="Gate 3.7"
+              />
+            </div>
+            <Card className="mt-3">
+              <CardContent className="p-0 divide-y divide-border">
+                {PROTOCOLS.map((p) => {
+                  const on = protocols[p.name];
+                  return (
+                    <div key={p.name} className="flex items-center justify-between px-5 py-3.5">
+                      <div className="flex items-center gap-3">
+                        <div className="flex h-8 w-8 items-center justify-center rounded-md bg-muted">
+                          {on ? (
+                            <Lightning className="h-4 w-4 text-primary" />
+                          ) : (
+                            <ToggleLeft className="h-4 w-4 text-muted-foreground" />
+                          )}
+                        </div>
+                        <div>
+                          <p className="text-sm font-medium">{p.name}</p>
+                          <p className="text-xs text-muted-foreground">{t(p.desc)}</p>
+                        </div>
                       </div>
-                      <div>
-                        <p className="text-sm font-medium">{p.name}</p>
-                        <p className="text-xs text-muted-foreground">{t(p.desc)}</p>
-                      </div>
+                      <Switch checked={on} onCheckedChange={() => toggleProtocol(p.name)} />
                     </div>
-                    <Switch checked={on} onCheckedChange={() => toggleProtocol(p.name)} />
-                  </div>
-                );
-              })}
-            </CardContent>
-          </Card>
-        </section>
+                  );
+                })}
+              </CardContent>
+            </Card>
+          </section>
+        )}
 
         <section>
           <SectionLabel icon={BookOpenText} title={t("settings_ext.appliedNorms")} />

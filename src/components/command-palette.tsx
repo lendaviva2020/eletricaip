@@ -26,11 +26,13 @@ import {
   CommandShortcut,
 } from "@/components/ui/command";
 import { useTheme } from "@/lib/design-system/theme";
+import { isRouteInScope, useProductScope } from "@/lib/product-scope";
 
 export function CommandPalette() {
   const [open, setOpen] = useState(false);
   const router = useRouter();
   const { resolvedTheme, setTheme } = useTheme();
+  const scope = useProductScope();
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -86,26 +88,32 @@ export function CommandPalette() {
             <span>Catálogo Técnico</span>
             <CommandShortcut>/catalog</CommandShortcut>
           </CommandItem>
-          <CommandItem onSelect={() => runCommand(() => router.navigate({ to: "/documents" }))}>
-            <BookOpen className="mr-2 h-4 w-4 text-muted-foreground" />
-            <span>Documentos e manuais</span>
-            <CommandShortcut>/documents</CommandShortcut>
-          </CommandItem>
-          <CommandItem onSelect={() => runCommand(() => router.navigate({ to: "/ai" }))}>
-            <Sparkle className="mr-2 h-4 w-4 text-primary" />
-            <span>IA Industrial</span>
-            <CommandShortcut>/ai</CommandShortcut>
-          </CommandItem>
+          {isRouteInScope("/documents", scope) && (
+            <CommandItem onSelect={() => runCommand(() => router.navigate({ to: "/documents" }))}>
+              <BookOpen className="mr-2 h-4 w-4 text-muted-foreground" />
+              <span>Documentos e manuais</span>
+              <CommandShortcut>/documents</CommandShortcut>
+            </CommandItem>
+          )}
+          {isRouteInScope("/ai", scope) && (
+            <CommandItem onSelect={() => runCommand(() => router.navigate({ to: "/ai" }))}>
+              <Sparkle className="mr-2 h-4 w-4 text-primary" />
+              <span>IA Industrial</span>
+              <CommandShortcut>/ai</CommandShortcut>
+            </CommandItem>
+          )}
           <CommandItem onSelect={() => runCommand(() => router.navigate({ to: "/chat" }))}>
             <ChatText className="mr-2 h-4 w-4 text-muted-foreground" />
             <span>Copiloto Técnico (Chat)</span>
             <CommandShortcut>/chat</CommandShortcut>
           </CommandItem>
-          <CommandItem onSelect={() => runCommand(() => router.navigate({ to: "/realtime" }))}>
-            <Pulse className="mr-2 h-4 w-4 text-muted-foreground" />
-            <span>Telemetria em Tempo Real</span>
-            <CommandShortcut>/realtime</CommandShortcut>
-          </CommandItem>
+          {isRouteInScope("/realtime", scope) && (
+            <CommandItem onSelect={() => runCommand(() => router.navigate({ to: "/realtime" }))}>
+              <Pulse className="mr-2 h-4 w-4 text-muted-foreground" />
+              <span>Telemetria em Tempo Real</span>
+              <CommandShortcut>/realtime</CommandShortcut>
+            </CommandItem>
+          )}
           <CommandItem onSelect={() => runCommand(() => router.navigate({ to: "/settings" }))}>
             <Gear className="mr-2 h-4 w-4 text-muted-foreground" />
             <span>Configurações</span>

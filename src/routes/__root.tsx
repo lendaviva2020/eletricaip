@@ -33,6 +33,9 @@ const LazyUpgradeModal = lazy(() =>
 const LazyShareModal = lazy(() =>
   import("@/components/share-modal").then((m) => ({ default: m.ShareModal })),
 );
+const LazyProductScopeSync = lazy(() =>
+  import("@/components/product-scope-sync").then((m) => ({ default: m.ProductScopeSync })),
+);
 const LazyCommandPalette = lazy(() =>
   import("@/components/command-palette").then((m) => ({ default: m.CommandPalette })),
 );
@@ -211,6 +214,9 @@ function AuthGate() {
 
   return (
     <div className="flex h-screen w-full overflow-hidden bg-background text-foreground">
+      <Suspense fallback={null}>
+        <LazyProductScopeSync />
+      </Suspense>
       {!isFocusWorkspace && (
         <Suspense
           fallback={

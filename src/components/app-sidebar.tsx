@@ -22,6 +22,7 @@ import { useCurrentProject } from "@/lib/current-project";
 import { useI18n } from "@/lib/i18n";
 import { useEditorStore } from "@/lib/editor/store";
 import { useProjectStore } from "@/lib/project-store";
+import { isNavKeyInScope, useProductScope } from "@/lib/product-scope";
 
 type NavItem = {
   key: string;
@@ -54,6 +55,7 @@ export function AppSidebar() {
   const { t } = useI18n();
   const path = useRouterState({ select: (s) => s.location.pathname });
   const project = useCurrentProject((s) => s.project);
+  const scope = useProductScope();
   const hydrate = useCurrentProject((s) => s.hydrateFromStorage);
 
   const collapsed = useEditorStore((s) => s.appSidebarCollapsed);
@@ -143,49 +145,51 @@ export function AppSidebar() {
 
       {/* 3. Navegação Principal */}
       <nav className="flex-1 px-2 py-3 space-y-0.5 overflow-y-auto scrollbar-none">
-        {items.map((item) => {
-          const active = path === item.url || path.startsWith(item.url + "/");
-          const Icon = item.icon;
-          const title = t(`nav.${item.key}`) || item.defaultTitle;
-          return (
-            <Link
-              key={item.url}
-              to={item.url}
-              search={
-                project?.id && (item.url === "/workspace" || item.url === "/scada")
-                  ? { projectId: project.id }
-                  : undefined
-              }
-              className={cn(
-                "group flex items-center rounded-md text-sm transition-all",
-                collapsed ? "justify-center p-2.5" : "gap-3 px-3 py-2",
-                "text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-foreground",
-                active && "bg-sidebar-accent text-sidebar-foreground",
-                (item.accent || item.core) && active && "ring-1 ring-primary/40",
-              )}
-              title={collapsed ? title : undefined}
-            >
-              <Icon
+        {items
+          .filter((item) => isNavKeyInScope(item.key, scope))
+          .map((item) => {
+            const active = path === item.url || path.startsWith(item.url + "/");
+            const Icon = item.icon;
+            const title = t(`nav.${item.key}`) || item.defaultTitle;
+            return (
+              <Link
+                key={item.url}
+                to={item.url}
+                search={
+                  project?.id && (item.url === "/workspace" || item.url === "/scada")
+                    ? { projectId: project.id }
+                    : undefined
+                }
                 className={cn(
-                  "h-4 w-4 shrink-0 text-muted-foreground group-hover:text-sidebar-foreground",
-                  active && "text-primary",
-                  item.core && "text-primary",
+                  "group flex items-center rounded-md text-sm transition-all",
+                  collapsed ? "justify-center p-2.5" : "gap-3 px-3 py-2",
+                  "text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-foreground",
+                  active && "bg-sidebar-accent text-sidebar-foreground",
+                  (item.accent || item.core) && active && "ring-1 ring-primary/40",
                 )}
-              />
-              {!collapsed && <span className="flex-1 truncate">{title}</span>}
-              {!collapsed && item.accent && (
-                <span className="text-[9px] font-mono uppercase tracking-wider text-primary/80">
-                  OS
-                </span>
-              )}
-              {!collapsed && item.core && (
-                <span className="text-[9px] font-mono uppercase tracking-wider text-primary/80">
-                  CORE
-                </span>
-              )}
-            </Link>
-          );
-        })}
+                title={collapsed ? title : undefined}
+              >
+                <Icon
+                  className={cn(
+                    "h-4 w-4 shrink-0 text-muted-foreground group-hover:text-sidebar-foreground",
+                    active && "text-primary",
+                    item.core && "text-primary",
+                  )}
+                />
+                {!collapsed && <span className="flex-1 truncate">{title}</span>}
+                {!collapsed && item.accent && (
+                  <span className="text-[9px] font-mono uppercase tracking-wider text-primary/80">
+                    OS
+                  </span>
+                )}
+                {!collapsed && item.core && (
+                  <span className="text-[9px] font-mono uppercase tracking-wider text-primary/80">
+                    CORE
+                  </span>
+                )}
+              </Link>
+            );
+          })}
       </nav>
 
       {/* 4. Rodapé do Sidebar com Estado Real do Runtime */}

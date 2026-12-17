@@ -2,6 +2,7 @@
 // aberto e executa as ações validadas nos stores, guardando um ponto de
 // restauração para "Desfazer".
 import { useDiagramStore } from "@/lib/diagram/store";
+import { isModeInScope, useProductScopeStore } from "@/lib/product-scope";
 import { useEditorStore, type EditorTag } from "@/lib/editor/store";
 import type { LadderRung } from "@/lib/ladder/types";
 import { useUnifiedProjectStore } from "@/lib/model/unified-store";
@@ -156,10 +157,17 @@ export function runEditorActions(
         };
         break;
       }
-      case "open_editor":
-        useEditorStore.getState().setActiveMode(a.mode as WorkspaceMode);
+      case "open_editor": {
+        const target = a.mode as WorkspaceMode;
+        // Editor congelado no plano NR-10 (D6): não troca de aba, avisa.
+        if (!isModeInScope(target, useProductScopeStore.getState().scope)) {
+          notes.push(`O editor ${a.mode} não faz parte do seu plano`);
+          break;
+        }
+        useEditorStore.getState().setActiveMode(target);
         notes.push(`Abrindo o editor ${a.mode}`);
         break;
+      }
       default:
         break;
     }

@@ -15,6 +15,7 @@ import {
 import { useEditorStore } from "@/lib/editor/store";
 import { useDiagramStore } from "@/lib/diagram/store";
 import { useI18n } from "@/lib/i18n";
+import { isModeInScope, useProductScope } from "@/lib/product-scope";
 
 type ModeCategoryId = "electrical" | "control" | "supervision";
 
@@ -35,8 +36,13 @@ export function ModeTabs() {
   const toggleFocusMode = useEditorStore((s) => s.toggleFocusMode);
   const { t } = useI18n();
 
+  const scope = useProductScope();
   // "fbd" não aparece mais: é alias do FB Electric Studio (um só editor de blocos).
-  const visibleModes = useMemo(() => MODES.filter((m) => m.id !== "fbd"), []);
+  // Editores congelados no produto NR-10 (D6) saem das abas; o código continua.
+  const visibleModes = useMemo(
+    () => MODES.filter((m) => m.id !== "fbd" && isModeInScope(m.id, scope)),
+    [scope],
+  );
 
   const selectMode = useCallback(
     (nextMode: WorkspaceMode) => {

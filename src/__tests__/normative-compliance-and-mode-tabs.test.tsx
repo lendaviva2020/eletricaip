@@ -7,6 +7,7 @@ import { NormativeCompliancePanel } from "@/components/diagnostics/normative-com
 import { ModeTabs } from "@/components/mode-tabs";
 import { useDiagramStore } from "@/lib/diagram/store";
 import { useEditorStore } from "@/lib/editor/store";
+import { useProductScopeStore } from "@/lib/product-scope";
 import { createEmptyDoc } from "@/lib/diagram/model";
 
 function renderWithQueryClient(ui: React.ReactElement) {
@@ -20,6 +21,8 @@ function renderWithQueryClient(ui: React.ReactElement) {
 
 describe("NormativeCompliancePanel & ModeTabs Integration", () => {
   beforeEach(() => {
+    // Estes testes cobrem o workspace completo (escopo "full", admin da plataforma).
+    useProductScopeStore.getState().setScope("full");
     useDiagramStore.setState({ doc: createEmptyDoc() });
     useEditorStore.setState({
       activeMode: "unifilar",
