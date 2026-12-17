@@ -533,8 +533,10 @@ export function WebglCanvas({ sheet, projectId }: Props) {
       const currentDoc = useDiagramStore.getState().doc;
       const hasUnifilar = Object.values(currentDoc.nodes).some((n) => n.sheet === "unifilar");
       const hasMultifilar = Object.values(currentDoc.nodes).some((n) => n.sheet === "multifilar");
-      if (hasUnifilar && !hasMultifilar) {
-        const commands = buildMultifilarCommands(currentDoc);
+      if (hasUnifilar) {
+        const commands = hasMultifilar
+          ? syncMultifilarCommands(currentDoc)
+          : buildMultifilarCommands(currentDoc);
         if (commands.length > 0) {
           dispatch({ type: "Batch", commands });
         }
@@ -877,36 +879,36 @@ export function WebglCanvas({ sheet, projectId }: Props) {
     e.dataTransfer.dropEffect = "move";
   }, []);
 
+  const getDefaultInsertionPosition = useCallback(() => {
+    const existing = Object.values(useDiagramStore.getState().doc.nodes).filter(
+      (node) => node.sheet === effectiveSheet && pageIdOf(node) === currentPageRef.current,
+    );
+    const rect = hostRef.current?.getBoundingClientRect();
+    const center =
+      existing.length > 0
+        ? {
+            x: Math.max(...existing.map((node) => node.position.x)) + 240,
+            y: Math.min(...existing.map((node) => node.position.y)),
+          }
+        : rect
+          ? (stageRef.current?.screenToWorld(rect.width / 2, rect.height / 3) ?? {
+              x: 2000,
+              y: 2000,
+            })
+          : { x: 2000, y: 2000 };
+
+    return { x: snapToGrid(center.x), y: snapToGrid(center.y) };
+  }, [effectiveSheet]);
+
   // Kit de partida por toque/clique: insere no centro da área visível do canvas.
   useEffect(() => {
     const handler = (evt: Event) => {
       const kind = (evt as CustomEvent<{ kind?: unknown }>).detail?.kind;
       if (kind !== "dol" && kind !== "star_delta" && kind !== "reversing") return;
-      // Espaço livre: à direita de tudo o que já existe na folha (nunca por cima).
-      const existing = Object.values(useDiagramStore.getState().doc.nodes).filter(
-        (n) => n.sheet === effectiveSheet && pageIdOf(n) === currentPageRef.current,
-      );
-      const host = hostRef.current;
-      const rect = host?.getBoundingClientRect();
-      const center =
-        existing.length > 0
-          ? {
-              x: Math.max(...existing.map((n) => n.position.x)) + 240,
-              y: Math.min(...existing.map((n) => n.position.y)),
-            }
-          : rect
-            ? (stageRef.current?.screenToWorld(rect.width / 2, rect.height / 3) ?? {
-                x: 2000,
-                y: 2000,
-              })
-            : { x: 2000, y: 2000 };
       const kit = assignKitTags(
         useDiagramStore.getState().doc,
-        buildStarterKit(
-          kind,
-          { x: snapToGrid(center.x), y: snapToGrid(center.y) },
-          effectiveSheet,
-          (k) => defaultNodeParams(k),
+        buildStarterKit(kind, getDefaultInsertionPosition(), effectiveSheet, (k) =>
+          defaultNodeParams(k),
         ),
       );
       dispatch(
@@ -925,7 +927,38 @@ export function WebglCanvas({ sheet, projectId }: Props) {
     };
     window.addEventListener("eletricai-insert-kit", handler);
     return () => window.removeEventListener("eletricai-insert-kit", handler);
-  }, [effectiveSheet, dispatch, onCurrentPage]);
+  }, [effectiveSheet, dispatch, onCurrentPage, getDefaultInsertionPosition]);
+
+  // Inserção por clique/teclado usa o centro visível ou um espaço livre após os nós existentes.
+  useEffect(() => {
+    const handler = (evt: Event) => {
+      const type = (evt as CustomEvent<{ type?: unknown }>).detail?.type;
+      if (typeof type !== "string" || !isVoltaiComponentType(type)) return;
+
+      const command = cmd.addNode({
+        sheet: effectiveSheet,
+        ...(currentPageRef.current !== DEFAULT_PAGE_ID ? { page: currentPageRef.current } : {}),
+        position: getDefaultInsertionPosition(),
+        params: defaultNodeParams(voltaiComponentToNodeKind(type)) as Parameters<
+          typeof cmd.addNode
+        >[0]["params"],
+        label: type,
+      });
+      dispatch(command);
+      if (command.type === "AddNode") {
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() =>
+            stageRef.current?.fitView([command.node], { recordHistory: false }),
+          ),
+        );
+      }
+      if (window.matchMedia?.("(max-width: 1023px)").matches) {
+        useEditorStore.getState().setPanelsCollapsed?.(true, true);
+      }
+    };
+    window.addEventListener("eletricai-insert-component", handler);
+    return () => window.removeEventListener("eletricai-insert-component", handler);
+  }, [effectiveSheet, dispatch, onCurrentPage, getDefaultInsertionPosition]);
 
   const handleDrop = useCallback(
     (e: React.DragEvent) => {

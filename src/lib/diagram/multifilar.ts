@@ -350,12 +350,23 @@ export function syncMultifilarCommands(doc: DiagramDoc): Command[] {
       // (antes só a configuração era sincronizada e o cabo ficava desatualizado).
       const cableChanged = JSON.stringify(existing.cable) !== JSON.stringify(e.cable);
       const swap = isPhaseSwapFeed(doc, e);
+      const connectionChanged =
+        existing.sourcePort !== e.sourcePort ||
+        existing.targetPort !== e.targetPort ||
+        existing.kind !== e.kind;
       if (
         existing.circuitConfig !== config ||
         cableChanged ||
-        Boolean(existing.phaseSwap) !== swap
+        Boolean(existing.phaseSwap) !== swap ||
+        connectionChanged
       ) {
-        const updated: DiagramEdge = { ...existing, circuitConfig: config };
+        const updated: DiagramEdge = {
+          ...existing,
+          sourcePort: e.sourcePort,
+          targetPort: e.targetPort,
+          kind: e.kind,
+          circuitConfig: config,
+        };
         if (swap) updated.phaseSwap = true;
         else delete updated.phaseSwap;
         if (e.cable) updated.cable = e.cable;

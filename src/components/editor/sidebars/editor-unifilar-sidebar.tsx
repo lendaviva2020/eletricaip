@@ -680,15 +680,22 @@ function SymbolCard({ component }: { component: VoltaiComponentDefinition }) {
   const desc = componentDisplayDescription(component.type, meta.desc, locale);
 
   return (
-    <div
+    <button
+      type="button"
       draggable
+      onClick={() =>
+        window.dispatchEvent(
+          new CustomEvent("eletricai-insert-component", { detail: { type: component.type } }),
+        )
+      }
       onDragStart={(event) => {
         validateComponent?.(component.type);
         event.dataTransfer.setData("application/voltai-component", component.type);
         event.dataTransfer.effectAllowed = "move";
       }}
       title={`${name} [${tagLabel}] — ${desc} (${meta.norm})`}
-      className="group relative flex items-center gap-2.5 p-2 rounded-md border border-border bg-card hover:bg-accent/40 hover:border-primary/40 transition-colors cursor-grab active:cursor-grabbing select-none"
+      aria-label={`Inserir ${name} (${tagLabel}) no diagrama`}
+      className="group relative flex w-full items-center gap-2.5 p-2 rounded-md border border-border bg-card text-left hover:bg-accent/40 hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors cursor-grab active:cursor-grabbing select-none"
       data-testid={`library-item-${component.type}`}
     >
       {/* Símbolo elétrico SVG distintivo em contêiner de alto contraste */}
@@ -711,7 +718,7 @@ function SymbolCard({ component }: { component: VoltaiComponentDefinition }) {
         </p>
         <span className="text-[9px] font-mono text-muted-foreground/50">{meta.norm}</span>
       </div>
-    </div>
+    </button>
   );
 }
 

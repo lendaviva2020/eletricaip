@@ -137,6 +137,22 @@ describe("ELÉTRICAI — Reorganização Profissional do Workspace Industrial", 
       expect(searchInput.value).toBe("");
     });
 
+    it("permite inserir componentes por clique e teclado além do arraste", () => {
+      renderWithClient(<EditorUnifilarSidebar />);
+      const handler = vi.fn();
+      window.addEventListener("eletricai-insert-component", handler);
+
+      const qfCard = screen.getAllByTestId("library-item-QF")[0];
+      expect(qfCard.tagName).toBe("BUTTON");
+      fireEvent.click(qfCard);
+
+      expect(handler).toHaveBeenCalledTimes(1);
+      expect(handler.mock.calls[0][0]).toMatchObject({
+        detail: { type: "QF" },
+      });
+      window.removeEventListener("eletricai-insert-component", handler);
+    });
+
     it("preserva drag-and-drop atribuindo o tipo de componente elétrico ao dataTransfer", () => {
       renderWithClient(<EditorUnifilarSidebar />);
 
