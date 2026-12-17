@@ -1,3 +1,0 @@
-mode=apply
-ref=uphycxrpbzqhlhlcmlof
-tentativa=3

@@ -2,7 +2,7 @@ name: CI — Test & Lint
 
 on:
   push:
-    branches: [main, develop, "gate-*"]
+    branches: [main, develop, "gate-*", "claude/**"]
   pull_request:
     branches: [main, "gate-*"]
 
@@ -73,6 +73,12 @@ jobs:
         run: bunx playwright install chromium --with-deps
 
       - name: Run Playwright Security & Core E2E Suite
+        env:
+          # O app exige a chave pública do Supabase para subir. No E2E usamos uma chave
+          # FICTÍCIA: as telas testadas usam o modo de desenvolvimento/demonstração e
+          # nenhum dado real é lido ou gravado (pedidos ao Auth voltam 401).
+          VITE_SUPABASE_URL: https://uphycxrpbzqhlhlcmlof.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_e2e_placeholder
         run: |
           bun run dev -- --host 127.0.0.1 --port 3000 &
           SERVER_PID=$!

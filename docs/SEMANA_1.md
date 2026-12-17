@@ -37,10 +37,8 @@ no bundle, `SUPABASE_SERVICE_ROLE_KEY` não.
    dizendo qual projeto encontrou — não usa o banco errado em silêncio.
 2. ✅ **Feito em 2026-12-17: 93 migrations aplicadas e verificadas.** Para migrations futuras: GitHub → Settings → Secrets → Actions → `SUPABASE_DB_URL` = string
    do **Session pooler** (Supabase → Connect → Session pooler; senha com caracteres especiais
-   precisa estar codificada na URL). Enquanto o workflow não estiver na `main`, o botão "Run
-   workflow" não aparece: a aplicação é pedida por commit em `supabase/migrate-request.txt`
-   (`mode=apply` e `ref=uphycxrpbzqhlhlcmlof`) no branch de trabalho — só isso aciona o workflow.
-   Depois de juntar na `main`, use Actions → "DB migrate (manual)" → `dry-run` → `apply`.
+   precisa estar codificada na URL; a conexão direta só tem IPv6 e é recusada). Depois Actions →
+   "DB migrate (manual)" → `dry-run` → `apply`, com aprovação no ambiente `production`.
    O workflow roda o dry-run antes e no fim confere: nenhuma tabela sem RLS, nenhuma função
    privilegiada executável por anônimo, IDs do Stripe ilegíveis.
 3. **Supabase Auth** (Authentication → URL Configuration): Site URL e Redirect URLs com o domínio

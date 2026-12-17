@@ -21,12 +21,22 @@ test.describe("Phase 5: Security Barrier & Edge Fleet Operations", () => {
     });
   });
 
-  test("security monitor displays security posture, findings, and alerts", async ({ page }) => {
-    await page.goto("/settings/security-monitor", { waitUntil: "domcontentloaded" });
-    await expect(page.locator("text=Monitoramento de Segurança")).toBeVisible({ timeout: 15000 });
-
-    await page.screenshot({ path: path.join(SCREENSHOTS_DIR, "settings_security_monitor.png") });
-  });
+  // O monitor de segurança e o diagnóstico foram removidos das Configurações (14ª rodada).
+  // As rotas antigas precisam cair no 404 do app, sem erro de runtime nem tela em branco.
+  for (const removedRoute of ["/settings/security-monitor", "/settings/diagnostics"]) {
+    test(`removed admin route ${removedRoute} renders the 404 page without runtime errors`, async ({
+      page,
+    }) => {
+      const pageErrors: string[] = [];
+      page.on("pageerror", (e) => pageErrors.push(e.message));
+      await page.goto(removedRoute, { waitUntil: "domcontentloaded" });
+      await expect(page.getByText("Rota industrial não encontrada")).toBeVisible({
+        timeout: 15000,
+      });
+      await expect(page.getByText("Falha no runtime")).toHaveCount(0);
+      expect(pageErrors).toEqual([]);
+    });
+  }
 
   test("edge fleet dashboard renders gateways, status metrics, and audit log", async ({ page }) => {
     await page.goto("/settings/edge-fleet", { waitUntil: "domcontentloaded" });
@@ -50,17 +60,6 @@ test.describe("Phase 5: Security Barrier & Edge Fleet Operations", () => {
     await page.screenshot({
       path: path.join(SCREENSHOTS_DIR, "settings_observability_dashboard.png"),
     });
-  });
-
-  test("diagnostics dashboard renders error capture counts and diagnostics interceptor status", async ({
-    page,
-  }) => {
-    await page.goto("/settings/diagnostics", { waitUntil: "domcontentloaded" });
-    await expect(page.getByRole("heading", { name: /Diagnósticos/i })).toBeVisible({
-      timeout: 15000,
-    });
-
-    await page.screenshot({ path: path.join(SCREENSHOTS_DIR, "settings_diagnostics_page.png") });
   });
 
   test("protocols dashboard renders industrial communication settings: Modbus, OPC-UA, MQTT", async ({
