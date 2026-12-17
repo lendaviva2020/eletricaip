@@ -20,10 +20,17 @@ import {
 } from "@/lib/documents/chunking";
 import {
   EMBEDDING_DIMENSIONS,
+  mergeSearchResults,
+  rankEmbeddings,
+  SEMANTIC_CANDIDATE_LIMIT,
+  SEMANTIC_QUERY_TIMEOUT_MS,
   serializeEmbedding,
+  type SearchResult,
+  type SemanticSearchStatus,
 } from "@/lib/documents/embedding";
 import {
   embedDocumentChunks,
+  embedTexts,
   getEmbeddingModel,
   isEmbeddingConfigured,
   type DocumentEmbeddingStatus,
@@ -104,6 +111,35 @@ function sanitizeSearch(s: string): string {
     .trim()
     .replace(/[,().\\*"'%_]/g, "")
     .slice(0, 120);
+}
+
+interface DocumentSummary {
+  title: string;
+  sourceId: string | null;
+  createdAt: string;
+}
+
+async function fetchDocumentMap(
+  db: AuthContext["supabase"],
+  tenantId: string,
+  ids: string[],
+): Promise<{ docs: Map<string, DocumentSummary>; errorMessage: string | null }> {
+  const docs = new Map<string, DocumentSummary>();
+  if (ids.length === 0) return { docs, errorMessage: null };
+  const { data, error } = await db
+    .from("knowledge_documents")
+    .select("id, tenant_id, source_id, metadata, created_at")
+    .in("id", ids)
+    .eq("tenant_id", tenantId);
+  if (error) return { docs, errorMessage: error.message };
+  for (const d of data ?? []) {
+    docs.set(d.id, {
+      title: documentTitle(d.metadata, d.source_id || "Documento"),
+      sourceId: d.source_id,
+      createdAt: d.created_at,
+    });
+  }
+  return { docs, errorMessage: null };
 }
 
 export const listKnowledgeDocuments = createServerFn({ method: "POST" })
@@ -281,7 +317,7 @@ export const searchKnowledgeDocuments = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const access = await resolveAccess(context as unknown as AuthContext);
     const term = sanitizeSearch(data.query);
-    if (!term) return { results: [] };
+    if (!term) return { results: [] as SearchResult[], semanticStatus: "skipped" as SemanticSearchStatus };
 
     const { data: chunks, error } = await access.db
       .from("knowledge_chunks")
@@ -291,40 +327,111 @@ export const searchKnowledgeDocuments = createServerFn({ method: "POST" })
     if (error) throw new Response(error.message, { status: 500 });
 
     const docIds = Array.from(new Set((chunks ?? []).map((c) => c.document_id)));
-    const docsById = new Map<
-      string,
-      { title: string; sourceId: string | null; createdAt: string }
-    >();
-    if (docIds.length > 0) {
-      const { data: docs, error: docErr } = await access.db
-        .from("knowledge_documents")
-        .select("id, tenant_id, source_id, metadata, created_at")
-        .in("id", docIds)
-        .eq("tenant_id", access.tenantId);
-      if (docErr) throw new Response(docErr.message, { status: 500 });
-      for (const d of docs ?? []) {
-        docsById.set(d.id, {
-          title: documentTitle(d.metadata, d.source_id || "Documento"),
-          sourceId: d.source_id,
-          createdAt: d.created_at,
+    const lexicalDocs = await fetchDocumentMap(access.db, access.tenantId, docIds);
+    if (lexicalDocs.errorMessage) {
+      throw new Response(lexicalDocs.errorMessage, { status: 500 });
+    }
+    const docsById = lexicalDocs.docs;
+
+    const lexical: SearchResult[] = (chunks ?? []).flatMap((c) => {
+      const doc = docsById.get(c.document_id);
+      if (!doc) return [];
+      return [
+        {
+          chunkId: c.id,
+          documentId: c.document_id,
+          title: doc.title,
+          chunkText: c.chunk_text,
+          chunkIndex: chunkIndex(c.metadata),
+          createdAt: doc.createdAt,
+          matchType: "lexical" as const,
+        },
+      ];
+    });
+
+    let semanticResults: SearchResult[] = [];
+    let semanticStatus: SemanticSearchStatus;
+
+    if (!isEmbeddingConfigured()) {
+      semanticStatus = "unavailable";
+    } else {
+      const model = getEmbeddingModel();
+      let queryVector: number[] | null = null;
+      try {
+        const vectors = await embedTexts([term], {
+          taskType: "RETRIEVAL_QUERY",
+          timeoutMs: SEMANTIC_QUERY_TIMEOUT_MS,
         });
+        queryVector = vectors[0] ?? null;
+      } catch {
+        queryVector = null;
+      }
+
+      if (!queryVector) {
+        semanticStatus = "failed";
+      } else {
+        const { data: candidates, error: candErr } = await access.db
+          .from("knowledge_chunks")
+          .select("id, document_id, chunk_text, metadata, embedding")
+          .not("embedding", "is", null)
+          .contains("metadata", { embeddingModel: model })
+          .order("created_at", { ascending: false })
+          .limit(SEMANTIC_CANDIDATE_LIMIT);
+
+        if (candErr) {
+          semanticStatus = "failed";
+        } else if (!candidates || candidates.length === 0) {
+          semanticStatus = "no_candidates";
+        } else {
+          const ranked = rankEmbeddings(
+            queryVector,
+            candidates.map((c) => ({
+              chunkId: c.id,
+              documentId: c.document_id,
+              chunkText: c.chunk_text,
+              metadata: c.metadata,
+              embedding: c.embedding,
+            })),
+            { currentModel: model, limit: data.limit },
+          );
+
+          if (ranked.length === 0) {
+            semanticStatus = "applied";
+          } else {
+            const rankedDocIds = Array.from(new Set(ranked.map((r) => r.documentId)));
+            const semanticDocs = await fetchDocumentMap(
+              access.db,
+              access.tenantId,
+              rankedDocIds,
+            );
+            if (semanticDocs.errorMessage) {
+              semanticStatus = "failed";
+            } else {
+              semanticResults = ranked.flatMap((r) => {
+                const doc = semanticDocs.docs.get(r.documentId);
+                if (!doc) return [];
+                return [
+                  {
+                    chunkId: r.chunkId,
+                    documentId: r.documentId,
+                    title: doc.title,
+                    chunkText: r.chunkText,
+                    chunkIndex: chunkIndex(r.metadata),
+                    createdAt: doc.createdAt,
+                    matchType: "semantic" as const,
+                    score: r.score,
+                  },
+                ];
+              });
+              semanticStatus = "applied";
+            }
+          }
+        }
       }
     }
 
     return {
-      results: (chunks ?? []).flatMap((c) => {
-        const doc = docsById.get(c.document_id);
-        if (!doc) return [];
-        return [
-          {
-            chunkId: c.id,
-            documentId: c.document_id,
-            title: doc.title,
-            chunkText: c.chunk_text,
-            chunkIndex: chunkIndex(c.metadata),
-            createdAt: doc.createdAt,
-          },
-        ];
-      }),
+      results: mergeSearchResults(lexical, semanticResults, data.limit),
+      semanticStatus,
     };
   });
