@@ -30,10 +30,23 @@ describe("Supabase env — validação do projeto ativo", () => {
     expect(projectRefFromKey("sb_publishable_abc")).toBeNull();
   });
 
-  it("sem env usa o par de fallback do projeto esperado", () => {
+  it("sem env usa a URL do projeto esperado e NÃO inventa chave (RISK-008)", () => {
     const env = resolveSupabasePublicEnv({ url: "", anonKey: "" });
     expect(projectRefFromUrl(env.url)).toBe(EXPECTED_SUPABASE_PROJECT_REF);
-    expect(projectRefFromKey(env.anonKey)).toBe(EXPECTED_SUPABASE_PROJECT_REF);
+    expect(env.anonKey).toBe("");
+  });
+
+  it("o projeto esperado padrão é o banco atual (uphycxrpbzqhlhlcmlof)", () => {
+    expect(EXPECTED_SUPABASE_PROJECT_REF).toBe("uphycxrpbzqhlhlcmlof");
+  });
+
+  it("rejeita a URL do projeto antigo desligado", () => {
+    expect(() =>
+      resolveSupabasePublicEnv({
+        url: "https://rvaaxvdimggztjxoktvy.supabase.co",
+        anonKey: "sb_publishable_x",
+      }),
+    ).toThrow(SupabaseConfigError);
   });
 
   it("rejeita URL de outro projeto (ex.: variável antiga na Vercel)", () => {

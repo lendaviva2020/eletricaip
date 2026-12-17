@@ -24,10 +24,18 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install PostgreSQL 16 client tools
+      # O banco de produção roda Postgres 17: pg_dump 16 recusa o servidor
+      # ("server version mismatch"). Cliente 17 do repositório oficial (PGDG).
+      - name: Install PostgreSQL 17 client tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y postgresql-client
+          sudo apt-get install -y postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-17
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+
+      - name: Show client version
+        run: pg_dump --version
 
       - name: Execute logical backup and S3/R2 upload (30-day retention)
         env:

@@ -25,7 +25,6 @@ import {
   validateSafeSourceMap,
   createExternalHashAnchor,
   verifyLedgerAgainstExternalAnchors,
-  inspectSupabaseJwtRoleSafe,
   scanClientBundleContentForSecrets,
   type LedgerEventNode,
 } from "@/lib/security";
@@ -403,27 +402,18 @@ describe("ELÉTRICAI INDUSTRIAL OS — GATE 3.8.2 FULL SECURITY REMEDIATION SUIT
       }
     });
 
-    it("verifies SUPABASE_PUBLISHABLE_KEY_FALLBACK is strictly an 'anon' public key and never 'service_role'", () => {
+    it("env.ts não embute nenhuma chave Supabase (RISK-008)", () => {
       const envTsPath = resolve(process.cwd(), "src", "integrations", "supabase", "env.ts");
       const envTsContent = readFileSync(envTsPath, "utf-8");
 
-      // Must pass client bundle secret scan
       const scanResult = scanClientBundleContentForSecrets(
         envTsContent,
         "src/integrations/supabase/env.ts",
       );
       expect(scanResult.clean).toBe(true);
-
-      // Extract the fallback JWT and verify its role is "anon"
-      const jwtMatch = envTsContent.match(
-        /\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/,
-      );
-      expect(jwtMatch).not.toBeNull();
-      const roleInfo = inspectSupabaseJwtRoleSafe(jwtMatch![0]);
-      expect(roleInfo.isJwtFormat).toBe(true);
-      expect(roleInfo.role).toBe("anon");
-      expect(roleInfo.isPublicAnonKey).toBe(true);
-      expect(roleInfo.isPrivilegedServiceRole).toBe(false);
+      // Nenhum JWT (anon ou service_role) nem chave sb_publishable/sb_secret no código.
+      expect(envTsContent).not.toMatch(/\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\./);
+      expect(envTsContent).not.toMatch(/sb_(publishable|secret)_[A-Za-z0-9]{8,}/);
     });
 
     it("detects if a service_role JWT or server secret env reference is ever injected into a client bundle", () => {

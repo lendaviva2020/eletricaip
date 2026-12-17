@@ -1,0 +1,91 @@
+name: DB migrate (manual)
+
+# Aplica supabase/migrations no banco de produção. Só roda por acionamento manual
+# (Actions → "DB migrate (manual)" → Run workflow). Nunca roda em push.
+#
+# Segredo exigido: SUPABASE_DB_URL — string de conexão do "Session pooler"
+# (Supabase → Connect → Session pooler; porta 5432, usuário postgres.<ref>).
+# A conexão direta (db.<ref>.supabase.co) é só IPv6 e não funciona nos runners.
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "dry-run lista o que seria aplicado; apply aplica de verdade"
+        type: choice
+        options: [dry-run, apply]
+        default: dry-run
+      expected_ref:
+        description: "Ref do projeto Supabase de destino (trava contra banco errado)"
+        type: string
+        default: uphycxrpbzqhlhlcmlof
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-migrate
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Conferir segredo e projeto de destino
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          EXPECTED_REF: ${{ inputs.expected_ref }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SUPABASE_DB_URL}" ]; then
+            echo "::error::Segredo SUPABASE_DB_URL ausente."
+            exit 1
+          fi
+          if ! printf '%s' "$EXPECTED_REF" | grep -Eq '^[a-z0-9]{20}$'; then
+            echo "::error::expected_ref inválido."
+            exit 1
+          fi
+          # A URL do pooler carrega o ref no usuário (postgres.<ref>). Recusa banco diferente.
+          if ! printf '%s' "$SUPABASE_DB_URL" | grep -q "$EXPECTED_REF"; then
+            echo "::error::SUPABASE_DB_URL não pertence ao projeto $EXPECTED_REF."
+            exit 1
+          fi
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Migrations pendentes (dry-run)
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: supabase db push --db-url "$SUPABASE_DB_URL" --dry-run
+
+      - name: Aplicar migrations
+        if: ${{ inputs.mode == 'apply' }}
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: supabase db push --db-url "$SUPABASE_DB_URL"
+
+      - name: Verificar segurança do esquema
+        if: ${{ inputs.mode == 'apply' }}
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          q() { psql "$SUPABASE_DB_URL" -XAtq -v ON_ERROR_STOP=1 -c "$1"; }
+          no_rls=$(q "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind='r' AND NOT c.relrowsecurity AND NOT c.relispartition")
+          no_pol=$(q "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind IN ('r','p') AND c.relrowsecurity AND NOT c.relispartition AND NOT EXISTS (SELECT 1 FROM pg_policies p WHERE p.schemaname='public' AND p.tablename=c.relname)")
+          anon_secdef=$(q "SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.prosecdef AND has_function_privilege('anon', p.oid, 'EXECUTE')")
+          stripe_leak=$(q "SELECT count(*) FROM (VALUES ('stripe_customer_id'),('stripe_subscription_id')) v(col) WHERE has_column_privilege('authenticated','public.tenants',v.col,'SELECT')")
+          tables=$(q "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind IN ('r','p')")
+          echo "tabelas=$tables sem_rls=$no_rls rls_sem_policy=$no_pol secdef_anon=$anon_secdef stripe_legivel=$stripe_leak"
+          fail=0
+          [ "$no_rls" = "0" ] || { echo "::error::Há tabelas public sem RLS."; fail=1; }
+          [ "$anon_secdef" = "0" ] || { echo "::error::Há funções SECURITY DEFINER executáveis por anon."; fail=1; }
+          [ "$stripe_leak" = "0" ] || { echo "::error::IDs do Stripe legíveis por authenticated."; fail=1; }
+          [ "$no_pol" = "0" ] || echo "::warning::$no_pol tabela(s) com RLS e sem política (negam tudo)."
+          exit $fail

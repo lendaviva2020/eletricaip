@@ -636,7 +636,7 @@ describe("Provisionamento de Tenant (bootstrap_personal_tenant_if_missing) e Cri
 
   it("9. A chave administrativa (SUPABASE_SERVICE_ROLE_KEY) nunca é exposta ao frontend nem lida no navegador", () => {
     const secretValue = "sb_secret_super_sensitive_service_role_key_do_not_leak";
-    process.env.SUPABASE_URL = "https://rvaaxvdimggztjxoktvy.supabase.co";
+    process.env.SUPABASE_URL = "https://uphycxrpbzqhlhlcmlof.supabase.co";
     process.env.SUPABASE_SERVICE_ROLE_KEY = secretValue;
     resetSupabaseAdminCacheForTesting();
 

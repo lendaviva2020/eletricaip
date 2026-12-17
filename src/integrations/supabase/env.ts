@@ -1,8 +1,9 @@
 // Supabase env (TanStack Start + Vite). Client uses VITE_* via import.meta.env;
 // server fallbacks read process.env (VITE_* or unprefixed names injected at runtime).
-// The URL and anon/publishable key are public by design. Keeping these as a
-// final fallback prevents a blank runtime if the managed Vite env injection is
-// temporarily unavailable, without exposing any server-only secret.
+// No navegador o Vite expõe VITE_* e NEXT_PUBLIC_SUPABASE_* (envPrefix em
+// vite.config.ts — os nomes que a integração Vercel ↔ Supabase cria).
+// Não há chave embutida no código (RISK-008): sem chave no ambiente, o cliente
+// falha com mensagem clara em vez de usar silenciosamente outro projeto.
 //
 // Validação explícita: a URL e a chave ativas precisam pertencer ao projeto
 // Supabase esperado. Uma configuração de outro projeto (ex.: variável antiga
@@ -18,11 +19,9 @@ const CONFIGURED_PROJECT_REF =
     ).env?.VITE_SUPABASE_PROJECT_REF?.trim()) ||
   "";
 
-export const EXPECTED_SUPABASE_PROJECT_REF = CONFIGURED_PROJECT_REF || "rvaaxvdimggztjxoktvy";
+export const EXPECTED_SUPABASE_PROJECT_REF = CONFIGURED_PROJECT_REF || "uphycxrpbzqhlhlcmlof";
 
 const SUPABASE_URL_FALLBACK = `https://${EXPECTED_SUPABASE_PROJECT_REF}.supabase.co`;
-const SUPABASE_PUBLISHABLE_KEY_FALLBACK =
-  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJ2YWF4dmRpbWdnenRqeG9rdHZ5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE4NDU2MjgsImV4cCI6MjEwNzQyMTYyOH0.VzLIHrXPm_PRjvhPmtWDxbxbIFmK0tS2RdE9HaI9_jo";
 
 export interface SupabasePublicEnv {
   url: string;
@@ -157,25 +156,15 @@ function readRawEnv(): SupabasePublicEnv {
 }
 
 /**
- * Resolve URL + chave como um PAR coerente:
- * - Se nenhuma URL vier do ambiente, usa o par de fallback (URL + chave do mesmo projeto).
- * - Se a URL vier do ambiente, a chave também precisa vir do ambiente — exceto
- *   quando a URL é exatamente a do projeto esperado (então a chave de fallback é coerente).
- * O resultado é sempre validado contra EXPECTED_SUPABASE_PROJECT_REF.
+ * Resolve URL + chave do projeto:
+ * - Sem URL no ambiente, usa a URL do projeto esperado (pública por desenho).
+ * - A chave SEMPRE vem do ambiente; não existe chave embutida.
+ * O resultado é validado contra EXPECTED_SUPABASE_PROJECT_REF.
  */
 export function resolveSupabasePublicEnv(raw: SupabasePublicEnv): SupabasePublicEnv {
-  const url = raw.url.trim();
-  const key = raw.anonKey.trim();
-
-  let resolved: SupabasePublicEnv;
-  if (!url) {
-    resolved = { url: SUPABASE_URL_FALLBACK, anonKey: key || SUPABASE_PUBLISHABLE_KEY_FALLBACK };
-  } else if (!key && url.replace(/\/$/, "") === SUPABASE_URL_FALLBACK) {
-    resolved = { url, anonKey: SUPABASE_PUBLISHABLE_KEY_FALLBACK };
-  } else {
-    resolved = { url, anonKey: key };
-  }
-
+  const url = raw.url.trim() || SUPABASE_URL_FALLBACK;
+  const anonKey = raw.anonKey.trim();
+  const resolved: SupabasePublicEnv = { url, anonKey };
   if (resolved.anonKey) assertSupabaseProject(resolved);
   return resolved;
 }
@@ -189,6 +178,6 @@ export function getMissingSupabasePublicEnv(
 ): string[] {
   const missing: string[] = [];
   if (!env.url) missing.push("VITE_SUPABASE_URL");
-  if (!env.anonKey) missing.push("VITE_SUPABASE_PUBLISHABLE_KEY");
+  if (!env.anonKey) missing.push("VITE_SUPABASE_PUBLISHABLE_KEY (ou NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY)");
   return missing;
 }
