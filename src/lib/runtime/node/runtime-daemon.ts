@@ -9,10 +9,22 @@ import { RuntimeCore, type TagValue } from "../runtime-core";
 import { runtimePackageHash, type RuntimePackage } from "../program-package";
 import { FieldIo, type ConnectionStatus } from "./field-io";
 import { blockersFor, type RuntimeMode } from "../write-guard";
+import {
+  isRuntimeFieldWriteAllowed,
+  RUNTIME_FIELD_WRITE_DISABLED_MESSAGE,
+} from "@/lib/safety/physical-control";
 
 export interface RuntimeEvent {
   at: string;
-  kind: "ARM" | "DISARM" | "SAFE" | "PACKAGE_LOADED" | "WRITE_FAULT" | "COMMAND" | "LOGIN_FAILED";
+  kind:
+    | "ARM"
+    | "ARM_REFUSED"
+    | "DISARM"
+    | "SAFE"
+    | "PACKAGE_LOADED"
+    | "WRITE_FAULT"
+    | "COMMAND"
+    | "LOGIN_FAILED";
   message: string;
 }
 
@@ -53,6 +65,8 @@ export class RuntimeDaemon {
   constructor(
     private readonly clock: () => number = () => performance.now(),
     private readonly onEvent: (e: RuntimeEvent) => void = () => undefined,
+    /** Escrita em campo liberada neste gateway (padrão: variável do processo, desligada). */
+    private readonly fieldWriteAllowed: () => boolean = () => isRuntimeFieldWriteAllowed(),
   ) {}
 
   event(kind: RuntimeEvent["kind"], message: string): void {
@@ -190,6 +204,10 @@ export class RuntimeDaemon {
   /** Arme LOCAL (chamado só pelo WebVisu após o PIN). */
   arm(): { ok: true } | { ok: false; blockers: string[] } {
     if (!this.core) return { ok: false, blockers: ["nenhum programa carregado"] };
+    if (!this.fieldWriteAllowed()) {
+      this.event("ARM_REFUSED", RUNTIME_FIELD_WRITE_DISABLED_MESSAGE);
+      return { ok: false, blockers: [RUNTIME_FIELD_WRITE_DISABLED_MESSAGE] };
+    }
     const r = this.core.guard.arm(this.core.conditions(this.clock()));
     if (r.ok) this.event("ARM", "Runtime armado localmente — escrita em campo habilitada");
     return r;
@@ -235,7 +253,10 @@ export class RuntimeDaemon {
           ? [core.guard.fault ?? "aguardando rearme local"]
           : core.guard.currentMode === "RUN"
             ? []
-            : blockersFor(core.pkg.ioMap, core.conditions(now))
+            : [
+                ...(this.fieldWriteAllowed() ? [] : [RUNTIME_FIELD_WRITE_DISABLED_MESSAGE]),
+                ...blockersFor(core.pkg.ioMap, core.conditions(now)),
+              ]
         : ["nenhum programa carregado"],
       packageHash: this.hash,
       packageLabel: core?.pkg.label ?? null,

@@ -11,7 +11,10 @@ interface DiagramRecord {
   updated_at: string;
 }
 
-function createMockSupabase(initialDiagram: DiagramRecord) {
+function createMockSupabase(
+  initialDiagram: DiagramRecord,
+  options: { beforeUpdate?: (rows: DiagramRecord[]) => void } = {},
+) {
   const diagrams: DiagramRecord[] = [{ ...initialDiagram }];
   const projects: Array<{ id: string; updated_at: string }> = [
     { id: initialDiagram.project_id, updated_at: new Date().toISOString() },
@@ -33,15 +36,29 @@ function createMockSupabase(initialDiagram: DiagramRecord) {
               }),
             }),
           }),
-          update: (patch: Partial<DiagramRecord>) => ({
-            eq: (_field: string, idVal: string) => {
-              const row = diagrams.find((d) => d.id === idVal);
-              if (row) {
-                Object.assign(row, patch);
-              }
-              return Promise.resolve({ error: null });
-            },
-          }),
+          // Builder encadeável: update(...).eq(...).eq(...).select() aplica a
+          // mudança só nas linhas que casam com TODOS os filtros (como o
+          // PostgREST) e devolve as linhas alteradas.
+          update: (patch: Partial<DiagramRecord>) => {
+            const filters: Array<(r: DiagramRecord) => boolean> = [];
+            const builder = {
+              eq: (field: keyof DiagramRecord, val: unknown) => {
+                filters.push((r) => r[field] === val);
+                return builder;
+              },
+              is: (field: keyof DiagramRecord, val: null) => {
+                filters.push((r) => r[field] === val);
+                return builder;
+              },
+              select: async () => {
+                if (options.beforeUpdate) options.beforeUpdate(diagrams);
+                const hit = diagrams.filter((r) => filters.every((f) => f(r)));
+                for (const row of hit) Object.assign(row, patch);
+                return { data: hit.map((r) => ({ id: r.id })), error: null };
+              },
+            };
+            return builder;
+          },
         };
       }
       if (table === "projects") {
@@ -144,5 +161,52 @@ describe("Fase D — Concorrência Otimista e Versionamento Estrito (T6)", () =>
 
     expect(res.version).toBe(6);
     expect(diagrams[0].version).toBe(6);
+  });
+
+  it("corrida: outra sessão grava entre a leitura e a escrita → VERSION_CONFLICT, sem sobrescrever", async () => {
+    const { client, diagrams } = createMockSupabase(
+      {
+        id: "diag-1",
+        project_id: projectId,
+        version: 1,
+        canvas_data: DUMMY_SNAPSHOT,
+        updated_at: new Date().toISOString(),
+      },
+      {
+        // Simula o salvamento da outra aba acontecendo no meio do caminho.
+        beforeUpdate: (rows) => {
+          rows[0].version = 2;
+          rows[0].canvas_data = { outraSessao: true };
+        },
+      },
+    );
+
+    await expect(
+      saveProjectRecord(
+        { supabase: client, userId },
+        { projectId, snapshot: DUMMY_SNAPSHOT, expectedVersion: 1 },
+      ),
+    ).rejects.toThrow(/VERSION_CONFLICT/);
+    expect(diagrams[0].version).toBe(2);
+    expect(diagrams[0].canvas_data).toEqual({ outraSessao: true });
+  });
+
+  it("0 linhas atualizadas (RLS negou) não é reportado como salvo", async () => {
+    const { client } = createMockSupabase(
+      {
+        id: "diag-1",
+        project_id: projectId,
+        version: 1,
+        canvas_data: DUMMY_SNAPSHOT,
+        updated_at: new Date().toISOString(),
+      },
+      { beforeUpdate: (rows) => rows.splice(0, rows.length) },
+    );
+    await expect(
+      saveProjectRecord(
+        { supabase: client, userId },
+        { projectId, snapshot: DUMMY_SNAPSHOT, expectedVersion: 1 },
+      ),
+    ).rejects.toThrow(/VERSION_CONFLICT/);
   });
 });

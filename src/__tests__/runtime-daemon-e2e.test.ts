@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { emptyCell, type LadderCell, type LadderRung } from "@/lib/ladder/types";
 import { buildRuntimePackage } from "@/lib/runtime/program-package";
 import { createModbusMemory, startModbusServer } from "@/lib/runtime/node/modbus-tcp-server";
+import { RUNTIME_FIELD_WRITE_DISABLED_MESSAGE } from "@/lib/safety/physical-control";
 import { RuntimeDaemon } from "@/lib/runtime/node/runtime-daemon";
 import { createWebVisuServer, webVisuHtml } from "@/lib/runtime/node/webvisu-server";
 
@@ -33,7 +34,7 @@ function rung(): LadderRung {
   return { id: "r1", label: "M1", cols: 4, cells: [r0, r1] };
 }
 
-async function setup() {
+async function setup(allowFieldWrite = true) {
   const mem = createModbusMemory();
   mem.discreteInputs.set(0, true); // emergência íntegra (NF)
   mem.discreteInputs.set(1, true); // parada íntegra (NF)
@@ -85,7 +86,7 @@ async function setup() {
     },
   });
   if (!built.ok) throw new Error(built.errors.join());
-  const daemon = new RuntimeDaemon();
+  const daemon = new RuntimeDaemon(undefined, undefined, () => allowFieldWrite);
   await daemon.offerPackage(built.pkg, true);
   daemon.start();
   const web = createWebVisuServer(daemon, { host: "127.0.0.1", port: 0, pin: "482913" });
@@ -148,6 +149,21 @@ describe("ElétricAi Runtime ponta a ponta", () => {
 
     const st = (await api("/api/state")).json as { status: { blockers: string[] } };
     expect(st.status.blockers.join()).toMatch(/emergência/);
+  });
+
+  it("sem a liberação local do gateway, o arme com PIN é recusado e o campo não recebe nada", async () => {
+    const { mem, daemon, api } = await setup(false);
+    expect((await api("/api/login", { pin: "482913" })).status).toBe(200);
+    await until(() => daemon.status().scans > 3);
+    expect(daemon.status().blockers[0]).toBe(RUNTIME_FIELD_WRITE_DISABLED_MESSAGE);
+    const arm = await api("/api/arm", { pin: "482913" });
+    expect(arm.status).not.toBe(200);
+    expect(daemon.status().mode).toBe("SHADOW");
+    expect(daemon.takeUnsentEvents().some((e) => e.kind === "ARM_REFUSED")).toBe(true);
+    expect((await api("/api/command", { tag: "M1_PARTIR", value: true })).status).toBe(200);
+    await until(() => daemon.status().tags.K1 === true);
+    await wait(80);
+    expect(mem.coils.get(0)).toBeUndefined();
   });
 
   it("PARAR pelo WebVisu sempre funciona e o PIN bloqueia após tentativas", async () => {

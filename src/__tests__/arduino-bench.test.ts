@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   LineAccumulator,
   checksum,
@@ -23,6 +23,15 @@ import type { DiagramDoc } from "@/lib/diagram/schema";
 /** Linhas REAIS emitidas pelo firmware base no simulador (scripts/test-firmware.sh). */
 const REAL_HELLO = "HELLO:EAI-UNO-1.0:UNO-R3:4,5,6,7:8,9:2";
 const REAL_DATA = "DATA:0:5120,5120:0,0:512:80:0*2E";
+
+// Estes testes exercitam o caminho de comando com o acionamento físico
+// HABILITADO no build; o bloqueio padrão é coberto em physical-control.test.ts.
+beforeEach(() => {
+  vi.stubEnv("VITE_ENABLE_PHYSICAL_ACTUATION", "true");
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 describe("protocolo serial", () => {
   it("interpreta as linhas reais do firmware", () => {

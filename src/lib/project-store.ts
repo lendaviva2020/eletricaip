@@ -316,6 +316,14 @@ interface ProjectState {
   selectedId: string | null;
   // Persistence
   projectId: string | null;
+  /** Organização dona do projeto aberto (vinda do servidor no carregamento). */
+  projectTenantId: string | null;
+  /**
+   * Motivo pelo qual o salvamento está bloqueado (projeto não carregado ou
+   * snapshot salvo ilegível). Enquanto não for null, NADA é gravado por cima
+   * do projeto no servidor.
+   */
+  persistenceBlocked: string | null;
   dirty: boolean;
   lastSavedAt: number | null;
   // Runtime
@@ -342,6 +350,8 @@ interface ProjectState {
   ) => void;
   hydrateScadaLayout: (nodes: IndustrialNode[], edges: IndustrialEdge[]) => void;
   setProjectId: (id: string | null) => void;
+  setProjectTenantId: (tenantId: string | null) => void;
+  setPersistenceBlocked: (reason: string | null) => void;
   markSaved: () => void;
 }
 
@@ -369,6 +379,8 @@ export const useProjectStore = create<ProjectState>((set) => {
     edges: seedEdges(),
     selectedId: null,
     projectId: null,
+    projectTenantId: null,
+    persistenceBlocked: null,
     dirty: false,
     lastSavedAt: null,
     addNode: (kindLabel, position) => {
@@ -482,7 +494,15 @@ export const useProjectStore = create<ProjectState>((set) => {
         edges,
         dirty: false,
       })),
-    setProjectId: (id) => set({ projectId: id, dirty: false }),
+    // Trocar de projeto zera a organização até o servidor confirmar a nova.
+    setProjectId: (id) =>
+      set((s) => ({
+        projectId: id,
+        projectTenantId: id === s.projectId ? s.projectTenantId : null,
+        dirty: false,
+      })),
+    setProjectTenantId: (tenantId) => set({ projectTenantId: tenantId }),
+    setPersistenceBlocked: (reason) => set({ persistenceBlocked: reason }),
     markSaved: () => set({ dirty: false, lastSavedAt: Date.now() }),
   };
 });

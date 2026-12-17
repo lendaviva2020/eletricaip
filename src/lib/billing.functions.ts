@@ -3,6 +3,7 @@ import { getRequestHeader } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { requireSupabaseAuth, requireActiveSession } from "@/integrations/supabase/auth-middleware";
 import { LAUNCH_OFFER, planCharge, type BillingInterval } from "@/lib/plans";
+import { STRIPE_PRICE_ENV } from "@/lib/billing/stripe-plan";
 // NOTE: do NOT import `supabaseAdmin` at module scope — the getter throws if
 // SUPABASE_SERVICE_ROLE_KEY is absent, which would break every handler in this
 // file (including ones that don't need admin). Load it lazily inside handlers.
@@ -19,14 +20,8 @@ async function tryLoadAdmin() {
   }
 }
 
-const PLAN_TO_STRIPE_ENV: Record<PaidPlan, Record<BillingInterval, string>> = {
-  basic: { monthly: "VITE_STRIPE_PRICE_BASIC_MONTHLY", yearly: "VITE_STRIPE_PRICE_BASIC_YEARLY" },
-  pro: { monthly: "VITE_STRIPE_PRICE_PRO_MONTHLY", yearly: "VITE_STRIPE_PRICE_PRO_YEARLY" },
-  premium: {
-    monthly: "VITE_STRIPE_PRICE_PREMIUM_MONTHLY",
-    yearly: "VITE_STRIPE_PRICE_PREMIUM_YEARLY",
-  },
-};
+// Fonte única: o webhook usa o mesmo mapa para derivar o plano do price.id.
+const PLAN_TO_STRIPE_ENV = STRIPE_PRICE_ENV;
 
 type PaidPlan = "basic" | "pro" | "premium";
 

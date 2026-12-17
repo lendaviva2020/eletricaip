@@ -1,13 +1,22 @@
 // #WGL-07 · etapa 3 — collab realtime reescrito sobre o DiagramStore canônico.
-// Broadcast/receive de `Command`s (undo/redo inclusos) em canal versionado
-// `diagram:v2:${projectId}`. Sem mais dependência de useVoltaiStore/useProjectStore
-// para sincronizar geometria do desenho.
+// Broadcast/receive de `Command`s (undo/redo inclusos).
+//
+// Segurança: o canal é PRIVADO e o tópico começa por `tenant:<tenant_id>:`
+// (ver `collabTopic`), de modo que as policies de `realtime.messages` só deixam
+// membros da organização dona do projeto entrar. O canal público antigo
+// (`diagram:v2:<projectId>`) permitia que qualquer pessoa com a chave pública
+// injetasse comandos no diagrama de outra empresa. Todo comando recebido passa
+// por `applyRemoteCommandSafely` (formato, tamanho, tipos e documento resultante
+// válido) antes de tocar o editor.
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { useDiagramStore } from "@/lib/diagram/store";
+import { useProjectStore } from "@/lib/project-store";
+import { collabTopic } from "@/lib/diagram/remote-command";
 import type { Command } from "@/lib/diagram/commands";
 import { toast } from "sonner";
+import { z } from "zod";
 
 export interface CollabUser {
   userId: string;
@@ -34,6 +43,14 @@ function stringToColor(str: string): string {
   return USER_COLORS[Math.abs(hash) % USER_COLORS.length];
 }
 
+const CursorSchema = z.object({
+  userId: z.string().min(1).max(64),
+  userName: z.string().max(120),
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+  x: z.number().finite(),
+  y: z.number().finite(),
+});
+
 interface CommandPayload {
   command: Command;
   senderId: string;
@@ -48,19 +65,21 @@ export function useCollab(projectId: string | null) {
   const myColor = useRef<string>("#3b82f6");
   const seqRef = useRef(0);
 
-  const userId = user?.id ?? "anonymous";
+  const tenantId = useProjectStore((s) => s.projectTenantId);
+  const userId = user?.id ?? null;
   const userName = user?.email?.split("@")[0] ?? "Engenheiro";
 
   useEffect(() => {
-    myColor.current = stringToColor(userId);
+    if (userId) myColor.current = stringToColor(userId);
   }, [userId]);
 
   useEffect(() => {
-    if (!projectId) return;
+    // Sem usuário autenticado ou sem a organização confirmada pelo servidor não
+    // há canal: nada de colaboração anônima.
+    if (!projectId || !tenantId || !userId) return;
 
-    const channelName = `diagram:v2:${projectId}`;
-    const channel = supabase.channel(channelName, {
-      config: { presence: { key: userId } },
+    const channel = supabase.channel(collabTopic(tenantId, projectId), {
+      config: { private: true, presence: { key: userId } },
     });
     channelRef.current = channel;
 
@@ -98,14 +117,16 @@ export function useCollab(projectId: string | null) {
         }
       })
       .on("broadcast", { event: "cursor" }, (payload) => {
-        const data = payload.payload as CollabCursor;
-        if (data.userId === userId) return;
+        const parsed = CursorSchema.safeParse(payload.payload);
+        if (!parsed.success || parsed.data.userId === userId) return;
+        const data = parsed.data;
         setCursors((prev) => [...prev.filter((c) => c.userId !== data.userId), data]);
       })
       .on("broadcast", { event: "diagram-command" }, (payload) => {
-        const data = payload.payload as CommandPayload;
-        if (!data?.command || data.senderId === userId) return;
-        useDiagramStore.getState().applyRemoteCommand(data.command);
+        const result = useDiagramStore.getState().applyRemoteCommand(payload.payload, userId);
+        if (!result.ok && result.reason !== "own_command") {
+          console.warn(`[collab] comando remoto recusado: ${result.reason}`);
+        }
       });
 
     channel.subscribe(async (status) => {
@@ -165,10 +186,10 @@ export function useCollab(projectId: string | null) {
       supabase.removeChannel(channel);
       if (channelRef.current === channel) channelRef.current = null;
     };
-  }, [projectId, userId, userName]);
+  }, [projectId, tenantId, userId, userName]);
 
   const broadcastCursor = (x: number, y: number) => {
-    if (!channelRef.current) return;
+    if (!channelRef.current || !userId) return;
     channelRef.current.send({
       type: "broadcast",
       event: "cursor",

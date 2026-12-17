@@ -15,6 +15,10 @@ import { RuntimeDaemon } from "@/lib/runtime/node/runtime-daemon";
 import { createWebVisuServer, MIN_PIN_LENGTH } from "@/lib/runtime/node/webvisu-server";
 import { CloudLink, loadCachedPackage } from "@/lib/runtime/node/cloud-link";
 import { verifyRuntimePackage } from "@/lib/runtime/program-package";
+import {
+  isRuntimeFieldWriteAllowed,
+  RUNTIME_FIELD_WRITE_DISABLED_MESSAGE,
+} from "@/lib/safety/physical-control";
 
 const SYNC_MS = 5000;
 
@@ -39,6 +43,9 @@ async function main(): Promise<void> {
   const daemon = new RuntimeDaemon(undefined, (e) =>
     log(e.kind === "SAFE" ? "WARN" : "INFO", e.message, { event: e.kind }),
   );
+  if (!isRuntimeFieldWriteAllowed()) {
+    log("WARN", `modo SOMBRA permanente: ${RUNTIME_FIELD_WRITE_DISABLED_MESSAGE}`);
+  }
 
   const file = env("ELETRICAI_PACKAGE_FILE");
   if (file) {

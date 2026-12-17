@@ -17,14 +17,20 @@ describe("#WGL-07 · applyRemoteCommand (collab)", () => {
       params: { kind: "breaker", in_A: 16, curve: "C", poles: 1 },
     });
 
-    useDiagramStore.getState().applyRemoteCommand(
-      cmd.addNode({
-        sheet: node.sheet,
-        position: node.position,
-        label: node.label,
-        params: node.params,
-      }),
+    const result = useDiagramStore.getState().applyRemoteCommand(
+      {
+        command: cmd.addNode({
+          sheet: node.sheet,
+          position: node.position,
+          label: node.label,
+          params: node.params,
+        }),
+        senderId: "outro-usuario",
+        seq: 1,
+      },
+      "eu",
     );
+    expect(result.ok).toBe(true);
 
     const state = useDiagramStore.getState();
     expect(Object.values(state.doc.nodes)).toHaveLength(1);

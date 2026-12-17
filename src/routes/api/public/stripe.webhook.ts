@@ -2,6 +2,11 @@ import { createFileRoute } from "@tanstack/react-router";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { AsyncFleetStorageBackend, FleetStorageBackend } from "@/lib/edge/types";
 import {
+  buildStripePriceIndex,
+  resolvePlanFromSubscription,
+  type StripePriceMatch,
+} from "@/lib/billing/stripe-plan";
+import {
   assertSupabaseWriteOk,
   runTransactionalWebhookHandler,
   type DbWriteResult,
@@ -32,6 +37,8 @@ export interface StripeWebhookDeps {
   store?: FleetStorageBackend;
   asyncStore?: AsyncFleetStorageBackend;
   webhookSecret?: string;
+  /** Ambiente com os `price.id` configurados (padrão: variáveis do processo). */
+  priceEnv?: Readonly<Record<string, string | undefined>>;
 }
 
 export async function processStripeWebhookRequest(
@@ -89,7 +96,8 @@ export async function processStripeWebhookRequest(
       route: "/api/public/stripe/webhook",
       store: deps?.store,
       asyncStore: deps?.asyncStore,
-      execute: async () => handleStripeEvent(event, db),
+      execute: async () =>
+        handleStripeEvent(event, db, buildStripePriceIndex(deps?.priceEnv ?? process.env)),
       onRollbackReservation: async () => {
         await db.from("stripe_webhook_events").delete().eq("event_id", event.id);
       },
@@ -105,7 +113,11 @@ export async function processStripeWebhookRequest(
   }
 }
 
-async function handleStripeEvent(event: StripeEvent, db: typeof supabaseAdmin): Promise<void> {
+async function handleStripeEvent(
+  event: StripeEvent,
+  db: typeof supabaseAdmin,
+  priceIndex: ReadonlyMap<string, StripePriceMatch>,
+): Promise<void> {
   const obj = event.data.object as Record<string, unknown>;
   switch (event.type) {
     case "checkout.session.completed": {
@@ -114,7 +126,9 @@ async function handleStripeEvent(event: StripeEvent, db: typeof supabaseAdmin): 
           (obj.metadata as Record<string, string> | undefined)?.tenant_id ??
           "",
       );
-      const plan = String((obj.metadata as Record<string, string> | undefined)?.plan ?? "pro");
+      // O plano NÃO vem do checkout: a sessão não traz os itens cobrados e
+      // `metadata.plan` não prova pagamento. Quem libera o plano é o evento
+      // customer.subscription.created/updated, pelo price.id (stripe-plan.ts).
       const customerId = obj.customer ? String(obj.customer) : null;
       const subId = obj.subscription ? String(obj.subscription) : null;
       if (!tenantId) return;
@@ -122,7 +136,6 @@ async function handleStripeEvent(event: StripeEvent, db: typeof supabaseAdmin): 
       const tenantRes = (await db
         .from("tenants")
         .update({
-          plan,
           stripe_customer_id: customerId,
           stripe_subscription_id: subId,
           subscription_status: "active",
@@ -138,8 +151,18 @@ async function handleStripeEvent(event: StripeEvent, db: typeof supabaseAdmin): 
         (obj.metadata as Record<string, string> | undefined)?.tenant_id ?? "",
       );
       if (!tenantId) return;
-      const status = String(obj.status ?? "active");
-      const plan = String((obj.metadata as Record<string, string> | undefined)?.plan ?? "pro");
+      const status = String(obj.status ?? "");
+      const isActive = status === "active" || status === "trialing";
+      const resolution = resolvePlanFromSubscription(obj, priceIndex);
+      if (!resolution.ok) {
+        console.warn("[stripe] plano não derivável do preço; plano mantido", {
+          eventId: event.id,
+          subscriptionId: String(obj.id ?? ""),
+          reason: resolution.reason,
+          priceIds: resolution.priceIds,
+        });
+      }
+      const plan = resolution.ok ? resolution.match.plan : null;
       const periodStart = obj.current_period_start
         ? new Date(Number(obj.current_period_start) * 1000).toISOString()
         : null;
@@ -148,24 +171,37 @@ async function handleStripeEvent(event: StripeEvent, db: typeof supabaseAdmin): 
         : null;
       const subId = String(obj.id);
 
-      const subRes = (await db.from("subscriptions").upsert(
-        {
-          tenant_id: tenantId,
-          stripe_subscription_id: subId,
-          status,
-          plan,
-          current_period_start: periodStart,
-          current_period_end: periodEnd,
-        },
-        { onConflict: "stripe_subscription_id" },
-      )) as DbWriteResult;
+      const subRes = (
+        plan
+          ? await db.from("subscriptions").upsert(
+              {
+                tenant_id: tenantId,
+                stripe_subscription_id: subId,
+                status,
+                plan,
+                current_period_start: periodStart,
+                current_period_end: periodEnd,
+              },
+              { onConflict: "stripe_subscription_id" },
+            )
+          : // Sem plano comprovado: só atualiza o estado de uma linha já existente.
+            await db
+              .from("subscriptions")
+              .update({
+                status,
+                current_period_start: periodStart,
+                current_period_end: periodEnd,
+              })
+              .eq("stripe_subscription_id", subId)
+      ) as DbWriteResult;
       assertSupabaseWriteOk(subRes, "subscriptions.upsert(subscription.updated)");
 
       const tenantRes = (await db
         .from("tenants")
         .update({
-          plan: status === "active" || status === "trialing" ? plan : "free",
-          subscription_status: status,
+          // Inativa → grátis. Ativa → plano do preço; preço desconhecido mantém o atual.
+          ...(isActive ? (plan ? { plan } : {}) : { plan: "free" }),
+          subscription_status: status || "unknown",
           stripe_subscription_id: subId,
           updated_at: new Date().toISOString(),
         })

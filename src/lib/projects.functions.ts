@@ -120,6 +120,12 @@ export const SnapshotSchema = z
     diagnostics: z.array(z.any()).optional(),
     unifiedDoc: z.any().optional(),
     compactStudio: CompactProgramModelSchema.optional(),
+    /**
+     * Programação do Studio IEC (ST/SFC/movimento/segurança). Validada pelo
+     * `IndustrialProjectSchema` ao abrir no Studio; aqui é guardada como veio
+     * para que um formato antigo nunca invalide o projeto inteiro.
+     */
+    iecStudio: z.json().optional(),
     /** Tela HMI de processo (editor HMI). Validada também ao abrir. */
     hmiProcess: HmiDocSchema.optional().catch(undefined),
   })
@@ -147,6 +153,35 @@ const EMPTY_SNAPSHOT: ProjectSnapshot = {
   controlBindings: {},
   diagnostics: [],
 };
+
+/** Até quantos problemas de validação o servidor devolve ao cliente. */
+const MAX_SNAPSHOT_ISSUES = 10;
+
+export type SnapshotReadStatus = "ok" | "empty" | "invalid";
+
+export interface SnapshotReadResult {
+  status: SnapshotReadStatus;
+  snapshot: ProjectSnapshot;
+  /** Caminhos do snapshot que falharam (sem valores), para diagnóstico. */
+  issues: string[];
+}
+
+/**
+ * Lê o snapshot salvo SEM mascarar falhas. Antes, um snapshot inválido virava
+ * projeto vazio em silêncio e o primeiro autosave apagava o projeto real
+ * (auditoria 2026-12-17, F-1). Agora o chamador sabe que é `invalid`.
+ */
+export function readStoredSnapshot(raw: unknown): SnapshotReadResult {
+  if (raw === null || raw === undefined) {
+    return { status: "empty", snapshot: EMPTY_SNAPSHOT, issues: [] };
+  }
+  const parsed = SnapshotSchema.safeParse(raw);
+  if (parsed.success) return { status: "ok", snapshot: parsed.data, issues: [] };
+  const issues = parsed.error.issues
+    .slice(0, MAX_SNAPSHOT_ISSUES)
+    .map((i) => `${i.path.map(String).join(".") || "(raiz)"}: ${i.code}`);
+  return { status: "invalid", snapshot: EMPTY_SNAPSHOT, issues };
+}
 
 // ── Helpers ────────────────────────────────────────────────────
 
@@ -368,7 +403,12 @@ export const loadProject = createServerFn({ method: "POST" })
       .limit(1)
       .maybeSingle();
 
-    const parsed = SnapshotSchema.safeParse(diagram?.canvas_data ?? EMPTY_SNAPSHOT);
+    const read = readStoredSnapshot(diagram?.canvas_data);
+    if (read.status === "invalid") {
+      console.error(
+        `[loadProject] snapshot ilegível no projeto ${data.projectId}: ${read.issues.join("; ")}`,
+      );
+    }
     const metadata = project.metadata as Record<string, unknown> | null;
     return {
       project: {
@@ -380,7 +420,13 @@ export const loadProject = createServerFn({ method: "POST" })
       },
       diagramId: diagram?.id ?? null,
       version: diagram?.version ?? 1,
-      snapshot: parsed.success ? parsed.data : EMPTY_SNAPSHOT,
+      snapshot: read.snapshot,
+      /**
+       * `invalid`: o projeto salvo não pôde ser lido. O cliente NÃO pode salvar
+       * por cima (o snapshot devolvido é vazio só para a tela não quebrar).
+       */
+      snapshotStatus: read.status,
+      snapshotIssues: read.issues,
     };
   });
 
@@ -395,7 +441,7 @@ export interface SaveProjectInput {
 export async function saveProjectRecord(
   authCtx: Pick<AuthContext, "supabase" | "userId">,
   data: SaveProjectInput,
-): Promise<{ diagramId: string; version: number; savedAt: string }> {
+): Promise<{ diagramId: string; version: number; savedAt: string; versionError?: string }> {
   const { supabase, userId } = authCtx;
 
   const { data: existing } = await supabase
@@ -423,7 +469,11 @@ export async function saveProjectRecord(
   if (existing) {
     diagramId = existing.id;
     nextVersion = (existing.version ?? 1) + 1;
-    const { error } = await supabase
+    // Atualização condicional pela versão lida: se outro salvamento entrou
+    // entre a leitura e a escrita (ou o RLS negou a linha), nenhuma linha muda
+    // e o chamador recebe erro — antes a corrida sobrescrevia em silêncio e um
+    // usuário sem permissão via "salvo" com 0 linhas gravadas (F-2).
+    let update = supabase
       .from("diagrams")
       .update({
         canvas_data: data.snapshot as unknown as Json,
@@ -431,7 +481,17 @@ export async function saveProjectRecord(
         updated_at: new Date().toISOString(),
       })
       .eq("id", diagramId);
+    update =
+      existing.version === null || existing.version === undefined
+        ? update.is("version", null)
+        : update.eq("version", existing.version);
+    const { data: updatedRows, error } = await update.select("id");
     if (error) throw new Error(error.message);
+    if (!updatedRows || updatedRows.length !== 1) {
+      throw new Error(
+        "VERSION_CONFLICT: O projeto foi alterado por outra sessão durante o salvamento, ou você não tem permissão para editá-lo.",
+      );
+    }
   } else {
     nextVersion = 1;
     const { data: row, error } = await supabase
@@ -449,11 +509,14 @@ export async function saveProjectRecord(
     nextVersion = row.version;
   }
 
-  await supabase
+  const { error: touchError } = await supabase
     .from("projects")
     .update({ updated_at: new Date().toISOString() })
     .eq("id", data.projectId);
+  // O diagrama já foi gravado; a data do projeto é só para ordenação da lista.
+  if (touchError) console.warn("[saveProject] projects.updated_at:", touchError.message);
 
+  let versionError: string | undefined;
   if (data.createVersion) {
     const { data: last } = await supabase
       .from("project_versions")
@@ -463,15 +526,23 @@ export async function saveProjectRecord(
       .limit(1)
       .maybeSingle();
     const next = (last?.version_number ?? 0) + 1;
-    await supabase.from("project_versions").insert({
+    const { error: versionInsertError } = await supabase.from("project_versions").insert({
       project_id: data.projectId,
       version_number: next,
       snapshot: data.snapshot as unknown as Json,
       created_by: userId,
     });
+    // O diagrama foi salvo; só a cópia no histórico falhou. Não lança (o
+    // cliente reenviaria com versão antiga e daria conflito), mas avisa.
+    if (versionInsertError) versionError = versionInsertError.message;
   }
 
-  return { diagramId, version: nextVersion, savedAt: new Date().toISOString() };
+  return {
+    diagramId,
+    version: nextVersion,
+    savedAt: new Date().toISOString(),
+    ...(versionError ? { versionError } : {}),
+  };
 }
 
 export const saveProject = createServerFn({ method: "POST" })
@@ -487,6 +558,24 @@ export const saveProject = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     const authCtx = context as unknown as AuthContext;
+    // Defesa no servidor (F-1): o salvamento comum não pode sobrescrever um
+    // snapshot que o próprio app não consegue ler. Só `force` (ação explícita
+    // do usuário, ex.: "sobrescrever com a minha versão") passa.
+    if (!data.force) {
+      const { data: current, error: readError } = await authCtx.supabase
+        .from("diagrams")
+        .select("canvas_data")
+        .eq("project_id", data.projectId)
+        .order("updated_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (readError) throw new Error(readError.message);
+      if (current && readStoredSnapshot(current.canvas_data).status === "invalid") {
+        throw new Error(
+          "SNAPSHOT_UNREADABLE: O projeto salvo não pôde ser lido por esta versão do app. O salvamento automático foi bloqueado para não apagá-lo.",
+        );
+      }
+    }
     return saveProjectRecord(authCtx, data);
   });
 
@@ -737,7 +826,14 @@ export async function exportProjectPackageData(
     .limit(1)
     .maybeSingle();
 
-  const parsed = SnapshotSchema.safeParse(diagram?.canvas_data ?? EMPTY_SNAPSHOT);
+  const read = readStoredSnapshot(diagram?.canvas_data);
+  // Exportar um pacote vazio no lugar de um projeto ilegível faria o usuário
+  // acreditar que tem um backup (F-1): recusa com mensagem clara.
+  if (read.status === "invalid") {
+    throw new Error(
+      "SNAPSHOT_UNREADABLE: O projeto salvo não pôde ser lido; o pacote não foi gerado para não produzir uma cópia vazia.",
+    );
+  }
   const metadata = project.metadata as Record<string, unknown> | null;
 
   return {
@@ -749,7 +845,7 @@ export async function exportProjectPackageData(
       description: project.description,
       client: (metadata?.client as string | null) ?? null,
     },
-    snapshot: parsed.success ? parsed.data : EMPTY_SNAPSHOT,
+    snapshot: read.snapshot,
   };
 }
 

@@ -1149,6 +1149,8 @@ export const ptBR = {
     badFrames: "{n} mensagem(ns) descartada(s) por erro de checksum/formato",
     arm: "Habilitar comando de campo",
     armHint: "Só nesta sessão. Desligar continua sempre permitido.",
+    actuationDisabled:
+      "Acionamento físico desabilitado neste build: a bancada só lê, simula e desliga saídas.",
     outputs: "Saídas (relés)",
     inputs: "Entradas",
     readings: "Leituras",

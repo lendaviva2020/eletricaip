@@ -4,6 +4,8 @@
  *
  * DESLIGAR é sempre permitido (direção segura). LIGAR só é liberado quando
  * TODAS as condições abaixo valem — cada bloqueio vem com o motivo:
+ *   0. acionamento físico habilitado no BUILD (VITE_ENABLE_PHYSICAL_ACTUATION;
+ *      desligado por padrão — o produto web só lê e simula);
  *   1. comando de campo habilitado explicitamente na sessão (`armed`);
  *   2. Arduino conectado e telemetria recente (o estado exibido é real);
  *   3. E-STOP físico liberado;
@@ -20,6 +22,10 @@
 import { correctedAmpacityIz, verifyOverloadCoordination } from "@/lib/electrical-calc";
 import type { BenchConfig, BenchOutput } from "./bench-config";
 import { pinBit } from "./serial/protocol";
+import {
+  isPhysicalActuationEnabled,
+  PHYSICAL_ACTUATION_DISABLED_MESSAGE,
+} from "@/lib/safety/physical-control";
 
 export interface LiveState {
   readonly connected: boolean;
@@ -32,6 +38,7 @@ export interface LiveState {
 
 export interface GuardFinding {
   readonly code:
+    | "PHYSICAL_ACTUATION_DISABLED"
     | "NOT_ARMED"
     | "DISCONNECTED"
     | "STALE"
@@ -94,8 +101,11 @@ export function evaluateOutputCommand(input: {
   readonly desiredOn: boolean;
   readonly live: LiveState;
   readonly armed: boolean;
+  /** Flag do build (padrão: lida do ambiente do Vite). Injetável em testes. */
+  readonly physicalActuationEnabled?: boolean;
 }): GuardDecision {
   const { config, pin, desiredOn, live, armed } = input;
+  const actuationEnabled = input.physicalActuationEnabled ?? isPhysicalActuationEnabled();
   if (!desiredOn)
     return {
       allowed: live.connected,
@@ -107,6 +117,12 @@ export function evaluateOutputCommand(input: {
   const warnings: GuardFinding[] = [];
   const out = config.outputs.find((o) => o.pin === pin);
 
+  if (!actuationEnabled) {
+    blocking.push({
+      code: "PHYSICAL_ACTUATION_DISABLED",
+      message: PHYSICAL_ACTUATION_DISABLED_MESSAGE,
+    });
+  }
   if (!armed) {
     blocking.push({
       code: "NOT_ARMED",

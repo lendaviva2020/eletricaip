@@ -1141,6 +1141,8 @@ export const en: TranslationCatalog = {
     badFrames: "{n} message(s) dropped (checksum/format error)",
     arm: "Enable field command",
     armHint: "This session only. Turning off is always allowed.",
+    actuationDisabled:
+      "Physical actuation is disabled in this build: the bench only reads, simulates and turns outputs off.",
     outputs: "Outputs (relays)",
     inputs: "Inputs",
     readings: "Readings",

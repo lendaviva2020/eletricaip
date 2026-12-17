@@ -1,4 +1,5 @@
 import { useHmiStore } from "@/lib/hmi/hmi-store";
+import { useStudioStore } from "@/lib/studio/studio-store";
 import { syncUnifiedDocToScada } from "@/lib/scada/canonical-bridge";
 import { useScadaStore } from "@/lib/scada/scada-store";
 import { useEffect, useRef, useState, useCallback } from "react";
@@ -45,7 +46,18 @@ interface LoadProjectResponse {
     client: string | null;
     tenantId?: string;
   };
+  /** `invalid` = o projeto salvo não pôde ser lido: salvar por cima é proibido. */
+  snapshotStatus?: "ok" | "empty" | "invalid";
+  snapshotIssues?: string[];
 }
+
+/** Mensagem exibida quando o projeto salvo existe mas não pôde ser lido. */
+export const UNREADABLE_SNAPSHOT_MESSAGE =
+  "O projeto salvo não pôde ser lido por esta versão do app. O salvamento automático foi bloqueado para não apagá-lo. Nada do que você fizer agora será gravado.";
+
+/** Mensagem exibida quando o carregamento falhou (rede, permissão etc.). */
+export const LOAD_FAILED_BLOCK_MESSAGE =
+  "O projeto não foi carregado do servidor. O salvamento automático está bloqueado para não gravar dados errados por cima dele. Recarregue a página.";
 
 export type SaveState = "idle" | "saving" | "saved" | "error";
 
@@ -69,6 +81,15 @@ export function useProjectPersistence(projectId: string | null) {
   const pendingRef = useRef(false);
   const isHydratingRef = useRef(false);
   const currentVersionRef = useRef<number>(1);
+  // Ref (e não o estado `conflict`): o `finally` de um salvamento em andamento
+  // precisa ver o conflito ATUAL, não o capturado no closure.
+  const conflictRef = useRef<PersistenceConflict | null>(null);
+  const [blockedReason, setBlockedReason] = useState<string | null>(null);
+
+  const blockPersistence = useCallback((reason: string | null) => {
+    useProjectStore.getState().setPersistenceBlocked(reason);
+    if (mountedRef.current) setBlockedReason(reason);
+  }, []);
 
   // Track mount lifecycle to prevent setState after unmount.
   useEffect(() => {
@@ -103,6 +124,9 @@ export function useProjectPersistence(projectId: string | null) {
 
     setLoading(true);
     isHydratingRef.current = true;
+    // Até o servidor responder com um snapshot legível, nada é salvo: os stores
+    // ainda têm dados de outro projeto (ou o modelo inicial).
+    blockPersistence(LOAD_FAILED_BLOCK_MESSAGE);
     useAutosaveLog.getState().log({
       kind: "load:start",
       projectId,
@@ -114,6 +138,7 @@ export function useProjectPersistence(projectId: string | null) {
       if (!mountedRef.current) return;
       const snap = res.snapshot;
       currentVersionRef.current = res.version ?? 1;
+      conflictRef.current = null;
       setConflict(null);
 
       useProjectStore
@@ -124,6 +149,10 @@ export function useProjectPersistence(projectId: string | null) {
           snap.project.tags,
         );
       useProjectStore.getState().setProjectId(projectId);
+      // Programação do Studio IEC: agora vem do servidor (antes só do navegador).
+      useStudioStore
+        .getState()
+        .hydrateFromServer(projectId, (snap as { iecStudio?: unknown }).iecStudio);
       // Tela HMI de processo (Zod no store; inválida abre vazia).
       useHmiStore.getState().hydrate((snap as { hmiProcess?: unknown }).hmiProcess);
 
@@ -191,6 +220,7 @@ export function useProjectPersistence(projectId: string | null) {
       );
       // Base única de tags/alarmes: o SCADA, o editor HMI e o modo Alarmes
       // passam a operar no MESMO contexto do projeto aberto.
+      useProjectStore.getState().setProjectTenantId(res.project.tenantId ?? null);
       if (res.project.tenantId) {
         syncUnifiedDocToScada(unifiedDoc, res.project.tenantId);
         // Projetos salvos: tags do editor HMI viram tags da base única.
@@ -214,6 +244,20 @@ export function useProjectPersistence(projectId: string | null) {
           meta: { skipped: fbdMigration.skipped.length },
         });
       }
+
+      if (res.snapshotStatus === "invalid") {
+        // Mantém o bloqueio: o snapshot devolvido é vazio e salvá-lo apagaria
+        // o projeto real (auditoria 2026-12-17, F-1).
+        blockPersistence(UNREADABLE_SNAPSHOT_MESSAGE);
+        useAutosaveLog.getState().log({
+          kind: "load:error",
+          projectId,
+          message: `Snapshot ilegível — salvamento bloqueado (${(res.snapshotIssues ?? []).join("; ")})`,
+        });
+        toast.error(UNREADABLE_SNAPSHOT_MESSAGE, { duration: Infinity });
+        return;
+      }
+      blockPersistence(null);
 
       const diagramDoc = snap.diagram as DiagramDoc | undefined;
       useAutosaveLog.getState().log({
@@ -247,7 +291,7 @@ export function useProjectPersistence(projectId: string | null) {
         isHydratingRef.current = false;
       });
     }
-  }, [projectId, load]);
+  }, [projectId, load, blockPersistence]);
 
   // Load on mount / id change
   useEffect(() => {
@@ -260,6 +304,7 @@ export function useProjectPersistence(projectId: string | null) {
 
     const schedule = (reason: string) => {
       if (isHydratingRef.current) return;
+      if (useProjectStore.getState().persistenceBlocked) return;
       if (timer.current) clearTimeout(timer.current);
       useAutosaveLog.getState().log({
         kind: "schedule",
@@ -273,6 +318,11 @@ export function useProjectPersistence(projectId: string | null) {
       // Coalesce: if a save is in flight, mark pending and let it re-trigger after.
       if (savingRef.current) {
         pendingRef.current = true;
+        return;
+      }
+      const blocked = useProjectStore.getState().persistenceBlocked;
+      if (blocked) {
+        useAutosaveLog.getState().log({ kind: "save:error", projectId, message: blocked });
         return;
       }
       const ps = useProjectStore.getState();
@@ -309,6 +359,8 @@ export function useProjectPersistence(projectId: string | null) {
         es.markSaved();
         us.markSaved();
         useHmiStore.getState().markSaved();
+        useStudioStore.getState().markPersisted(true);
+        conflictRef.current = null;
         if (mountedRef.current) {
           setSaveState("saved");
           setConflict(null);
@@ -321,13 +373,15 @@ export function useProjectPersistence(projectId: string | null) {
         });
       } catch (e: unknown) {
         const message = e instanceof Error ? e.message : String(e);
+        useStudioStore.getState().markPersisted(false);
         if (mountedRef.current) {
           setSaveState("error");
-          if (message.includes("VERSION_CONFLICT")) {
-            setConflict({
-              message,
-              occurredAt: Date.now(),
-            });
+          if (message.includes("SNAPSHOT_UNREADABLE")) {
+            blockPersistence(UNREADABLE_SNAPSHOT_MESSAGE);
+            toast.error(UNREADABLE_SNAPSHOT_MESSAGE, { duration: Infinity });
+          } else if (message.includes("VERSION_CONFLICT")) {
+            conflictRef.current = { message, occurredAt: Date.now() };
+            setConflict(conflictRef.current);
             toast.error("Conflito de versão: o projeto foi alterado externamente.");
           } else {
             toast.error(`Falha ao salvar: ${message}`);
@@ -340,7 +394,7 @@ export function useProjectPersistence(projectId: string | null) {
         });
       } finally {
         savingRef.current = false;
-        if (pendingRef.current && !conflict) {
+        if (pendingRef.current && !conflictRef.current) {
           pendingRef.current = false;
           schedule("retry-coalesced");
         }
@@ -383,7 +437,14 @@ export function useProjectPersistence(projectId: string | null) {
       schedule("unified-store");
     });
 
+    const unsub8 = useStudioStore.subscribe((s, prev) => {
+      if (isHydratingRef.current) return;
+      if (s.saveRevision === prev.saveRevision) return;
+      schedule("iec-studio");
+    });
+
     return () => {
+      unsub8();
       unsub();
       unsub3();
       unsub4();
@@ -396,7 +457,7 @@ export function useProjectPersistence(projectId: string | null) {
       }
       pendingRef.current = false;
     };
-  }, [projectId, save, conflict]);
+  }, [projectId, save, blockPersistence]);
 
   const resolveConflict = useCallback(
     async (resolution: "reload" | "overwrite") => {
@@ -406,6 +467,11 @@ export function useProjectPersistence(projectId: string | null) {
         await performLoad();
         toast.info("Projeto recarregado a partir do servidor.");
       } else if (resolution === "overwrite") {
+        const blocked = useProjectStore.getState().persistenceBlocked;
+        if (blocked) {
+          toast.error(blocked);
+          return;
+        }
         try {
           setSaveState("saving");
           const snapshot = buildProjectSnapshot();
@@ -421,6 +487,7 @@ export function useProjectPersistence(projectId: string | null) {
           useEditorStore.getState().markSaved();
           useUnifiedProjectStore.getState().markSaved();
           useHmiStore.getState().markSaved();
+          conflictRef.current = null;
           setSaveState("saved");
           setConflict(null);
           toast.success("Projeto salvo sobrescrevendo a versão do servidor.");
@@ -438,6 +505,8 @@ export function useProjectPersistence(projectId: string | null) {
     saveState,
     conflict,
     resolveConflict,
+    /** Não nulo: o salvamento está bloqueado (motivo para exibir ao usuário). */
+    blockedReason,
     reloadProject: performLoad,
     currentVersion: currentVersionRef.current,
   };
@@ -447,6 +516,8 @@ export async function snapshotVersion(
   projectId: string,
   save: ReturnType<typeof useServerFn<typeof saveProject>>,
 ) {
+  const blocked = useProjectStore.getState().persistenceBlocked;
+  if (blocked) throw new Error(blocked);
   const snapshot = buildProjectSnapshot();
   return save({ data: { projectId, snapshot, createVersion: true, force: true } });
 }
@@ -488,5 +559,10 @@ export function buildProjectSnapshot(): ProjectSnapshot {
     unifiedDoc: us.doc,
     compactStudio: us.doc.compactStudio,
     hmiProcess: useHmiStore.getState().doc,
+    // Sempre presente quando existir no servidor: se o Studio IEC não foi
+    // aberto, devolve a seção como veio (nunca é apagada por omissão).
+    iecStudio: useStudioStore
+      .getState()
+      .getSnapshotSection(ps.projectId) as ProjectSnapshot["iecStudio"],
   };
 }

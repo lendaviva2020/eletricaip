@@ -114,7 +114,7 @@ describe("WebVisu com a tela completa", () => {
       ioMap: { connections: [], points: [] },
     });
     if (!built.ok) throw new Error(built.errors.join());
-    const daemon = new RuntimeDaemon();
+    const daemon = new RuntimeDaemon(undefined, undefined, () => true);
     await daemon.offerPackage(built.pkg, false);
     daemon.start();
     const web = createWebVisuServer(daemon, { host: "127.0.0.1", port: 0, pin: "482913" });

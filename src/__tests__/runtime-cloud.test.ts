@@ -94,7 +94,7 @@ describe("ligação gateway ↔ nuvem", () => {
       return new Response(JSON.stringify(body), { status: 200 });
     }) as unknown as typeof fetch;
 
-    const daemon = new RuntimeDaemon();
+    const daemon = new RuntimeDaemon(undefined, undefined, () => true);
     const link = new CloudLink(daemon, {
       cloudUrl: "https://nuvem.exemplo",
       token: "ert_teste",
@@ -108,7 +108,7 @@ describe("ligação gateway ↔ nuvem", () => {
     expect(calls).toEqual(["POST /api/public/runtime/report", "GET /api/public/runtime/package"]);
 
     // pacote adulterado no caminho: recusado
-    const daemon2 = new RuntimeDaemon();
+    const daemon2 = new RuntimeDaemon(undefined, undefined, () => true);
     served = { ...built.pkg, scanMs: 999 };
     const link2 = new CloudLink(daemon2, {
       cloudUrl: "https://nuvem.exemplo",

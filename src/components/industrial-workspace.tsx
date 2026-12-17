@@ -108,7 +108,8 @@ export function IndustrialWorkspace({ projectId = null }: { projectId?: string |
     }
   }, [setPanelsCollapsed]);
 
-  const { loading, saveState, conflict, resolveConflict } = useProjectPersistence(projectId);
+  const { loading, saveState, conflict, resolveConflict, blockedReason } =
+    useProjectPersistence(projectId);
   // Ladder acompanha o unifilar depois que o projeto carregou (evita gerar
   // sobre o estado anterior e ser sobrescrito pelo carregamento).
   useUnifilarLadderSync(!loading);
@@ -193,6 +194,17 @@ export function IndustrialWorkspace({ projectId = null }: { projectId?: string |
         >
           <CaretRight className="h-3.5 w-3.5" />
         </button>
+      )}
+
+      {/* Salvamento bloqueado: projeto não carregado ou snapshot ilegível. */}
+      {blockedReason && !loading && (
+        <div
+          role="alert"
+          className="absolute top-2 left-1/2 -translate-x-1/2 z-50 max-w-[min(42rem,92vw)] flex items-start gap-2 rounded-md border border-destructive bg-destructive/10 px-3 py-2 text-xs text-destructive shadow"
+        >
+          <WarningCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+          <span>{blockedReason}</span>
+        </div>
       )}
 
       {/* Layout Redimensionável de 3 Colunas (Biblioteca | Canvas | Propriedades) */}

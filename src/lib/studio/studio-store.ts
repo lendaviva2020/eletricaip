@@ -20,6 +20,22 @@ import { IECTaskScheduler } from "./iec/runtime/task-scheduler";
 import { SFCEngine } from "./iec/sfc/sfc-engine";
 import { MotionSimulator } from "./motion/motion-simulator";
 import { useUnifiedProjectStore } from "../model/unified-store";
+import { IndustrialProjectSchema } from "./canonical/types";
+import { supabase } from "@/integrations/supabase/client";
+
+/** Chave antiga (o Studio IEC salvava SÓ no navegador). Lida uma vez para migrar. */
+const LEGACY_LOCAL_KEY = (projectId: string) => `eletricai:studio:project:${projectId}`;
+
+/** Autor real da versão: e-mail da sessão (nunca um nome inventado). */
+async function resolveVersionAuthor(): Promise<string> {
+  try {
+    const { data } = await supabase.auth.getSession();
+    const user = data.session?.user;
+    return user?.email ?? user?.id ?? "usuário não identificado";
+  } catch {
+    return "usuário não identificado";
+  }
+}
 
 export type StudioEditorTab =
   | "PROJECT_EXPLORER"
@@ -121,6 +137,15 @@ export interface StudioState {
   isDirty: boolean;
   persistenceState: "idle" | "saving" | "saved" | "error";
   lastSavedTimestamp: string | null;
+  /**
+   * Seção `iecStudio` lida do snapshot do servidor (valor bruto). Volta
+   * intacta ao salvar enquanto o Studio não for aberto, para nunca ser apagada.
+   */
+  persisted: { projectId: string; raw: unknown } | null;
+  /** Não nulo: o conteúdo salvo não pôde ser lido; salvar por cima é proibido. */
+  loadError: string | null;
+  /** Incrementado a cada "Salvar" para o autosave do projeto gravar no servidor. */
+  saveRevision: number;
 
   // Compilador e Simulação
   isCompiling: boolean;
@@ -137,6 +162,12 @@ export interface StudioState {
   // Ações
   initProject: (projectId?: string | null) => Promise<void>;
   saveProject: () => Promise<boolean>;
+  /** Chamado pelo carregamento do projeto com a seção `iecStudio` do servidor. */
+  hydrateFromServer: (projectId: string, raw: unknown) => void;
+  /** O que vai para o snapshot do projeto `projectId` (ou undefined). */
+  getSnapshotSection: (projectId: string | null) => unknown;
+  /** Resultado do autosave do projeto (servidor). */
+  markPersisted: (ok: boolean) => void;
   markDirty: () => void;
   setActiveTab: (tab: StudioEditorTab) => void;
   selectPou: (pouId: string | null) => void;
@@ -191,6 +222,9 @@ export const useStudioStore = create<StudioState>((set, get) => {
     isDirty: false,
     persistenceState: "idle",
     lastSavedTimestamp: null,
+    persisted: null,
+    loadError: null,
+    saveRevision: 0,
 
     isCompiling: false,
     compilationResult: compileInit.compilationResult,
@@ -211,15 +245,34 @@ export const useStudioStore = create<StudioState>((set, get) => {
       }
 
       let loadedProject: IndustrialProject | null = null;
+      let loadError: string | null = null;
+      let migratedFromBrowser = false;
 
-      // 1. Tenta carregar do localStorage
-      if (typeof window !== "undefined" && window.localStorage) {
-        const stored = window.localStorage.getItem(`eletricai:studio:project:${projectId}`);
+      // 1. Fonte da verdade: a seção `iecStudio` do snapshot do projeto no servidor.
+      const persisted = get().persisted;
+      if (persisted && persisted.projectId === projectId && persisted.raw != null) {
+        const parsed = IndustrialProjectSchema.safeParse(persisted.raw);
+        if (parsed.success) {
+          loadedProject = parsed.data;
+        } else {
+          loadError =
+            "A programação IEC salva neste projeto não pôde ser lida. Ela foi preservada no servidor e não será sobrescrita.";
+        }
+      }
+
+      // 2. Migração única: versões antigas salvavam SÓ no navegador. O conteúdo
+      // é lido daqui e passa a ser gravado no servidor no próximo salvamento.
+      if (!loadedProject && !loadError && typeof window !== "undefined" && window.localStorage) {
+        const stored = window.localStorage.getItem(LEGACY_LOCAL_KEY(projectId));
         if (stored) {
           try {
-            loadedProject = JSON.parse(stored);
+            const parsed = IndustrialProjectSchema.safeParse(JSON.parse(stored));
+            if (parsed.success) {
+              loadedProject = parsed.data;
+              migratedFromBrowser = true;
+            }
           } catch {
-            // fallback gracefully to SSOT if stored json is malformed
+            // JSON local corrompido: segue para o modelo unificado.
           }
         }
       }
@@ -266,30 +319,41 @@ export const useStudioStore = create<StudioState>((set, get) => {
         simulationCycle: 0,
         simulatedTimeMs: 0,
         forcedVariables: {},
-        isDirty: false,
-        persistenceState: "saved",
-        lastSavedTimestamp: new Date().toLocaleTimeString(),
+        loadError,
+        // Conteúdo migrado do navegador fica "sujo" para ir ao servidor.
+        isDirty: migratedFromBrowser,
+        persistenceState: migratedFromBrowser ? "idle" : "saved",
+        lastSavedTimestamp: migratedFromBrowser ? null : new Date().toLocaleTimeString(),
+        saveRevision: migratedFromBrowser ? get().saveRevision + 1 : get().saveRevision,
       });
     },
 
     saveProject: async () => {
+      if (get().loadError) {
+        set({ persistenceState: "error" });
+        return false;
+      }
       set({ persistenceState: "saving" });
       try {
-        const proj = get().project;
-        proj.updatedAt = new Date().toISOString();
-        proj.activeVersion += 1;
-        const checksum = CanonicalProjectService.computeDeterministicChecksum(proj);
-        proj.versionsHistory.push({
-          versionNumber: proj.activeVersion,
-          commitMessage: `Versão ${proj.activeVersion} salva pelo Studio`,
-          author: "Lead Automation Engineer",
-          timestamp: proj.updatedAt,
-          checksumSha256: checksum,
-        });
-
-        if (typeof window !== "undefined" && window.localStorage) {
-          window.localStorage.setItem(`eletricai:studio:project:${proj.id}`, JSON.stringify(proj));
-        }
+        // Novo objeto (antes o estado do store era mutado diretamente).
+        const current = get().project;
+        const updatedAt = new Date().toISOString();
+        const activeVersion = current.activeVersion + 1;
+        const base: IndustrialProject = { ...current, updatedAt, activeVersion };
+        const checksum = CanonicalProjectService.computeDeterministicChecksum(base);
+        const proj: IndustrialProject = {
+          ...base,
+          versionsHistory: [
+            ...current.versionsHistory,
+            {
+              versionNumber: activeVersion,
+              commitMessage: `Versão ${activeVersion} salva pelo Studio`,
+              author: await resolveVersionAuthor(),
+              timestamp: updatedAt,
+              checksumSha256: checksum,
+            },
+          ],
+        };
 
         // Sincroniza tags com o UnifiedProjectStore (SSOT)
         const unifiedStore = useUnifiedProjectStore.getState();
@@ -313,14 +377,17 @@ export const useStudioStore = create<StudioState>((set, get) => {
             linkedEquipmentId: t.equipmentId,
           });
         }
-        unifiedStore.markSaved();
+        // Sem `markSaved()` aqui: as tags alteradas precisam ir ao servidor pelo
+        // autosave do projeto (antes ficavam marcadas como salvas sem gravar).
 
-        set({
-          project: { ...proj },
+        // "saving" até o autosave do projeto confirmar a gravação no servidor
+        // (ver `markPersisted`). Antes dizia "saved" gravando só no navegador.
+        set((st) => ({
+          project: proj,
           isDirty: false,
-          persistenceState: "saved",
-          lastSavedTimestamp: new Date().toLocaleTimeString(),
-        });
+          persistenceState: "saving",
+          saveRevision: st.saveRevision + 1,
+        }));
         return true;
       } catch {
         set({ persistenceState: "error" });
@@ -329,6 +396,46 @@ export const useStudioStore = create<StudioState>((set, get) => {
     },
 
     markDirty: () => set({ isDirty: true, persistenceState: "idle" }),
+
+    hydrateFromServer: (projectId, raw) => {
+      const showingThisProject = get().projectId === projectId;
+      set({
+        persisted: { projectId, raw: raw ?? null },
+        // Força o Studio a reler do servidor na próxima abertura.
+        projectId: null,
+        loadError: null,
+      });
+      if (showingThisProject) void get().initProject(projectId);
+    },
+
+    getSnapshotSection: (projectId) => {
+      if (!projectId) return undefined;
+      const st = get();
+      // Studio aberto e lido com sucesso para este projeto: estado atual.
+      // Cópia JSON pura: remove `undefined`/funções que o `z.json()` do
+      // snapshot recusaria (o que quebraria todo o salvamento do projeto).
+      if (st.projectId === projectId && !st.loadError) {
+        return JSON.parse(JSON.stringify(st.project)) as unknown;
+      }
+      // Senão devolve exatamente o que veio do servidor (nunca apaga).
+      if (st.persisted?.projectId === projectId && st.persisted.raw != null) {
+        return st.persisted.raw;
+      }
+      return undefined;
+    },
+
+    markPersisted: (ok) => {
+      const st = get();
+      if (ok && st.projectId) {
+        set({ persisted: { projectId: st.projectId, raw: st.project } });
+      }
+      if (st.persistenceState !== "saving") return;
+      set(
+        ok
+          ? { persistenceState: "saved", lastSavedTimestamp: new Date().toLocaleTimeString() }
+          : { persistenceState: "error" },
+      );
+    },
 
     setActiveTab: (tab) => set({ activeTab: tab }),
 

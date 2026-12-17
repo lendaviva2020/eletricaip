@@ -8,6 +8,7 @@ import { emptyHistory, popRedo, popUndo, pushHistory, type History } from "./his
 import { createEmptyDoc } from "./model";
 import { sanitizeAiPatch } from "./ai-patch-sanitizer";
 import { assignPatchPages } from "./pages";
+import { applyRemoteCommandSafely, type RemoteCommandResult } from "./remote-command";
 import type { AiDiagramPatch, DiagramDoc, Position, SheetKind } from "./schema";
 
 export const GRID_SIZE = 25;
@@ -38,7 +39,11 @@ interface DiagramState {
    * realtime (#WGL-07 · etapa 3) para reprocessar comandos vindos de outros
    * clientes sem inflar o próprio stack de undo/redo do usuário local.
    */
-  applyRemoteCommand: (command: Command) => void;
+  /**
+   * Recebe o ENVELOPE do broadcast (`{ command, senderId, seq }`), dado não
+   * confiável: valida e só aplica se o documento resultante continuar válido.
+   */
+  applyRemoteCommand: (payload: unknown, ownUserId?: string | null) => RemoteCommandResult;
   undo: () => void;
   redo: () => void;
   canUndo: () => boolean;
@@ -101,9 +106,10 @@ export const useDiagramStore = create<DiagramState>()(
       get().dispatch(buildAiPatchCommand(doc, safe));
     },
 
-    applyRemoteCommand: (command) => {
-      const { doc } = get();
-      set({ doc: applyCommand(doc, command) });
+    applyRemoteCommand: (payload, ownUserId = null) => {
+      const result = applyRemoteCommandSafely(get().doc, payload, ownUserId);
+      if (result.ok) set({ doc: result.doc });
+      return result;
     },
 
     undo: () => {

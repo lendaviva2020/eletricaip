@@ -25,6 +25,10 @@ import {
   type SerialLike,
   type SerialPortLike,
 } from "./web-serial";
+import {
+  isPhysicalActuationEnabled,
+  PHYSICAL_ACTUATION_DISABLED_MESSAGE,
+} from "@/lib/safety/physical-control";
 
 export type BenchStatus = "idle" | "connecting" | "connected" | "error";
 
@@ -263,6 +267,11 @@ export class BenchController {
 
   /** Envia comando de saída e espera ACK/ERR do firmware (até 1,5 s). */
   async setOutput(pin: number, on: boolean): Promise<CommandResult> {
+    // Defesa em profundidade: mesmo que a UI ou a guarda falhem, energizar
+    // exige a flag do build. Desligar continua sempre permitido.
+    if (on && !isPhysicalActuationEnabled()) {
+      return { ok: false, error: PHYSICAL_ACTUATION_DISABLED_MESSAGE };
+    }
     if (!this.writer) return { ok: false, error: "Arduino desconectado." };
     if (this.pending) {
       clearTimeout(this.pending.timer);

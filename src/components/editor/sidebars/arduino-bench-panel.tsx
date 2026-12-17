@@ -36,6 +36,7 @@ import { staleLimitMs } from "@/lib/hardware/command-guard";
 import { isDemoProject } from "@/lib/use-project-persistence";
 import { useProjectStore } from "@/lib/project-store";
 import { BenchTrend } from "./bench-trend";
+import { isPhysicalActuationEnabled } from "@/lib/safety/physical-control";
 
 type Source = "diagram" | "example";
 
@@ -282,6 +283,14 @@ export function ArduinoBenchPanel() {
                 </p>
               )}
 
+              {!isPhysicalActuationEnabled() && (
+                <p
+                  role="status"
+                  className="rounded border border-amber-500/50 bg-amber-500/10 p-1.5 text-amber-700 dark:text-amber-300"
+                >
+                  {t("bench.actuationDisabled")}
+                </p>
+              )}
               <label className="flex items-center justify-between gap-2 rounded border border-border p-1.5">
                 <span>
                   <span className="font-semibold">{t("bench.arm")}</span>
