@@ -1,6 +1,6 @@
 # ElétricAi — Reunião de diretoria e plano de execução
 
-**Missão 03 · 17/12/2026 · Para aprovação do fundador.** Nada aqui foi implementado.
+**Missão 03 · 17/12/2026 · Decisões D1–D10 aprovadas pelo fundador em 17/12/2026.** Nada aqui foi implementado.
 
 **Fontes usadas:**
 - (1) a auditoria técnica de 17/12/2026 e as rodadas 1 a 40 do `AGENTS.md`;
@@ -36,7 +36,7 @@ Cada decisão tem um campo para o fundador marcar.
 
 ### D1 — Situação real da empresa
 **Pré-receita, com um produto técnico construído antes da validação.** O ativo existe. O que falta é prova de que alguém paga por ele, e isso se resolve conversando com clientes, não escrevendo código.
-☐ Aprovado ☐ Ajustar
+☑ Aprovado (17/12/2026)
 
 ### D2 — Principal ativo tecnológico
 **O motor determinístico de engenharia elétrica sobre o grafo canônico do unifilar.** Ele reúne:
@@ -49,7 +49,7 @@ Cada decisão tem um campo para o fundador marcar.
 Todos esses módulos são puros, testados e aplicam a regra "nunca inventar dado".
 
 Ficam em segundo plano: os geradores Ladder e FB Studio derivados do unifilar e o Runtime.
-☐ Aprovado ☐ Ajustar
+☑ Aprovado (17/12/2026)
 
 ### D3 — Maior risco
 **Construir mais antes de vender.** O sinal objetivo é este: há 40 rodadas de desenvolvimento e 0 conversas com clientes.
@@ -59,11 +59,11 @@ Os riscos seguintes, em ordem:
 2. **Responsabilidade técnica:** um cálculo errado acaba numa ART assinada. Os cálculos não foram conferidos por um engenheiro externo.
 3. **Deploy sem portão:** push na `main` vai para produção.
 4. **Concentração no fundador.**
-☐ Aprovado ☐ Ajustar
+☑ Aprovado (17/12/2026)
 
 ### D4 — Módulo prioritário
 **Unifilar + Cálculos NBR 5410/IEC 60909 + Folhas/PDF + Revisão selada.** Na matriz da Missão 02, foi o único módulo com nota ≥ 8 (8,3).
-☐ Aprovado ☐ Ajustar
+☑ Aprovado (17/12/2026)
 
 ### D5 — Primeiro produto comercializado
 **"ElétricAi Unifilar NR-10"**: unifilares de quadros de baixa tensão com o curto por barra, cabos e proteções conferidos, pranchas com carimbo, memorial e revisão selada, para o prontuário da NR-10 (itens 10.2.3 a 10.2.7).
@@ -73,7 +73,7 @@ Os riscos seguintes, em ordem:
   - Fundadores com 30 % de desconto por 12 meses no plano anual.
   - **O preço no código não muda antes das entrevistas.**
 
-☐ Aprovado ☐ Ajustar
+☑ Aprovado (17/12/2026)
 
 ### D6 — Funcionalidades congeladas
 "Congelado" quer dizer: **sem desenvolvimento novo e escondido do plano vendido**. O código permanece e os testes continuam rodando. Só sai do congelamento se pelo menos 2 pilotos pedirem.
@@ -89,7 +89,7 @@ Os riscos seguintes, em ordem:
 | `/documents`, OCR, importação de DWG, inglês | Ninguém pediu |
 | Novas migrations | Só depois do backup verde e do restore drill (adendo de 17/12) |
 
-☐ Aprovado ☐ Ajustar
+☑ Aprovado (17/12/2026)
 
 ### D7 — Problemas que impedem o lançamento
 São os itens P0 do backlog (§4). Em resumo:
@@ -102,7 +102,7 @@ São os itens P0 do backlog (§4). Em resumo:
 7. O PDF não traz o Ik por barra, que o prontuário exige.
 8. Faltam dados legais, SMTP próprio (o envio padrão só manda 2 e-mails/hora) e Sentry.
 
-☐ Aprovado ☐ Ajustar
+☑ Aprovado (17/12/2026)
 
 ### D8 — Estratégia para o primeiro cliente pagante
 **Entrevista → demonstração → piloto gratuito com prontuário real → proposta de fundador no dia 21.**
@@ -113,7 +113,7 @@ São os itens P0 do backlog (§4). Em resumo:
 - **Conversão:** plano anual de fundador por Pix ou boleto.
 - **Sem anúncio pago.**
 
-☐ Aprovado ☐ Ajustar
+☑ Aprovado (17/12/2026)
 
 ### D9 — Rotina diária do fundador
 | Bloco | Tempo | O quê |
@@ -125,7 +125,7 @@ São os itens P0 do backlog (§4). Em resumo:
 | Sexta | 1 h | Revisão semanal dos indicadores e conteúdo (1 vídeo curto no LinkedIn) |
 
 **Regra:** enquanto houver menos de 3 pilotos ativos, o bloco de clientes não é cortado para programar.
-☐ Aprovado ☐ Ajustar
+☑ Aprovado (17/12/2026)
 
 ### D10 — Prioridades dos próximos 30 dias
 1. Conversar com clientes (25 entrevistas).
@@ -137,7 +137,7 @@ São os itens P0 do backlog (§4). Em resumo:
 7. Rodar 3 pilotos.
 8. Primeiro pagamento.
 
-☐ Aprovado ☐ Ajustar
+☑ Aprovado (17/12/2026)
 
 ---
 

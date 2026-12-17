@@ -1728,6 +1728,6 @@ O banco real está desligado; os itens de banco/CI da Fase 1 (G-3 testes de RLS 
 
 ### Reunião de diretoria e plano de execução (2026-12-17, 41ª rodada)
 
-- `docs/DIRETORIA_PLANO_EXECUCAO_2026-12-17.md`: diagnóstico, 10 decisões para aprovação do fundador, backlog P0–P3 (problema, solução, arquivos, dependências, aceitação, testes, riscos, esforço), plano de 30 dias, indicadores, riscos e governança. Nada implementado.
+- `docs/DIRETORIA_PLANO_EXECUCAO_2026-12-17.md`: diagnóstico, 10 decisões (aprovadas pelo fundador em 17/12/2026), backlog P0–P3 (problema, solução, arquivos, dependências, aceitação, testes, riscos, esforço), plano de 30 dias, indicadores, riscos e governança. Nada implementado.
 - **Não há respostas de entrevistas** no repositório (`docs/comercial/prospects-modelo.csv` só tem a linha de exemplo): dor, preço e disposição a pagar seguem como hipóteses.
 - P0 (antes de cobrar): backup + restore drill, plano comercial Vercel/Supabase (não verificado), `main` verde com portão de deploy, pagamento ponta a ponta (G-4), RLS contra Postgres real (G-3), validação externa dos cálculos, Sentry/SMTP/dados legais/CAPTCHA. Módulos de D6 ficam congelados (sem desenvolvimento novo, escondidos do plano vendido, código mantido).
