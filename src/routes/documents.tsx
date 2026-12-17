@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -81,6 +81,7 @@ function DocumentsPage() {
   const [formError, setFormError] = useState("");
   const [extracting, setExtracting] = useState(false);
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [pendingDelete, setPendingDelete] = useState<{ id: string; title: string } | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -91,10 +92,21 @@ function DocumentsPage() {
 
   const trimmedSearch = search.trim();
   const searchEnabled = trimmedSearch.length >= 2;
+  useEffect(() => {
+    if (trimmedSearch.length < 2) {
+      setDebouncedSearch("");
+      return;
+    }
+    const timer = setTimeout(() => setDebouncedSearch(trimmedSearch), 350);
+    return () => clearTimeout(timer);
+  }, [trimmedSearch]);
+
+  const debouncedEnabled = debouncedSearch.length >= 2;
+  const searchPending = searchEnabled && (!debouncedEnabled || trimmedSearch !== debouncedSearch);
   const searchQuery = useQuery({
-    queryKey: ["knowledge-documents", "search", trimmedSearch],
-    queryFn: () => searchFn({ data: { query: trimmedSearch, limit: 20 } }),
-    enabled: searchEnabled,
+    queryKey: ["knowledge-documents", "search", debouncedSearch],
+    queryFn: () => searchFn({ data: { query: debouncedSearch, limit: 20 } }),
+    enabled: debouncedEnabled,
   });
 
   const createMut = useMutation({
@@ -228,37 +240,54 @@ function DocumentsPage() {
           </div>
           {!searchEnabled ? (
             <p className="text-[11px] text-muted-foreground">{t("documents.searchHint")}</p>
-          ) : searchQuery.isLoading ? (
+          ) : searchPending || searchQuery.isLoading ? (
             <p className="text-xs text-muted-foreground">{t("common.loading")}</p>
           ) : searchQuery.isError ? (
             <ErrorState
               message={(searchQuery.error as Error)?.message ?? t("common.error")}
               onRetry={() => searchQuery.refetch()}
             />
-          ) : (searchQuery.data?.results?.length ?? 0) === 0 ? (
-            <p className="text-xs text-muted-foreground">{t("documents.searchEmpty")}</p>
           ) : (
-            <div className="space-y-2">
-              <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                {t("documents.searchResults")}
-              </h2>
-              {searchQuery.data!.results.map((r) => (
-                <div key={r.chunkId} className="rounded-md border border-border bg-background p-3">
-                  <div className="flex items-center justify-between gap-2 mb-1">
-                    <span className="text-[12px] font-medium flex items-center gap-1.5">
-                      <FileText className="h-3.5 w-3.5 text-muted-foreground" />
-                      {r.title}
-                    </span>
-                    <span className="text-[10px] text-muted-foreground font-mono">
-                      {r.chunkIndex !== null ? `#${r.chunkIndex + 1}` : ""}
-                    </span>
-                  </div>
-                  <p className="text-xs text-muted-foreground whitespace-pre-wrap break-words">
-                    {r.chunkText}
-                  </p>
+            <>
+              {searchQuery.data?.semanticStatus === "failed" && (
+                <p role="status" className="text-xs text-amber-600 dark:text-amber-400">
+                  {t("documents.searchSemanticFailed")}
+                </p>
+              )}
+              {(searchQuery.data?.results?.length ?? 0) === 0 ? (
+                <p className="text-xs text-muted-foreground">{t("documents.searchEmpty")}</p>
+              ) : (
+                <div className="space-y-2">
+                  <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                    {t("documents.searchResults")}
+                  </h2>
+                  {searchQuery.data!.results.map((r) => (
+                    <div
+                      key={r.chunkId}
+                      className="rounded-md border border-border bg-background p-3"
+                    >
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <span className="text-[12px] font-medium flex items-center gap-1.5">
+                          <FileText className="h-3.5 w-3.5 text-muted-foreground" />
+                          {r.title}
+                          {r.matchType === "semantic" && (
+                            <span className="rounded-full border border-primary/30 bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
+                              {t("documents.semanticMatch")}
+                            </span>
+                          )}
+                        </span>
+                        <span className="text-[10px] text-muted-foreground font-mono">
+                          {r.chunkIndex !== null ? `#${r.chunkIndex + 1}` : ""}
+                        </span>
+                      </div>
+                      <p className="text-xs text-muted-foreground whitespace-pre-wrap break-words">
+                        {r.chunkText}
+                      </p>
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
+              )}
+            </>
           )}
         </CardContent>
       </Card>
@@ -292,6 +321,12 @@ function DocumentsPage() {
                     <p className="text-[11px] text-muted-foreground mt-0.5">
                       {t("documents.chunkCount", { count: doc.chunkCount })} ·{" "}
                       {t("documents.createdAt", { date: formatDate(doc.createdAt) })}
+                    </p>
+                    <p className="text-[11px] text-muted-foreground mt-0.5">
+                      {t("documents.embeddingCoverage", {
+                        embedded: doc.embeddedChunkCount,
+                        total: doc.chunkCount,
+                      })}
                     </p>
                   </div>
                   {canManage && (
@@ -368,6 +403,11 @@ function DocumentsPage() {
                     <p className="mt-1.5 text-[11px] text-muted-foreground">
                       {t("documents.semanticNotice")}
                     </p>
+                    {listQuery.data?.semanticAvailable === false && (
+                      <p role="status" className="mt-1 text-[11px] text-amber-600 dark:text-amber-400">
+                        {t("documents.semanticUnavailable")}
+                      </p>
+                    )}
                   </div>
                   {formError && (
                     <p role="alert" className="text-xs text-destructive">
