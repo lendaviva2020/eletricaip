@@ -6,6 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { isSafeRedirect } from "@/lib/safe-redirect";
 import { checkAuthRateLimit } from "@/lib/auth-rate-limit.functions";
+import { useAuthCaptcha } from "@/components/auth/turnstile-captcha";
 
 export const DEFAULT_REDIRECT = "/dashboard";
 
@@ -24,6 +25,7 @@ function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const captcha = useAuthCaptcha();
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -56,13 +58,25 @@ function LoginPage() {
     e.preventDefault();
     setError("");
     setLoading(true);
+    const captchaCheck = captcha.gate();
+    if (captchaCheck.required && captchaCheck.token === null) {
+      setLoading(false);
+      setError(captchaCheck.message);
+      return;
+    }
+    const captchaToken = captchaCheck.required ? captchaCheck.token : undefined;
     const rl = await checkAuthRateLimit({ data: { action: "login" } }).catch(() => null);
     if (rl && !rl.allowed) {
       setLoading(false);
       setError(`Muitas tentativas. Tente novamente em ${rl.retryAfterSeconds}s.`);
       return;
     }
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    const { error } = await supabase.auth.signInWithPassword({
+      email,
+      password,
+      options: { captchaToken },
+    });
+    captcha.reset();
     setLoading(false);
     if (error) setError(error.message);
   };
@@ -117,6 +131,7 @@ function LoginPage() {
             {error}
           </p>
         )}
+        {captcha.widget}
         <button
           disabled={loading}
           type="submit"

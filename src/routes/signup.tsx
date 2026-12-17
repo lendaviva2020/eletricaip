@@ -6,6 +6,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { AuthShell, Input, Divider, GoogleIcon } from "./login";
 import { passwordPolicyError } from "@/lib/security/password-policy";
 import { checkAuthRateLimit } from "@/lib/auth-rate-limit.functions";
+import { useAuthCaptcha } from "@/components/auth/turnstile-captcha";
 import { PRIVACY_VERSION, TERMS_VERSION, termsAcceptanceRecord } from "@/lib/legal";
 import {
   ACCOUNT_TYPES,
@@ -47,6 +48,7 @@ function SignupPage() {
   const [accountType, setAccountType] = useState<AccountType>(perfil ?? "autonomo");
   const [companyName, setCompanyName] = useState("");
   const [error, setError] = useState("");
+  const captcha = useAuthCaptcha();
   const [success, setSuccess] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -73,6 +75,13 @@ function SignupPage() {
       return;
     }
     setLoading(true);
+    const captchaCheck = captcha.gate();
+    if (captchaCheck.required && captchaCheck.token === null) {
+      setLoading(false);
+      setError(captchaCheck.message);
+      return;
+    }
+    const captchaToken = captchaCheck.required ? captchaCheck.token : undefined;
     const rl = await checkAuthRateLimit({ data: { action: "signup" } }).catch(() => null);
     if (rl && !rl.allowed) {
       setLoading(false);
@@ -83,6 +92,7 @@ function SignupPage() {
       email,
       password,
       options: {
+        captchaToken,
         emailRedirectTo: `${window.location.origin}/auth/callback?redirect=/onboarding`,
         data: {
           full_name: name,
@@ -94,6 +104,7 @@ function SignupPage() {
         },
       },
     });
+    captcha.reset();
     setLoading(false);
     if (error) setError(error.message);
     else setSuccess("Confirme seu email para ativar a conta.");
@@ -216,6 +227,7 @@ function SignupPage() {
             {success}
           </p>
         )}
+        {captcha.widget}
         <button
           disabled={loading}
           type="submit"
