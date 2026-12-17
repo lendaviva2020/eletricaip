@@ -575,16 +575,22 @@ export const ptBR = {
   documents: {
     title: "Documentos e manuais",
     subtitle:
-      "Base de conhecimento da sua organização: envie manuais, procedimentos e notas técnicas em texto para consulta e busca.",
+      "Base de conhecimento da sua organização: envie PDFs com texto, arquivos de texto ou cole conteúdo para consulta e busca.",
     backToDashboard: "Dashboard",
     searchPlaceholder: "Buscar nos trechos dos documentos.",
     searchHint: "Digite ao menos 2 caracteres para buscar.",
     searchResults: "Resultados da busca",
     searchEmpty: "Nenhum trecho encontrado para essa busca.",
+    searchSemanticFailed:
+      "A busca semântica falhou agora; mostrando apenas os resultados literais.",
+    semanticUnavailable:
+      "A busca semântica está indisponível neste ambiente; a busca literal continua funcionando.",
     listTitle: "Documentos da organização",
     listEmpty: "Nenhum documento cadastrado ainda.",
-    listEmptyHint: "Envie um arquivo de texto ou cole o conteúdo no formulário.",
+    listEmptyHint: "Envie um PDF, arquivo de texto ou cole o conteúdo no formulário.",
     chunkCount: "{count} trechos",
+    embeddingCoverage: "{embedded} de {total} trechos com busca semântica",
+    semanticMatch: "semântica",
     createdAt: "Enviado em {date}",
     readOnly: "Seu papel pode apenas consultar os documentos.",
     formTitle: "Adicionar documento",
@@ -592,9 +598,21 @@ export const ptBR = {
     formTitlePlaceholder: "Ex.: Manual do inversor de frequência",
     formContentLabel: "Conteúdo",
     formContentPlaceholder: "Cole aqui o texto do manual, procedimento ou nota técnica.",
-    formFileLabel: "Ou envie um arquivo de texto (.txt, .md, .csv, .json)",
-    formFileTooLarge: "Arquivo acima do limite de 1 MB.",
+    formFileLabel:
+      "Ou envie um PDF ou arquivo de texto (.pdf, .txt, .md, .csv, .json; texto até 1 MB, PDF até 15 MB)",
+    formFileTooLarge: "Arquivo de texto acima do limite de 1 MB.",
+    formPdfTooLarge: "PDF acima do limite de 15 MB.",
+    formPdfTooLong: "O texto do PDF passa do limite de 200.000 caracteres.",
+    formPdfTooManyPages: "PDF com mais de 500 páginas.",
+    formPdfInvalid: "Não foi possível ler este PDF. Ele pode estar corrompido.",
+    formPdfTimeout:
+      "A extração do PDF demorou demais. Tente um arquivo menor ou cole o texto.",
+    formPdfEmpty:
+      "Este PDF não tem texto extraível (pode ser digitalizado). Copie o texto e cole no campo Conteúdo.",
+    formPdfExtracting: "Extraindo texto do PDF...",
     formFileReadError: "Não foi possível ler o arquivo.",
+    semanticNotice:
+      "Ao salvar, os trechos do documento podem ser enviados ao Google Gemini para gerar a busca semântica.",
     formSubmit: "Salvar documento",
     formSaving: "Salvando.",
     saved: "Documento salvo em {chunks} trecho(s).",
@@ -603,7 +621,7 @@ export const ptBR = {
     deleted: "Documento excluído.",
     deleteAria: "Excluir documento {title}",
     searchAria: "Buscar nos documentos",
-    fileInputAria: "Selecionar arquivo de texto",
+    fileInputAria: "Selecionar PDF ou arquivo de texto",
   },
   catalogPage: {
     title: "Catálogo de Componentes",

@@ -76,7 +76,37 @@ describe("documentos/manuais - i18n e seguranca de rota", () => {
     expect(ptKeys).toEqual(enKeys);
     const docKeys = ptKeys.filter((k) => k.startsWith("documents."));
     expect(docKeys.length).toBeGreaterThan(20);
+    for (const key of [
+      "documents.subtitle",
+      "documents.listEmptyHint",
+      "documents.formFileLabel",
+      "documents.formFileTooLarge",
+      "documents.fileInputAria",
+      "documents.semanticNotice",
+      "documents.semanticMatch",
+      "documents.embeddingCoverage",
+      "documents.searchSemanticFailed",
+      "documents.semanticUnavailable",
+      "documents.formPdfExtracting",
+      "documents.formPdfTooLarge",
+      "documents.formPdfTooLong",
+      "documents.formPdfTooManyPages",
+      "documents.formPdfInvalid",
+      "documents.formPdfTimeout",
+      "documents.formPdfEmpty",
+    ]) {
+      expect(docKeys).toContain(key);
+    }
     expect(ptKeys).toContain("nav.documents");
+  });
+
+  it("textos de documents nao citam segredos ou variaveis de ambiente", () => {
+    for (const catalog of [ptBR, en]) {
+      const values = Object.values(catalog.documents).map((v) => String(v));
+      expect(values.join("\n")).not.toMatch(
+        /GEMINI_API_KEY|GEMINI_EMBEDDING_MODEL|process\.env|API_KEY/i,
+      );
+    }
   });
 
   it("funcoes de documentos exigem autenticacao, validam entrada e casam o papel do RLS", () => {

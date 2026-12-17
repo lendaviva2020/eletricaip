@@ -573,16 +573,22 @@ export const en: TranslationCatalog = {
   documents: {
     title: "Documents and manuals",
     subtitle:
-      "Your organization's knowledge base: upload manuals, procedures and technical notes as text for reading and search.",
+      "Your organization's knowledge base: upload text PDFs, text files or paste content for reading and search.",
     backToDashboard: "Dashboard",
     searchPlaceholder: "Search inside document excerpts.",
     searchHint: "Type at least 2 characters to search.",
     searchResults: "Search results",
     searchEmpty: "No excerpt found for this search.",
+    searchSemanticFailed:
+      "Semantic search failed right now; showing literal results only.",
+    semanticUnavailable:
+      "Semantic search is unavailable in this environment; literal search still works.",
     listTitle: "Organization documents",
     listEmpty: "No documents registered yet.",
-    listEmptyHint: "Upload a text file or paste the content in the form.",
+    listEmptyHint: "Upload a PDF, a text file, or paste the content in the form.",
     chunkCount: "{count} excerpts",
+    embeddingCoverage: "{embedded} of {total} excerpts with semantic search",
+    semanticMatch: "semantic",
     createdAt: "Uploaded on {date}",
     readOnly: "Your role can only view documents.",
     formTitle: "Add document",
@@ -590,9 +596,21 @@ export const en: TranslationCatalog = {
     formTitlePlaceholder: "e.g. Variable frequency drive manual",
     formContentLabel: "Content",
     formContentPlaceholder: "Paste the manual, procedure or technical note text here.",
-    formFileLabel: "Or upload a text file (.txt, .md, .csv, .json)",
-    formFileTooLarge: "File exceeds the 1 MB limit.",
+    formFileLabel:
+      "Or upload a PDF or text file (.pdf, .txt, .md, .csv, .json; text up to 1 MB, PDF up to 15 MB)",
+    formFileTooLarge: "Text file exceeds the 1 MB limit.",
+    formPdfTooLarge: "PDF exceeds the 15 MB limit.",
+    formPdfTooLong: "The PDF text exceeds the 200,000-character limit.",
+    formPdfTooManyPages: "PDF has more than 500 pages.",
+    formPdfInvalid: "Could not read this PDF. It may be corrupted.",
+    formPdfTimeout:
+      "PDF extraction took too long. Try a smaller file or paste the text.",
+    formPdfEmpty:
+      "This PDF has no extractable text (it may be scanned). Copy the text and paste it into the Content field.",
+    formPdfExtracting: "Extracting text from PDF...",
     formFileReadError: "Could not read the file.",
+    semanticNotice:
+      "When saving, the document excerpts may be sent to Google Gemini to generate semantic search.",
     formSubmit: "Save document",
     formSaving: "Saving.",
     saved: "Document saved in {chunks} excerpt(s).",
@@ -601,7 +619,7 @@ export const en: TranslationCatalog = {
     deleted: "Document deleted.",
     deleteAria: "Delete document {title}",
     searchAria: "Search documents",
-    fileInputAria: "Select text file",
+    fileInputAria: "Select PDF or text file",
   },
   catalogPage: {
     title: "Component Catalog",
