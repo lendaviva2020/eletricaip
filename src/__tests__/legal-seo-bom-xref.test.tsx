@@ -65,7 +65,8 @@ describe("páginas por público (SEO)", () => {
       expect(src).toContain("application/ld+json");
       expect(src).toContain(`perfil: "${perfil}"`);
     }
-    const root = read("../routes/__root.tsx");
+    // Rotas públicas vivem em lib/route-access.ts (usado pelo AuthGate do __root).
+    const root = read("../lib/route-access.ts");
     expect(root).toContain('"/para-empresas"');
     expect(root).toContain('"/para-autonomos"');
     expect(read("../../public/sitemap.xml")).toContain("/para-autonomos");

@@ -1731,3 +1731,9 @@ O banco real está desligado; os itens de banco/CI da Fase 1 (G-3 testes de RLS 
 - `docs/DIRETORIA_PLANO_EXECUCAO_2026-12-17.md`: diagnóstico, 10 decisões (aprovadas pelo fundador em 17/12/2026), backlog P0–P3 (problema, solução, arquivos, dependências, aceitação, testes, riscos, esforço), plano de 30 dias, indicadores, riscos e governança. Nada implementado.
 - **Não há respostas de entrevistas** no repositório (`docs/comercial/prospects-modelo.csv` só tem a linha de exemplo): dor, preço e disposição a pagar seguem como hipóteses.
 - P0 (antes de cobrar): backup + restore drill, plano comercial Vercel/Supabase (não verificado), `main` verde com portão de deploy, pagamento ponta a ponta (G-4), RLS contra Postgres real (G-3), validação externa dos cálculos, Sentry/SMTP/dados legais/CAPTCHA. Módulos de D6 ficam congelados (sem desenvolvimento novo, escondidos do plano vendido, código mantido).
+
+### Calculadora aberta a visitantes (2026-12-17, 42ª rodada — P1-4)
+
+- **Rotas** (`lib/route-access.ts`, puro): públicas (`PUBLIC_PATHS`, sem barra lateral), **abertas** (`OPEN_PATHS = ["/calculations"]`: visitante usa com `GuestShell`; logado segue o app normal, com MFA e barra lateral) e privadas. O `AuthGate` do `__root.tsx` usa este módulo; só entra em `OPEN_PATHS` tela que roda 100 % no navegador (teste-guarda: a calculadora não importa server function, Supabase nem `use-auth`).
+- `components/guest-shell.tsx`: cabeçalho (Entrar → `/login?redirect=/calculations`, Criar conta) e chamada para o produto NR-10 (chaves `guest.*` nos dois idiomas). SEO: título, descrição e canonical em `/calculations`, entrada no `sitemap.xml`, links na landing (menu e rodapé).
+- Testes: `route-access.test.tsx`; E2E: visitante vê a calculadora sem ir ao `/login`, e `/dashboard` sem sessão continua indo ao login.

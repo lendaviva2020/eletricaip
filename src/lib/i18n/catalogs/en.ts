@@ -1010,6 +1010,14 @@ export const en: TranslationCatalog = {
     soe: "Events (sequence of events — SOE)",
     noEvents: "No events.",
   },
+  guest: {
+    signIn: "Sign in",
+    signUp: "Create free account",
+    ctaTitle: "From calculation to the NR-10 electrical record",
+    ctaBody:
+      "In the app you draw the single-line diagram, see the short circuit at every busbar, check cables and protections per NBR 5410 and issue titled sheets with the calculation report.",
+    ctaButton: "Try it free",
+  },
   calc: {
     tab_harmonics: "Harmonics",
     tab_grounding: "Grounding",

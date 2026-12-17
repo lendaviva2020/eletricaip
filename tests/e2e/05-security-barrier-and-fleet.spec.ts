@@ -145,3 +145,25 @@ test.describe("Phase 5: Security Barrier & Edge Fleet Operations", () => {
     expect(pageErrors).toEqual([]);
   });
 });
+
+// P1-4: a calculadora é aberta a visitantes (roda só no navegador). Sem a
+// simulação de login: o visitante precisa ver a calculadora, não o /login.
+test.describe("Calculadora aberta a visitantes", () => {
+  test("/calculations sem sessão mostra a calculadora e a chamada para o cadastro", async ({
+    page,
+  }) => {
+    const pageErrors: string[] = [];
+    page.on("pageerror", (e) => pageErrors.push(e.message));
+    await page.goto("/calculations", { waitUntil: "domcontentloaded" });
+    await expect(page.getByTestId("calculations-page")).toBeVisible({ timeout: 15000 });
+    await expect(page.getByTestId("guest-cta")).toBeVisible();
+    await expect(page).toHaveURL(/\/calculations$/);
+    await expect(page.getByText("Falha no runtime")).toHaveCount(0);
+    expect(pageErrors).toEqual([]);
+  });
+
+  test("rota privada sem sessão continua indo para o login", async ({ page }) => {
+    await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
+    await expect(page).toHaveURL(/\/login/, { timeout: 15000 });
+  });
+});

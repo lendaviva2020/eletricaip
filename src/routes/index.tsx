@@ -140,6 +140,9 @@ function Navbar({ authed }: { authed: boolean }) {
             <a href="#seguranca" className="hover:text-foreground transition-colors">
               Segurança
             </a>
+            <Link to="/calculations" className="hover:text-foreground transition-colors">
+              Calculadora grátis
+            </Link>
             <a href="#planos" className="hover:text-foreground transition-colors">
               Planos e Preços
             </a>
@@ -1329,6 +1332,11 @@ function Footer({ authed }: { authed: boolean }) {
             <li>
               <Link to="/para-autonomos" className="hover:text-foreground transition-colors">
                 Para autônomos
+              </Link>
+            </li>
+            <li>
+              <Link to="/calculations" className="hover:text-foreground transition-colors">
+                Calculadora elétrica grátis
               </Link>
             </li>
             <li>

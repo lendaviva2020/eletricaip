@@ -1017,6 +1017,14 @@ export const ptBR = {
     soe: "Eventos (sequência de eventos — SOE)",
     noEvents: "Sem eventos.",
   },
+  guest: {
+    signIn: "Entrar",
+    signUp: "Criar conta grátis",
+    ctaTitle: "Do cálculo ao prontuário NR-10",
+    ctaBody:
+      "No app você desenha o unifilar, vê o curto-circuito em cada barra, confere cabos e proteções pela NBR 5410 e emite as pranchas com carimbo e memorial.",
+    ctaButton: "Experimentar grátis",
+  },
   calc: {
     tab_harmonics: "Harmônicas",
     tab_grounding: "Aterramento",

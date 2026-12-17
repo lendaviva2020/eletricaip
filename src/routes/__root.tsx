@@ -18,6 +18,8 @@ import { installDiagnosticsInterceptor } from "@/lib/diagnostics-counter";
 import { captureException, maskSensitiveString } from "@/lib/error-capture";
 import { useEditorStore } from "@/lib/editor/store";
 import { MfaChallenge, MfaCheckError, useMfaRequirement } from "@/components/auth/mfa";
+import { allowsGuest, isOpenPath, isPublicPath } from "@/lib/route-access";
+import { GuestShell } from "@/components/guest-shell";
 
 // Lazy-load authenticated shells and heavy modals so public routes (like Landing /)
 // don't download billing, workspace chrome, and diagnostics bundles upfront.
@@ -37,24 +39,7 @@ const LazyCommandPalette = lazy(() =>
 
 if (typeof window !== "undefined") installDiagnosticsInterceptor();
 
-const PUBLIC_PATHS = [
-  "/",
-  "/login",
-  "/signup",
-  "/forgot-password",
-  "/reset-password",
-  "/privacidade",
-  "/termos",
-  "/para-empresas",
-  "/para-autonomos",
-  "/design-system",
-];
-const PUBLIC_PREFIXES = ["/auth/callback", "/invite/"];
 const AUTH_NO_CHROME = ["/onboarding"];
-
-function isPublicPath(path: string) {
-  return PUBLIC_PATHS.includes(path) || PUBLIC_PREFIXES.some((prefix) => path.startsWith(prefix));
-}
 
 function NotFound() {
   return (
@@ -173,11 +158,22 @@ function AuthGate() {
   const focusMode = useEditorStore((s) => s.focusMode);
   const isFocusWorkspace = focusMode && path.startsWith("/workspace");
   const isPublic = isPublicPath(path);
+  const isOpen = isOpenPath(path);
 
-  useAuthRedirect(loading, user, isPublic, path, router, isLoggingOut);
+  useAuthRedirect(loading, user, allowsGuest(path), path, router, isLoggingOut);
 
   if (isPublic) {
     return <Outlet />;
+  }
+
+  // Tela aberta (sem servidor): visitante usa com cabeçalho público; quem está
+  // logado segue o fluxo normal (MFA e barra lateral do app).
+  if (isOpen && !loading && !isLoggingOut && !user) {
+    return (
+      <GuestShell>
+        <Outlet />
+      </GuestShell>
+    );
   }
 
   if (loading || isLoggingOut) {

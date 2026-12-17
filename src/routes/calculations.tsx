@@ -20,7 +20,17 @@ import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/calculations")({
-  head: () => ({ meta: [{ title: "Cálculos elétricos · EletricAI" }] }),
+  head: () => ({
+    meta: [
+      { title: "Calculadora elétrica grátis — NBR 5410 e IEC 60909 · ElétricAi" },
+      {
+        name: "description",
+        content:
+          "Calculadoras gratuitas no navegador: ramal de motor, queda de tensão, curto-circuito IEC 60909, demanda e transformador, harmônicas e aterramento.",
+      },
+    ],
+    links: [{ rel: "canonical", href: "https://eletricai.vercel.app/calculations" }],
+  }),
   component: CalculationsPage,
 });
 
