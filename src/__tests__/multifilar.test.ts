@@ -239,6 +239,29 @@ describe("inferCircuitConfigInDoc — condutores pelo circuito", () => {
     expect(inferCircuitConfigInDoc(d, d.edges.e1)).toBe("3F");
   });
 
+  it("sincronização propaga tipo e terminais alterados sem deixar ligação obsoleta", () => {
+    let d = docWith([q1, motor], [edge("e1", "q1", "m1")]);
+    for (const c of buildMultifilarCommands(d)) d = applyCommand(d, c);
+    d = {
+      ...d,
+      edges: {
+        ...d.edges,
+        e1: { ...d.edges.e1, sourcePort: "T1", targetPort: "U1", kind: "signal" },
+      },
+    };
+
+    const commands = syncMultifilarCommands(d);
+    expect(commands).toHaveLength(2);
+    for (const command of commands) d = applyCommand(d, command);
+
+    expect(d.edges.mf_e1).toMatchObject({
+      sourcePort: "T1",
+      targetPort: "U1",
+      kind: "signal",
+    });
+    expect(syncMultifilarCommands(d)).toEqual([]);
+  });
+
   it("sincronização leva o cabo editado no unifilar ao multifilar", () => {
     let d = docWith([q1, motor], [edge("e1", "q1", "m1")]);
     for (const c of buildMultifilarCommands(d)) d = applyCommand(d, c);
