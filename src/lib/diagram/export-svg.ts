@@ -24,6 +24,7 @@ import {
   zoneMarks,
   type DrawingFrame,
 } from "@/lib/diagram/pages";
+import type { NetworkReport } from "@/lib/diagram/connection/network-calculation";
 
 const HALF = SYMBOL_SIZE / 2;
 
@@ -152,10 +153,52 @@ function frameSvg(frame: DrawingFrame, doc: DiagramDoc, sheet: SheetKind, pageId
  * SVG de uma folha do diagrama. Com moldura ligada, a folha inteira (zonas e
  * carimbo NBR 10582); sem moldura, recorte justo do conteúdo.
  */
+export interface DiagramSvgOptions {
+  /**
+   * Resultado do cálculo de rede (`analyzeNetwork`) do documento inteiro. Quando
+   * informado, cada barramento/CCM do unifilar recebe a etiqueta de curto
+   * (Ik3 máx. e Ik1 mín.); ponto indeterminado mostra "pendente", nunca um valor.
+   */
+  shortCircuit?: NetworkReport;
+}
+
+const SHORT_CIRCUIT_KINDS = new Set(["busbar", "ccm"]);
+const fmtKa = (v: number) => v.toLocaleString("pt-BR", { maximumFractionDigits: 2 });
+
+/** Linhas da etiqueta de curto de um ponto. PURO; exportado para teste. */
+export function shortCircuitLabelLines(report: NetworkReport, nodeId: string): string[] | null {
+  const r = report.nodes[nodeId];
+  if (!r) return null;
+  if (r.Ik3max_kA === undefined) return ["Ik pendente (dados de cabo/fonte)"];
+  const lines = [`Ik3 máx. ${fmtKa(r.Ik3max_kA)} kA`];
+  lines.push(r.Ik1min_kA !== undefined ? `Ik1 mín. ${fmtKa(r.Ik1min_kA)} kA` : "Ik1 mín. pendente");
+  return lines;
+}
+
+function shortCircuitSvg(nodes: DiagramNode[], report: NetworkReport): string {
+  let out = "";
+  for (const n of nodes) {
+    if (n.sheet !== "unifilar" || !SHORT_CIRCUIT_KINDS.has(n.params.kind)) continue;
+    const lines = shortCircuitLabelLines(report, n.id);
+    if (!lines) continue;
+    const box = computeNodeBoundingBox(n);
+    // Abaixo e à direita do símbolo: o rótulo do barramento ocupa o lado de cima.
+    const x = box.maxX + 8;
+    const y = box.maxY + 12;
+    out += `<text x="${x}" y="${y}">${lines
+      .map((l, i) => `<tspan x="${x}" dy="${i === 0 ? 0 : 12}">${escapeSvgText(l)}</tspan>`)
+      .join("")}</text>`;
+  }
+  return out
+    ? `\n  <g id="short-circuit" font-family="monospace" font-size="10" font-weight="bold" fill="#38bdf8" paint-order="stroke" stroke="#0b0f17" stroke-width="3">${out}</g>`
+    : "";
+}
+
 export function diagramToSvg(
   fullDoc: DiagramDoc,
   sheet: SheetKind,
   pageId: string = DEFAULT_PAGE_ID,
+  options: DiagramSvgOptions = {},
 ): string {
   const doc = docForPage(fullDoc, sheet, pageId);
   const setup = drawingSetupOf(fullDoc);
@@ -293,7 +336,7 @@ ${labelSvg(n)}
   }
 
   svg += `
-  </g>
+  </g>${options.shortCircuit ? shortCircuitSvg(sheetNodes, options.shortCircuit) : ""}
 
   <g id="page-references" font-family="monospace" font-size="10" font-weight="bold" fill="#38bdf8">${groupPageReferences(
     pageReferences(fullDoc, sheet, pageId),

@@ -4,6 +4,7 @@
 // rasterizado no navegador em alta resolução.
 import type { DiagramDoc, DrawingFormat, SheetKind } from "./schema";
 import { diagramToSvg } from "./export-svg";
+import { analyzeNetwork, type NetworkReport } from "./connection/network-calculation";
 import { DRAWING_FORMATS, drawingSetupOf, listPages } from "./pages";
 
 export interface SheetPageRef {
@@ -105,7 +106,30 @@ const PDF_FORMAT: Record<DrawingFormat, "a4" | "a3" | "a2" | "a1"> = {
  * Gera e baixa o PDF com todas as folhas. Devolve o número de folhas.
  * Lança erro com mensagem legível quando não há folha com conteúdo.
  */
-export async function exportDrawingPagesPdf(doc: DiagramDoc, filename: string): Promise<number> {
+export interface DrawingPdfOptions {
+  /** Etiqueta de curto (Ik3 máx./Ik1 mín.) em cada barramento/CCM do unifilar. Padrão: sim. */
+  shortCircuit?: boolean;
+}
+
+/** SVG de impressão de uma folha (o mesmo usado no PDF). PURO; exportado para teste. */
+export function drawingPageSvg(
+  doc: DiagramDoc,
+  page: Pick<SheetPageRef, "sheet" | "pageId">,
+  network?: NetworkReport,
+): string {
+  return toPrintPalette(
+    diagramToSvg(doc, page.sheet, page.pageId, {
+      // O cálculo de rede é do unifilar; o multifilar tem outros nós.
+      shortCircuit: page.sheet === "unifilar" ? network : undefined,
+    }),
+  );
+}
+
+export async function exportDrawingPagesPdf(
+  doc: DiagramDoc,
+  filename: string,
+  options: DrawingPdfOptions = {},
+): Promise<number> {
   const pages = collectDrawingPages(doc);
   if (pages.length === 0) throw new Error("Não há folhas com equipamentos para exportar.");
   const { default: JsPDF } = await import("jspdf");
@@ -113,11 +137,12 @@ export async function exportDrawingPagesPdf(doc: DiagramDoc, filename: string): 
   const { widthMm, heightMm } = DRAWING_FORMATS[format];
   const pdf = new JsPDF({ orientation: "landscape", unit: "mm", format: PDF_FORMAT[format] });
   pdf.setProperties({ title: doc.metadata.title || "Projeto" });
+  const network = options.shortCircuit === false ? undefined : analyzeNetwork(doc);
 
   for (let i = 0; i < pages.length; i++) {
     const p = pages[i];
     if (i > 0) pdf.addPage(PDF_FORMAT[format], "landscape");
-    const svg = toPrintPalette(diagramToSvg(doc, p.sheet, p.pageId));
+    const svg = drawingPageSvg(doc, p, network);
     const png = await svgToPng(svg);
     // Encaixa preservando a proporção (o conteúdo pode passar da moldura).
     const k = Math.min(widthMm / png.width, heightMm / png.height);

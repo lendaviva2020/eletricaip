@@ -1744,3 +1744,9 @@ O banco real está desligado; os itens de banco/CI da Fase 1 (G-3 testes de RLS 
 - **Congelado não é apagado** (D6): Ladder, FB Studio, Studio IEC, CLP, SCADA, Simulação, Alarmes, `/ai`, `/analytics`, `/documents`, `/realtime` e as configurações de integrações/protocolos/frota/observabilidade saem das abas, da barra lateral, da paleta de comandos e das Configurações; as rotas continuam registradas e acessíveis por URL. Não é controle de acesso: autorização segue no servidor e no RLS.
 - Workspace aberto num editor congelado volta ao unifilar só DEPOIS da resposta do servidor (o admin não é tirado do Ladder enquanto carrega). A ação `open_editor` do assistente de IA não abre editor fora do plano (avisa "não faz parte do seu plano").
 - Testes: `product-scope.test.tsx`; os testes de ModeTabs do workspace completo fixam o escopo `full`.
+
+### Curto-circuito por barramento nas folhas (2026-12-17, 44ª rodada — P1-1)
+
+- **PDF das folhas** (`export-pages-pdf.ts`): cada barramento/CCM do unifilar recebe a etiqueta **Ik3 máx.** e **Ik1 mín.** do cálculo de rede (`analyzeNetwork`, o mesmo do editor e do memorial). Ponto indeterminado (cabo de campo/fonte sem dados) mostra "Ik pendente", **nunca um valor presumido**. Ligado por padrão (`exportDrawingPagesPdf(doc, nome, { shortCircuit: false })` desliga). Multifilar não recebe (outros nós).
+- `diagramToSvg(doc, folha, página, { shortCircuit })` ganhou a camada `#short-circuit` (texto escapado, contorno para leitura sobre linhas, abaixo e à direita do barramento para não cobrir o rótulo dele); sem a opção, a exportação vetorial fica igual. `drawingPageSvg` (puro) é a folha de impressão usada pelo PDF.
+- Testes: `sheets-short-circuit.test.ts`; conferido visualmente na planta de demonstração (BB-CCM: Ik3 máx. 10,63 kA / Ik1 mín. 8,44 kA).
