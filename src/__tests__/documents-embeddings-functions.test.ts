@@ -120,10 +120,7 @@ function makeNode(table: string) {
         const msg = state.errors[`${op}:${table}`];
         result = { data: null, error: msg ? { message: msg } : null };
       }
-      return Promise.resolve(result).then(
-        onfulfilled as (value: unknown) => unknown,
-        onrejected,
-      );
+      return Promise.resolve(result).then(onfulfilled as (value: unknown) => unknown, onrejected);
     },
   };
   return node;
@@ -265,13 +262,12 @@ describe("createKnowledgeDocument - persistência de embeddings", () => {
       metadata: { title: "Manual do inversor", chunkCount: 2, embeddedChunkCount: 0 },
     });
     expect(JSON.stringify(docInsert?.payload)).not.toContain("embeddingModel");
-    const chunks = state.inserts.find((i) => i.table === "knowledge_chunks")
-      ?.payload as Array<Record<string, unknown>>;
+    const chunks = state.inserts.find((i) => i.table === "knowledge_chunks")?.payload as Array<
+      Record<string, unknown>
+    >;
     for (const chunk of chunks) {
       expect(chunk.embedding).toBeNull();
-      expect(chunk.metadata).toEqual(
-        expect.objectContaining({ title: "Manual do inversor" }),
-      );
+      expect(chunk.metadata).toEqual(expect.objectContaining({ title: "Manual do inversor" }));
       expect(chunk.metadata).not.toHaveProperty("embeddingModel");
     }
   });
@@ -302,9 +298,7 @@ describe("createKnowledgeDocument - persistência de embeddings", () => {
   it("papel viewer é rejeitado antes de embeddings e de qualquer insert", async () => {
     queueAccess("viewer");
 
-    const res = await expectRejection(
-      call(createKnowledgeDocument, createPayload()),
-    );
+    const res = await expectRejection(call(createKnowledgeDocument, createPayload()));
     expect(res.status).toBe(403);
     expect(mockedEmbedDocumentChunks).not.toHaveBeenCalled();
     expect(state.inserts).toHaveLength(0);
@@ -319,9 +313,7 @@ describe("createKnowledgeDocument - persistência de embeddings", () => {
     });
     state.errors["insert:knowledge_chunks"] = "falha ao inserir trechos";
 
-    const res = await expectRejection(
-      call(createKnowledgeDocument, createPayload()),
-    );
+    const res = await expectRejection(call(createKnowledgeDocument, createPayload()));
     expect(res.status).toBe(500);
     await expect(res.text()).resolves.toContain("falha ao inserir trechos");
     expect(state.ops).toContain("delete:knowledge_documents");

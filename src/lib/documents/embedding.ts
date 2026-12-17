@@ -13,11 +13,7 @@ export const SEMANTIC_CANDIDATE_LIMIT = 300;
 export const SEMANTIC_MIN_SIMILARITY = 0.2;
 
 export type SemanticSearchStatus =
-  | "applied"
-  | "failed"
-  | "unavailable"
-  | "no_candidates"
-  | "skipped";
+  "applied" | "failed" | "unavailable" | "no_candidates" | "skipped";
 
 export interface SemanticCandidate {
   chunkId: string;

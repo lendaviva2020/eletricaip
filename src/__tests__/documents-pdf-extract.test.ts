@@ -4,10 +4,8 @@ import { jsPDF } from "jspdf";
 const state = vi.hoisted(() => ({
   mode: "real" as "real" | "fake",
   numPages: 1,
-  fakeExtract:
-    null as
-      | null
-      | ((pdf: unknown, opts: unknown) => Promise<{ totalPages: number; text: unknown }>),
+  fakeExtract: null as
+    null | ((pdf: unknown, opts: unknown) => Promise<{ totalPages: number; text: unknown }>),
   destroy: vi.fn(async () => {}),
 }));
 
@@ -17,9 +15,7 @@ vi.mock("unpdf", async (importOriginal) => {
     ...actual,
     getDocumentProxy: vi.fn(async (source: unknown) => {
       if (state.mode === "real") {
-        return actual.getDocumentProxy(
-          source as Parameters<typeof actual.getDocumentProxy>[0],
-        );
+        return actual.getDocumentProxy(source as Parameters<typeof actual.getDocumentProxy>[0]);
       }
       return {
         numPages: state.numPages,
@@ -70,7 +66,10 @@ const useFake = (
     ? () => new Promise(() => {})
     : async () => {
         if (over.reject) throw over.reject;
-        return { totalPages: over.totalPages ?? state.numPages, text: "text" in over ? over.text : "texto" };
+        return {
+          totalPages: over.totalPages ?? state.numPages,
+          text: "text" in over ? over.text : "texto",
+        };
       };
 };
 

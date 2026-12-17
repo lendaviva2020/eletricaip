@@ -110,10 +110,18 @@ describe("documents/embedding - módulo puro", () => {
       candidate({ chunkId: "c2", embedding: JSON.stringify([0.9, Math.sqrt(1 - 0.81)]) }),
       candidate({ chunkId: "c3", embedding: JSON.stringify([0.5, Math.sqrt(0.75)]) }),
     ];
-    expect(rankEmbeddings([1, 0], candidates, { currentModel: "gemini-embedding-001", limit: 2 })).toHaveLength(2);
-    expect(rankEmbeddings([], candidates, { currentModel: "gemini-embedding-001", limit: 3 })).toEqual([]);
-    expect(rankEmbeddings([NaN, 0], candidates, { currentModel: "gemini-embedding-001", limit: 3 })).toEqual([]);
-    expect(rankEmbeddings([1, 0], [], { currentModel: "gemini-embedding-001", limit: 3 })).toEqual([]);
+    expect(
+      rankEmbeddings([1, 0], candidates, { currentModel: "gemini-embedding-001", limit: 2 }),
+    ).toHaveLength(2);
+    expect(
+      rankEmbeddings([], candidates, { currentModel: "gemini-embedding-001", limit: 3 }),
+    ).toEqual([]);
+    expect(
+      rankEmbeddings([NaN, 0], candidates, { currentModel: "gemini-embedding-001", limit: 3 }),
+    ).toEqual([]);
+    expect(rankEmbeddings([1, 0], [], { currentModel: "gemini-embedding-001", limit: 3 })).toEqual(
+      [],
+    );
   });
 
   it("faz merge preservando literais e removendo semânticos repetidos", () => {

@@ -9,10 +9,7 @@ vi.mock("@/lib/ai/gemini-client.server", async (importOriginal) => {
   };
 });
 
-import {
-  getGeminiApiKey,
-  getGeminiClient,
-} from "@/lib/ai/gemini-client.server";
+import { getGeminiApiKey, getGeminiClient } from "@/lib/ai/gemini-client.server";
 import {
   embedDocumentChunks,
   EmbeddingError,
@@ -144,7 +141,11 @@ describe("documents/embeddings.server - embedTexts", () => {
       { embeddings: [{ values: [...vector(), 0.2] }] },
       { embeddings: [{ values: vector().map((v, i) => (i === 0 ? NaN : v)) }] },
       { embeddings: [{ values: vector().map((v, i) => (i === 0 ? Infinity : v)) }] },
-      { embeddings: [{ values: vector().map((v, i) => (i === 0 ? (undefined as unknown as number) : v)) }] },
+      {
+        embeddings: [
+          { values: vector().map((v, i) => (i === 0 ? (undefined as unknown as number) : v)) },
+        ],
+      },
     ];
 
     for (const invalid of invalidResponses) {
@@ -166,10 +167,7 @@ describe("documents/embeddings.server - embedTexts", () => {
     for (const { error, code } of cases) {
       embedContent.mockReset();
       embedContent.mockRejectedValueOnce(error);
-      await expectEmbeddingError(
-        embedTexts(["a"], { taskType: "RETRIEVAL_QUERY" }),
-        code,
-      );
+      await expectEmbeddingError(embedTexts(["a"], { taskType: "RETRIEVAL_QUERY" }), code);
       expect(embedContent).toHaveBeenCalledTimes(1);
     }
   });
@@ -227,7 +225,9 @@ describe("documents/embeddings.server - embedDocumentChunks", () => {
     expect(embedContent).toHaveBeenCalledTimes(4);
     expect(embedContent.mock.calls.map(([arg]) => arg.contents.length)).toEqual([32, 32, 32, 24]);
     expect(result.vectors).toHaveLength(130);
-    expect(result.vectors.slice(0, 120).every((v) => Array.isArray(v) && v.length === 768)).toBe(true);
+    expect(result.vectors.slice(0, 120).every((v) => Array.isArray(v) && v.length === 768)).toBe(
+      true,
+    );
     expect(result.vectors.slice(120)).toEqual(Array(10).fill(null));
     expect(result.embeddedCount).toBe(120);
     expect(result.status).toBe("indexed");

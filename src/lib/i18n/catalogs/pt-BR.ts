@@ -605,8 +605,7 @@ export const ptBR = {
     formPdfTooLong: "O texto do PDF passa do limite de 200.000 caracteres.",
     formPdfTooManyPages: "PDF com mais de 500 páginas.",
     formPdfInvalid: "Não foi possível ler este PDF. Ele pode estar corrompido.",
-    formPdfTimeout:
-      "A extração do PDF demorou demais. Tente um arquivo menor ou cole o texto.",
+    formPdfTimeout: "A extração do PDF demorou demais. Tente um arquivo menor ou cole o texto.",
     formPdfEmpty:
       "Este PDF não tem texto extraível (pode ser digitalizado). Copie o texto e cole no campo Conteúdo.",
     formPdfExtracting: "Extraindo texto do PDF...",

@@ -69,12 +69,7 @@ function makeNode(table: string) {
   let op = "";
   const chain: ChainRecord = { table, op: "", filters: [] };
   state.chains.push(chain);
-  const record = (
-    method: string,
-    column: string,
-    value: unknown,
-    operator?: string,
-  ) => {
+  const record = (method: string, column: string, value: unknown, operator?: string) => {
     chain.filters.push({ table, op: chain.op, method, column, value, operator });
   };
   const node = {
@@ -162,10 +157,7 @@ function makeNode(table: string) {
         const msg = state.errors[`${op}:${table}`];
         result = { data: null, error: msg ? { message: msg } : null };
       }
-      return Promise.resolve(result).then(
-        onfulfilled as (value: unknown) => unknown,
-        onrejected,
-      );
+      return Promise.resolve(result).then(onfulfilled as (value: unknown) => unknown, onrejected);
     },
   };
   return node;
@@ -241,8 +233,7 @@ const chunkChains = () =>
   state.chains.filter((c) => c.table === "knowledge_chunks" && c.op === "select");
 const docChains = () =>
   state.chains.filter((c) => c.table === "knowledge_documents" && c.op === "select");
-const candidateChain = () =>
-  chunkChains().find((c) => c.filters.some((f) => f.method === "not"));
+const candidateChain = () => chunkChains().find((c) => c.filters.some((f) => f.method === "not"));
 
 beforeEach(() => {
   state.selects.length = 0;
@@ -440,8 +431,7 @@ describe("searchKnowledgeDocuments - busca híbrida completa", () => {
     for (const chain of docsQueries) {
       expect(
         chain.filters.some(
-          (f) =>
-            f.method === "eq" && f.column === "tenant_id" && f.value === "tenant-1",
+          (f) => f.method === "eq" && f.column === "tenant_id" && f.value === "tenant-1",
         ),
       ).toBe(true);
     }
@@ -548,15 +538,11 @@ describe("searchKnowledgeDocuments - busca híbrida completa", () => {
 
     expect(result.semanticStatus).toBe("applied");
     expect(result.results.map((r) => r.chunkId)).toEqual(["c-l1", "c-l2", "c-s1"]);
-    const literal = chunkChains().find((c) =>
-      c.filters.some((f) => f.method === "ilike"),
+    const literal = chunkChains().find((c) => c.filters.some((f) => f.method === "ilike"));
+    expect(literal?.filters.some((f) => f.method === "limit" && f.value === 3)).toBe(true);
+    expect(candidateChain()?.filters.some((f) => f.method === "limit" && f.value === 300)).toBe(
+      true,
     );
-    expect(
-      literal?.filters.some((f) => f.method === "limit" && f.value === 3),
-    ).toBe(true);
-    expect(
-      candidateChain()?.filters.some((f) => f.method === "limit" && f.value === 300),
-    ).toBe(true);
   });
 
   it("erro na busca literal continua lançando 500 sem chamar embeddings", async () => {

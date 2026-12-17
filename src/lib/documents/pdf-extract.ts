@@ -4,10 +4,7 @@
  * O `unpdf` é importado dinamicamente só dentro de `extractPdfText` para não
  * entrar no bundle inicial; nenhum byte do arquivo sai do navegador.
  */
-import {
-  DOCUMENT_MAX_CHARS,
-  normalizeDocumentText,
-} from "@/lib/documents/chunking";
+import { DOCUMENT_MAX_CHARS, normalizeDocumentText } from "@/lib/documents/chunking";
 
 export const PDF_MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
 export const PDF_MAX_PAGES = 500;
@@ -16,11 +13,7 @@ export const PDF_MIN_TEXT_CHARS = 40;
 export const PDF_MIN_LETTERS = 20;
 
 export type PdfExtractErrorCode =
-  | "PDF_TOO_MANY_PAGES"
-  | "PDF_TIMEOUT"
-  | "PDF_INVALID"
-  | "PDF_EMPTY_TEXT"
-  | "PDF_TOO_LONG";
+  "PDF_TOO_MANY_PAGES" | "PDF_TIMEOUT" | "PDF_INVALID" | "PDF_EMPTY_TEXT" | "PDF_TOO_LONG";
 
 const DEFAULT_MESSAGES: Record<PdfExtractErrorCode, string> = {
   PDF_TOO_MANY_PAGES: "PDF com páginas demais.",
@@ -41,9 +34,7 @@ export class PdfExtractError extends Error {
 }
 
 export function isPdfFile(file: { name: string; type: string }): boolean {
-  return (
-    file.name.toLowerCase().endsWith(".pdf") || file.type === "application/pdf"
-  );
+  return file.name.toLowerCase().endsWith(".pdf") || file.type === "application/pdf";
 }
 
 export async function extractPdfText(
@@ -71,10 +62,7 @@ export async function extractPdfText(
       text = await Promise.race([
         extractText(pdf, { mergePages: true }).then((result) => result.text),
         new Promise<never>((_, reject) => {
-          timer = setTimeout(
-            () => reject(new PdfExtractError("PDF_TIMEOUT")),
-            timeoutMs,
-          );
+          timer = setTimeout(() => reject(new PdfExtractError("PDF_TIMEOUT")), timeoutMs);
         }),
       ]);
     } catch (err) {

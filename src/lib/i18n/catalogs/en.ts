@@ -579,8 +579,7 @@ export const en: TranslationCatalog = {
     searchHint: "Type at least 2 characters to search.",
     searchResults: "Search results",
     searchEmpty: "No excerpt found for this search.",
-    searchSemanticFailed:
-      "Semantic search failed right now; showing literal results only.",
+    searchSemanticFailed: "Semantic search failed right now; showing literal results only.",
     semanticUnavailable:
       "Semantic search is unavailable in this environment; literal search still works.",
     listTitle: "Organization documents",
@@ -603,8 +602,7 @@ export const en: TranslationCatalog = {
     formPdfTooLong: "The PDF text exceeds the 200,000-character limit.",
     formPdfTooManyPages: "PDF has more than 500 pages.",
     formPdfInvalid: "Could not read this PDF. It may be corrupted.",
-    formPdfTimeout:
-      "PDF extraction took too long. Try a smaller file or paste the text.",
+    formPdfTimeout: "PDF extraction took too long. Try a smaller file or paste the text.",
     formPdfEmpty:
       "This PDF has no extractable text (it may be scanned). Copy the text and paste it into the Content field.",
     formPdfExtracting: "Extracting text from PDF...",

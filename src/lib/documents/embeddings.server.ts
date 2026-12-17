@@ -19,12 +19,7 @@ import {
 } from "@/lib/documents/embedding";
 
 export type EmbeddingErrorCode =
-  | "MISSING_KEY"
-  | "AUTH"
-  | "RATE_LIMIT"
-  | "UPSTREAM"
-  | "NETWORK"
-  | "BAD_RESPONSE";
+  "MISSING_KEY" | "AUTH" | "RATE_LIMIT" | "UPSTREAM" | "NETWORK" | "BAD_RESPONSE";
 
 const PUBLIC_MESSAGES: Record<EmbeddingErrorCode, string> = {
   MISSING_KEY: "Recurso de busca semântica não configurado no servidor.",
@@ -101,9 +96,7 @@ function validateEmbeddingsResponse(response: unknown, expectedCount: number): n
   const vectors: number[][] = [];
   for (const item of embeddings) {
     const values =
-      typeof item === "object" && item !== null
-        ? (item as { values?: unknown }).values
-        : undefined;
+      typeof item === "object" && item !== null ? (item as { values?: unknown }).values : undefined;
     if (!Array.isArray(values) || values.length !== EMBEDDING_DIMENSIONS) {
       throw new EmbeddingError("BAD_RESPONSE");
     }

@@ -160,9 +160,7 @@ function DocumentsPage() {
         setFileName(file.name.slice(0, 200));
       } catch (err) {
         const key =
-          err instanceof PdfExtractError
-            ? PDF_ERROR_KEYS[err.code]
-            : "documents.formFileReadError";
+          err instanceof PdfExtractError ? PDF_ERROR_KEYS[err.code] : "documents.formFileReadError";
         setFormError(t(key));
       } finally {
         setExtracting(false);
@@ -404,7 +402,10 @@ function DocumentsPage() {
                       {t("documents.semanticNotice")}
                     </p>
                     {listQuery.data?.semanticAvailable === false && (
-                      <p role="status" className="mt-1 text-[11px] text-amber-600 dark:text-amber-400">
+                      <p
+                        role="status"
+                        className="mt-1 text-[11px] text-amber-600 dark:text-amber-400"
+                      >
                         {t("documents.semanticUnavailable")}
                       </p>
                     )}

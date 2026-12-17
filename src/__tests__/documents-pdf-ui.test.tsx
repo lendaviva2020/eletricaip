@@ -4,13 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
-const {
-  listMock,
-  createMock,
-  deleteMock,
-  searchMock,
-  extractPdfMock,
-} = vi.hoisted(() => ({
+const { listMock, createMock, deleteMock, searchMock, extractPdfMock } = vi.hoisted(() => ({
   listMock: vi.fn(),
   createMock: vi.fn(),
   deleteMock: vi.fn(),
@@ -52,9 +46,8 @@ import { Route } from "@/routes/documents";
 import { useI18nStore, ptBR } from "@/lib/i18n";
 import { PdfExtractError, PDF_MAX_UPLOAD_BYTES } from "@/lib/documents/pdf-extract";
 
-const Page = (
-  Route as unknown as { options: { component: React.ComponentType } }
-).options.component;
+const Page = (Route as unknown as { options: { component: React.ComponentType } }).options
+  .component;
 
 function makePdfFile(name = "Inversor_WEG_CFW500.pdf", size = 1024): File {
   const file = new File(["%PDF-1.7"], name, { type: "application/pdf" });

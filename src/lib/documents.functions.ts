@@ -317,7 +317,8 @@ export const searchKnowledgeDocuments = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const access = await resolveAccess(context as unknown as AuthContext);
     const term = sanitizeSearch(data.query);
-    if (!term) return { results: [] as SearchResult[], semanticStatus: "skipped" as SemanticSearchStatus };
+    if (!term)
+      return { results: [] as SearchResult[], semanticStatus: "skipped" as SemanticSearchStatus };
 
     const { data: chunks, error } = await access.db
       .from("knowledge_chunks")
@@ -399,11 +400,7 @@ export const searchKnowledgeDocuments = createServerFn({ method: "POST" })
             semanticStatus = "applied";
           } else {
             const rankedDocIds = Array.from(new Set(ranked.map((r) => r.documentId)));
-            const semanticDocs = await fetchDocumentMap(
-              access.db,
-              access.tenantId,
-              rankedDocIds,
-            );
+            const semanticDocs = await fetchDocumentMap(access.db, access.tenantId, rankedDocIds);
             if (semanticDocs.errorMessage) {
               semanticStatus = "failed";
             } else {

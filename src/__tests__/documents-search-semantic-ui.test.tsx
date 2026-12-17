@@ -4,12 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
-const {
-  listMock,
-  createMock,
-  deleteMock,
-  searchMock,
-} = vi.hoisted(() => ({
+const { listMock, createMock, deleteMock, searchMock } = vi.hoisted(() => ({
   listMock: vi.fn(),
   createMock: vi.fn(),
   deleteMock: vi.fn(),
@@ -41,9 +36,8 @@ vi.mock("@/lib/documents.functions", () => ({
 import { Route } from "@/routes/documents";
 import { useI18nStore, ptBR } from "@/lib/i18n";
 
-const Page = (
-  Route as unknown as { options: { component: React.ComponentType } }
-).options.component;
+const Page = (Route as unknown as { options: { component: React.ComponentType } }).options
+  .component;
 
 const doc = {
   id: "doc-1",
@@ -148,9 +142,7 @@ describe("/documents - busca com debounce e avisos semânticos", () => {
     const input = await searchInput();
     expect(
       await screen.findByText(
-        ptBR.documents.embeddingCoverage
-          .replace("{embedded}", "2")
-          .replace("{total}", "5"),
+        ptBR.documents.embeddingCoverage.replace("{embedded}", "2").replace("{total}", "5"),
       ),
     ).toBeTruthy();
 
