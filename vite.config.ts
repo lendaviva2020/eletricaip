@@ -74,7 +74,7 @@ export default defineConfig(async ({ command }) => {
     plugins,
     // NEXT_PUBLIC_SUPABASE_* são os nomes criados pela integração Vercel ↔ Supabase
     // (URL e chaves PÚBLICAS). Prefixo específico: nenhum segredo começa assim.
-    envPrefix: ["VITE_", "NEXT_PUBLIC_SUPABASE_"],
+    envPrefix: ["VITE_", "NEXT_PUBLIC_SUPABASE_", "NEXT_PUBLIC_ELETRICAI_SUPABASE_"],
     resolve: {
       alias: { "@": `${process.cwd()}/src` },
       dedupe: [

@@ -12,7 +12,11 @@
 const CONFIGURED_PROJECT_REF =
   (typeof process !== "undefined" &&
     process.env &&
-    (process.env["SUPABASE_PROJECT_REF"] || process.env["VITE_SUPABASE_PROJECT_REF"])?.trim()) ||
+    (
+      process.env["SUPABASE_PROJECT_REF"] ||
+      process.env["ELETRICAI_SUPABASE_PROJECT_REF"] ||
+      process.env["VITE_SUPABASE_PROJECT_REF"]
+    )?.trim()) ||
   (typeof import.meta !== "undefined" &&
     (
       import.meta as unknown as { env?: Record<string, string | undefined> }
@@ -133,24 +137,37 @@ function readRawEnv(): SupabasePublicEnv {
   const fromProc = (k: string) =>
     typeof process !== "undefined" && process.env ? (process.env[k] ?? "") : "";
 
+  // Nomes com ELETRICAI_ são os da integração Vercel ↔ Supabase quando o banco
+  // foi conectado com o prefixo "ELETRICAI" (escolha feita no painel da Vercel).
   const url = isClient
-    ? (import.meta.env.VITE_SUPABASE_URL ?? import.meta.env.NEXT_PUBLIC_SUPABASE_URL ?? "")
+    ? (import.meta.env.VITE_SUPABASE_URL ??
+      import.meta.env.NEXT_PUBLIC_SUPABASE_URL ??
+      import.meta.env.NEXT_PUBLIC_ELETRICAI_SUPABASE_URL ??
+      "")
     : fromProc("VITE_SUPABASE_URL") ||
       fromProc("SUPABASE_URL") ||
-      fromProc("NEXT_PUBLIC_SUPABASE_URL");
+      fromProc("NEXT_PUBLIC_SUPABASE_URL") ||
+      fromProc("ELETRICAI_SUPABASE_URL") ||
+      fromProc("NEXT_PUBLIC_ELETRICAI_SUPABASE_URL");
 
   const anonKey = isClient
     ? (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ??
       import.meta.env.VITE_SUPABASE_ANON_KEY ??
       import.meta.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ??
       import.meta.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ??
+      import.meta.env.NEXT_PUBLIC_ELETRICAI_SUPABASE_PUBLISHABLE_KEY ??
+      import.meta.env.NEXT_PUBLIC_ELETRICAI_SUPABASE_ANON_KEY ??
       "")
     : fromProc("VITE_SUPABASE_PUBLISHABLE_KEY") ||
       fromProc("VITE_SUPABASE_ANON_KEY") ||
       fromProc("SUPABASE_PUBLISHABLE_KEY") ||
       fromProc("SUPABASE_ANON_KEY") ||
       fromProc("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY") ||
-      fromProc("NEXT_PUBLIC_SUPABASE_ANON_KEY");
+      fromProc("NEXT_PUBLIC_SUPABASE_ANON_KEY") ||
+      fromProc("ELETRICAI_SUPABASE_PUBLISHABLE_KEY") ||
+      fromProc("ELETRICAI_SUPABASE_ANON_KEY") ||
+      fromProc("NEXT_PUBLIC_ELETRICAI_SUPABASE_PUBLISHABLE_KEY") ||
+      fromProc("NEXT_PUBLIC_ELETRICAI_SUPABASE_ANON_KEY");
 
   return { url, anonKey };
 }

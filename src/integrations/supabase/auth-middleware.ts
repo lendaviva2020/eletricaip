@@ -163,7 +163,8 @@ export const requireSupabaseAuth = createMiddleware({ type: "function" }).server
         }
         applyPayload(payload as Record<string, unknown>);
       } catch {
-        const legacySecret = process.env["SUPABASE_JWT_SECRET"];
+        const legacySecret =
+          process.env["SUPABASE_JWT_SECRET"] || process.env["ELETRICAI_SUPABASE_JWT_SECRET"];
         if (legacySecret) {
           try {
             const { payload } = await jwtVerify(token, new TextEncoder().encode(legacySecret), {

@@ -85,3 +85,33 @@ describe("Supabase env — validação do projeto ativo", () => {
     }
   });
 });
+
+describe("Supabase env — integração Vercel com prefixo ELETRICAI", () => {
+  it("lê URL e chave publicável dos nomes NEXT_PUBLIC_ELETRICAI_SUPABASE_*", async () => {
+    const { vi } = await import("vitest");
+    const { getSupabasePublicEnv } = await import("@/integrations/supabase/env");
+    const names = [
+      "VITE_SUPABASE_URL",
+      "NEXT_PUBLIC_SUPABASE_URL",
+      "SUPABASE_URL",
+      "VITE_SUPABASE_PUBLISHABLE_KEY",
+      "VITE_SUPABASE_ANON_KEY",
+      "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
+      "NEXT_PUBLIC_SUPABASE_ANON_KEY",
+      "SUPABASE_PUBLISHABLE_KEY",
+      "SUPABASE_ANON_KEY",
+    ];
+    try {
+      for (const n of names) vi.stubEnv(n, undefined);
+      vi.stubEnv("NEXT_PUBLIC_ELETRICAI_SUPABASE_URL", GOOD_URL);
+      vi.stubEnv("ELETRICAI_SUPABASE_URL", GOOD_URL);
+      vi.stubEnv("NEXT_PUBLIC_ELETRICAI_SUPABASE_PUBLISHABLE_KEY", "sb_publishable_teste");
+      vi.stubEnv("ELETRICAI_SUPABASE_PUBLISHABLE_KEY", "sb_publishable_teste");
+      const env = getSupabasePublicEnv();
+      expect(env.url).toBe(GOOD_URL);
+      expect(env.anonKey).toBe("sb_publishable_teste");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});
