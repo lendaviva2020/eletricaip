@@ -35,7 +35,7 @@ no bundle, `SUPABASE_SERVICE_ROLE_KEY` não.
    `eletricai` → Storage → conectar o banco `eletricai` (ou, no Supabase, Integrations → Vercel).
    Confira que a data das variáveis mudou. Se a URL continuar errada, o app mostra um erro claro
    dizendo qual projeto encontrou — não usa o banco errado em silêncio.
-2. **Aplicar as migrations.** GitHub → Settings → Secrets → Actions → `SUPABASE_DB_URL` = string
+2. ✅ **Feito em 2026-12-17: 93 migrations aplicadas e verificadas.** Para migrations futuras: GitHub → Settings → Secrets → Actions → `SUPABASE_DB_URL` = string
    do **Session pooler** (Supabase → Connect → Session pooler; senha com caracteres especiais
    precisa estar codificada na URL). Enquanto o workflow não estiver na `main`, o botão "Run
    workflow" não aparece: a aplicação é pedida por commit em `supabase/migrate-request.txt`
