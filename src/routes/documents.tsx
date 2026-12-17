@@ -84,6 +84,7 @@ function DocumentsPage() {
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [pendingDelete, setPendingDelete] = useState<{ id: string; title: string } | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const extractingRef = useRef(false);
 
   const listQuery = useQuery({
     queryKey: ["knowledge-documents"],
@@ -142,7 +143,10 @@ function DocumentsPage() {
   });
 
   const onFile = async (file: File | undefined) => {
-    if (extracting) return;
+    if (extractingRef.current) {
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      return;
+    }
     setFormError("");
     if (!file) return;
     if (isPdfFile(file)) {
@@ -150,12 +154,11 @@ function DocumentsPage() {
         setFormError(t("documents.formPdfTooLarge"));
         return;
       }
+      extractingRef.current = true;
       setExtracting(true);
       try {
         const extracted = await extractPdfText(await file.arrayBuffer());
-        if (!title.trim()) {
-          setTitle(documentTitleFromFileName(file.name));
-        }
+        setTitle((prev) => (prev.trim() ? prev : documentTitleFromFileName(file.name)));
         setContent(extracted.text);
         setFileName(file.name.slice(0, 200));
       } catch (err) {
@@ -163,6 +166,7 @@ function DocumentsPage() {
           err instanceof PdfExtractError ? PDF_ERROR_KEYS[err.code] : "documents.formFileReadError";
         setFormError(t(key));
       } finally {
+        extractingRef.current = false;
         setExtracting(false);
       }
       return;
@@ -173,9 +177,7 @@ function DocumentsPage() {
     }
     try {
       const text = await file.text();
-      if (!title.trim()) {
-        setTitle(file.name.replace(/\.[^.]+$/, "").slice(0, 160));
-      }
+      setTitle((prev) => (prev.trim() ? prev : file.name.replace(/\.[^.]+$/, "").slice(0, 160)));
       setContent(text.slice(0, DOCUMENT_MAX_CHARS));
       setFileName(file.name.slice(0, 200));
     } catch {
@@ -185,6 +187,7 @@ function DocumentsPage() {
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (extracting || extractingRef.current) return;
     setFormError("");
     if (!title.trim() || !content.trim()) {
       setFormError(t("documents.required"));
@@ -361,6 +364,7 @@ function DocumentsPage() {
                       onChange={(e) => setTitle(e.target.value)}
                       placeholder={t("documents.formTitlePlaceholder")}
                       maxLength={160}
+                      disabled={extracting}
                       className="mt-1.5"
                     />
                   </div>
@@ -372,6 +376,7 @@ function DocumentsPage() {
                       onChange={(e) => setContent(e.target.value)}
                       placeholder={t("documents.formContentPlaceholder")}
                       maxLength={DOCUMENT_MAX_CHARS}
+                      disabled={extracting}
                       className="mt-1.5 min-h-[140px]"
                     />
                   </div>
@@ -384,6 +389,7 @@ function DocumentsPage() {
                       ref={fileInputRef}
                       id="doc-file"
                       type="file"
+                      disabled={extracting}
                       accept=".pdf,.txt,.md,.csv,.json,application/pdf,text/plain,text/markdown,text/csv,application/json"
                       aria-label={t("documents.fileInputAria")}
                       onChange={(e) => void onFile(e.target.files?.[0])}

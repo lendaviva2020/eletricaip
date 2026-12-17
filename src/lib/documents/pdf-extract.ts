@@ -42,59 +42,77 @@ export async function extractPdfText(
   opts?: { timeoutMs?: number },
 ): Promise<{ text: string; pages: number }> {
   const timeoutMs = opts?.timeoutMs ?? PDF_EXTRACT_TIMEOUT_MS;
-  const { getDocumentProxy, extractText } = await import("unpdf");
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let pdf: Awaited<ReturnType<typeof import("unpdf").getDocumentProxy>> | null = null;
+  let destroyed = false;
+  let timedOut = false;
 
-  let pdf: Awaited<ReturnType<typeof getDocumentProxy>> | null = null;
-  try {
+  const destroyPdf = async () => {
+    if (!pdf || destroyed) return;
+    destroyed = true;
     try {
-      pdf = await getDocumentProxy(new Uint8Array(bytes));
+      await pdf.loadingTask.destroy();
     } catch {
-      throw new PdfExtractError("PDF_INVALID");
+      // Destruição é melhor esforço; não mascara o erro original.
     }
+  };
 
-    if (pdf.numPages > PDF_MAX_PAGES) {
-      throw new PdfExtractError("PDF_TOO_MANY_PAGES");
-    }
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      timedOut = true;
+      reject(new PdfExtractError("PDF_TIMEOUT"));
+    }, timeoutMs);
+  });
 
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let text: unknown;
+  const work = (async () => {
     try {
-      text = await Promise.race([
-        extractText(pdf, { mergePages: true }).then((result) => result.text),
-        new Promise<never>((_, reject) => {
-          timer = setTimeout(() => reject(new PdfExtractError("PDF_TIMEOUT")), timeoutMs);
-        }),
-      ]);
-    } catch (err) {
-      if (err instanceof PdfExtractError) throw err;
-      throw new PdfExtractError("PDF_INVALID");
-    } finally {
-      if (timer !== undefined) clearTimeout(timer);
-    }
+      const { getDocumentProxy, extractText } = await import("unpdf");
+      if (timedOut) throw new PdfExtractError("PDF_TIMEOUT");
 
-    if (typeof text !== "string") {
-      throw new PdfExtractError("PDF_INVALID");
-    }
-
-    const normalized = normalizeDocumentText(text);
-    if (normalized.replace(/\s/g, "").length < PDF_MIN_TEXT_CHARS) {
-      throw new PdfExtractError("PDF_EMPTY_TEXT");
-    }
-    if ((normalized.match(/\p{L}/gu)?.length ?? 0) < PDF_MIN_LETTERS) {
-      throw new PdfExtractError("PDF_EMPTY_TEXT");
-    }
-    if (normalized.length > DOCUMENT_MAX_CHARS) {
-      throw new PdfExtractError("PDF_TOO_LONG");
-    }
-
-    return { text: normalized, pages: pdf.numPages };
-  } finally {
-    if (pdf) {
       try {
-        await pdf.loadingTask.destroy();
+        pdf = await getDocumentProxy(new Uint8Array(bytes));
       } catch {
-        // Destruição é melhor esforço; não mascara o erro original.
+        throw new PdfExtractError("PDF_INVALID");
       }
+      if (timedOut) throw new PdfExtractError("PDF_TIMEOUT");
+
+      if (pdf.numPages > PDF_MAX_PAGES) {
+        throw new PdfExtractError("PDF_TOO_MANY_PAGES");
+      }
+
+      let text: unknown;
+      try {
+        text = (await extractText(pdf, { mergePages: true })).text;
+      } catch (err) {
+        if (err instanceof PdfExtractError) throw err;
+        throw new PdfExtractError("PDF_INVALID");
+      }
+      if (typeof text !== "string") {
+        throw new PdfExtractError("PDF_INVALID");
+      }
+
+      const normalized = normalizeDocumentText(text);
+      if (normalized.replace(/\s/g, "").length < PDF_MIN_TEXT_CHARS) {
+        throw new PdfExtractError("PDF_EMPTY_TEXT");
+      }
+      if ((normalized.match(/\p{L}/gu)?.length ?? 0) < PDF_MIN_LETTERS) {
+        throw new PdfExtractError("PDF_EMPTY_TEXT");
+      }
+      if (normalized.length > DOCUMENT_MAX_CHARS) {
+        throw new PdfExtractError("PDF_TOO_LONG");
+      }
+
+      return { text: normalized, pages: pdf.numPages };
+    } finally {
+      if (timedOut) await destroyPdf();
     }
+  })();
+
+  try {
+    return await Promise.race([work, timeout]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+    await destroyPdf();
+    work.catch(() => {});
   }
 }

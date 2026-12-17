@@ -4,6 +4,8 @@ import { jsPDF } from "jspdf";
 const state = vi.hoisted(() => ({
   mode: "real" as "real" | "fake",
   numPages: 1,
+  neverLoad: false,
+  documentGate: null as Promise<unknown> | null,
   fakeExtract: null as
     null | ((pdf: unknown, opts: unknown) => Promise<{ totalPages: number; text: unknown }>),
   destroy: vi.fn(async () => {}),
@@ -14,6 +16,8 @@ vi.mock("unpdf", async (importOriginal) => {
   return {
     ...actual,
     getDocumentProxy: vi.fn(async (source: unknown) => {
+      if (state.neverLoad) return new Promise(() => {});
+      if (state.documentGate) return state.documentGate;
       if (state.mode === "real") {
         return actual.getDocumentProxy(source as Parameters<typeof actual.getDocumentProxy>[0]);
       }
@@ -103,6 +107,8 @@ const emptyPdf = (): ArrayBuffer => {
 beforeEach(() => {
   state.mode = "real";
   state.numPages = 1;
+  state.neverLoad = false;
+  state.documentGate = null;
   state.fakeExtract = null;
   state.destroy.mockClear();
   mockedExtractText.mockClear();
@@ -194,6 +200,25 @@ describe("documents/pdf-extract - regras e falhas controladas", () => {
     useFake({ neverResolve: true });
     await expectPdfError(extractPdfText(bytes(), { timeoutMs: 10 }), "PDF_TIMEOUT");
     expect(state.destroy).toHaveBeenCalledTimes(1);
+  });
+
+  it("aplica o timeout também quando o carregamento do PDF trava", async () => {
+    state.mode = "fake";
+    state.neverLoad = true;
+    const started = Date.now();
+    await expectPdfError(extractPdfText(bytes(), { timeoutMs: 15 }), "PDF_TIMEOUT");
+    expect(Date.now() - started).toBeLessThan(1_000);
+  });
+
+  it("destrói o loadingTask se o PDF resolve depois do timeout", async () => {
+    state.mode = "fake";
+    let resolveLoad!: (value: unknown) => void;
+    state.documentGate = new Promise((resolve) => {
+      resolveLoad = resolve;
+    });
+    await expectPdfError(extractPdfText(bytes(), { timeoutMs: 10 }), "PDF_TIMEOUT");
+    resolveLoad({ numPages: 1, loadingTask: { destroy: state.destroy } });
+    await vi.waitFor(() => expect(state.destroy).toHaveBeenCalledTimes(1));
   });
 
   it("destroy que rejeita não mascara o erro original", async () => {

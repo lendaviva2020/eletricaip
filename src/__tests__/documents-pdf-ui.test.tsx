@@ -209,4 +209,43 @@ describe("formulário /documents - upload de PDF", () => {
       "manual",
     );
   });
+
+  it("bloqueia edição e submit durante a extração, preservando título e conteúdo digitados", async () => {
+    let resolveExtract!: (value: { text: string; pages: number }) => void;
+    extractPdfMock.mockReturnValue(
+      new Promise<{ text: string; pages: number }>((resolve) => {
+        resolveExtract = resolve;
+      }),
+    );
+
+    renderPage();
+    const title = (await screen.findByLabelText(ptBR.documents.formTitleLabel)) as HTMLInputElement;
+    const content = screen.getByLabelText(ptBR.documents.formContentLabel) as HTMLTextAreaElement;
+    fireEvent.change(title, { target: { value: "Título do engenheiro" } });
+    fireEvent.change(content, { target: { value: "Conteúdo digitado antes da extração" } });
+
+    const input = await fileInput();
+    fireEvent.change(input, { target: { files: [makePdfFile("Primeiro.pdf")] } });
+    await screen.findByRole("status");
+
+    expect(title.disabled).toBe(true);
+    expect(content.disabled).toBe(true);
+    expect(input.disabled).toBe(true);
+
+    fireEvent.submit(input.closest("form")!);
+    expect(createMock).not.toHaveBeenCalled();
+
+    fireEvent.change(input, { target: { files: [makePdfFile("Segundo.pdf")] } });
+    expect(extractPdfMock).toHaveBeenCalledTimes(1);
+
+    const extracted = "Texto extraído do primeiro PDF com conteúdo suficiente para indexação.";
+    resolveExtract({ text: extracted, pages: 1 });
+    await waitFor(() => {
+      expect(content.value).toBe(extracted);
+      expect(title.value).toBe("Título do engenheiro");
+      expect(title.disabled).toBe(false);
+      expect(content.disabled).toBe(false);
+      expect(input.disabled).toBe(false);
+    });
+  });
 });
