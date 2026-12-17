@@ -6,7 +6,9 @@
  * o servidor repete a checagem de papel para devolver 403 claro antes de tocar
  * no banco. Escrita restrita a admin/engineer (igual às policies RLS); leitura para membros.
  * Os trechos são gerados no servidor a partir do texto normalizado
- * (`lib/documents/chunking`), sem inventar conteúdo nem gerar embeddings.
+ * (`lib/documents/chunking`); quando o provedor de embeddings está configurado,
+ * os vetores Gemini (768 dimensões) são gravados em `knowledge_chunks.embedding`
+ * e falhas do provedor degradam para busca apenas literal.
  */
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
@@ -16,6 +18,16 @@ import {
   normalizeDocumentText,
   splitIntoChunks,
 } from "@/lib/documents/chunking";
+import {
+  EMBEDDING_DIMENSIONS,
+  serializeEmbedding,
+} from "@/lib/documents/embedding";
+import {
+  embedDocumentChunks,
+  getEmbeddingModel,
+  isEmbeddingConfigured,
+  type DocumentEmbeddingStatus,
+} from "@/lib/documents/embeddings.server";
 
 // Mesmo conjunto das policies RLS de escrita em knowledge_* (admin/engineer).
 const MANAGE_ROLES = new Set(["admin", "engineer"]);
@@ -73,6 +85,20 @@ function chunkIndex(metadata: unknown): number | null {
   return null;
 }
 
+function embeddedChunkCountOf(
+  metadata: unknown,
+  semanticAvailable: boolean,
+  currentModel: string,
+): number {
+  if (!semanticAvailable) return 0;
+  if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return 0;
+  const meta = metadata as Record<string, unknown>;
+  if (meta.embeddingModel !== currentModel) return 0;
+  const raw = meta.embeddedChunkCount;
+  if (typeof raw !== "number" || !Number.isFinite(raw) || raw < 0) return 0;
+  return Math.floor(raw);
+}
+
 function sanitizeSearch(s: string): string {
   return s
     .trim()
@@ -105,8 +131,12 @@ export const listKnowledgeDocuments = createServerFn({ method: "POST" })
       }
     }
 
+    const semanticAvailable = isEmbeddingConfigured();
+    const currentModel = getEmbeddingModel();
+
     return {
       canManage: access.canManage,
+      semanticAvailable,
       documents: (docs ?? []).map((d) => ({
         id: d.id,
         title: documentTitle(d.metadata, d.source_id || "Documento"),
@@ -114,6 +144,7 @@ export const listKnowledgeDocuments = createServerFn({ method: "POST" })
         sourceId: d.source_id,
         createdAt: d.created_at,
         chunkCount: counts.get(d.id) ?? 0,
+        embeddedChunkCount: embeddedChunkCountOf(d.metadata, semanticAvailable, currentModel),
       })),
     };
   });
@@ -139,6 +170,17 @@ export const createKnowledgeDocument = createServerFn({ method: "POST" })
       throw new Response("Documento vazio.", { status: 400 });
     }
 
+    const model = getEmbeddingModel();
+    let vectors: Array<number[] | null> = chunks.map(() => null);
+    let embeddedChunks = 0;
+    let embeddingStatus: DocumentEmbeddingStatus = "skipped_no_key";
+    if (isEmbeddingConfigured()) {
+      const embedded = await embedDocumentChunks(chunks.map((c) => c.text));
+      vectors = chunks.map((_, index) => embedded.vectors[index] ?? null);
+      embeddedChunks = embedded.embeddedCount;
+      embeddingStatus = embedded.status;
+    }
+
     const fileName = data.fileName?.trim() || null;
     const { data: doc, error } = await access.db
       .from("knowledge_documents")
@@ -147,7 +189,12 @@ export const createKnowledgeDocument = createServerFn({ method: "POST" })
         content: normalized,
         source_type: fileName ? "upload" : "manual",
         source_id: fileName,
-        metadata: { title: data.title, chunkCount: chunks.length },
+        metadata: {
+          title: data.title,
+          chunkCount: chunks.length,
+          embeddedChunkCount: embeddedChunks,
+          ...(embeddedChunks > 0 ? { embeddingModel: model } : {}),
+        },
       })
       .select("id")
       .single();
@@ -156,11 +203,19 @@ export const createKnowledgeDocument = createServerFn({ method: "POST" })
     }
 
     const { error: chunkErr } = await access.db.from("knowledge_chunks").insert(
-      chunks.map((c) => ({
-        document_id: doc.id,
-        chunk_text: c.text,
-        metadata: { index: c.index, title: data.title },
-      })),
+      chunks.map((c) => {
+        const vector = vectors[c.index] ?? null;
+        return {
+          document_id: doc.id,
+          chunk_text: c.text,
+          embedding: vector ? serializeEmbedding(vector) : null,
+          metadata: {
+            index: c.index,
+            title: data.title,
+            ...(vector ? { embeddingModel: model, embeddingDim: EMBEDDING_DIMENSIONS } : {}),
+          },
+        };
+      }),
     );
     if (chunkErr) {
       // Desfaz o documento para não deixar registro sem trechos pesquisáveis.
@@ -172,7 +227,12 @@ export const createKnowledgeDocument = createServerFn({ method: "POST" })
       throw new Response(chunkErr.message, { status: 500 });
     }
 
-    return { id: doc.id, chunks: chunks.length };
+    return {
+      id: doc.id,
+      chunks: chunks.length,
+      embeddedChunks,
+      embeddingStatus,
+    };
   });
 
 export const deleteKnowledgeDocument = createServerFn({ method: "POST" })
