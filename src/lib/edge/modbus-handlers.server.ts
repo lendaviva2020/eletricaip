@@ -1,5 +1,5 @@
 // ELÉTRICAI INDUSTRIAL OS — CLOUD MODBUS HANDLER IMPLEMENTATION (SERVER-ONLY)
-// Zero TCP sockets (`node:net`) and zero DNS resolution (`node:dns`).
+// Zero TCP sockets (Node net module) and zero DNS resolution (Node dns module).
 
 import type { EdgeExecutionMode, TagProvenance } from "./protocol-classification";
 import {

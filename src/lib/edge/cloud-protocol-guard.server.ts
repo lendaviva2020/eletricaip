@@ -1,7 +1,7 @@
 // ELÉTRICAI INDUSTRIAL OS — CLOUD PROTOCOL SECURITY GUARD (SERVER-ONLY)
 // Enforces Cloud -> Edge Gateway -> OT separation, RBAC, multi-tenant gateway scoping,
 // and permanent physical write block (IS_PHYSICAL_CONTROL_ALLOWED = false).
-// IMPORTANT: Zero TCP sockets (`node:net`) and zero DNS lookups (`node:dns`) in Cloud.
+// IMPORTANT: Zero TCP sockets (Node net module) and zero DNS lookups (Node dns module) in Cloud.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
