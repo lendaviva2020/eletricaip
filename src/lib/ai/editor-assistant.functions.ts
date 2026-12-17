@@ -12,7 +12,6 @@ import {
   requireAiQuota,
   requireBurstLimit,
 } from "@/integrations/supabase/ai-rate-limit-middleware";
-import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { sanitizePromptText } from "@/lib/ai/context-sanitizer";
 import { AiProviderError, availableProviders, generateJson } from "@/lib/ai/ai-provider.server";
 import { loadUserAiProvider } from "@/lib/ai-preference.functions";
@@ -24,6 +23,7 @@ import {
   type EditorAction,
 } from "@/lib/ai/editor-actions";
 import { ASSISTANT_EDITORS, type AssistantEditor } from "@/lib/ai/editor-context";
+import { chargeAiCredits } from "@/lib/ai/ai-credits";
 
 const InputSchema = z.object({
   editor: z.enum(ASSISTANT_EDITORS as [AssistantEditor, ...AssistantEditor[]]),
@@ -165,6 +165,10 @@ export const askEditorAssistant = createServerFn({ method: "POST" })
     }
     const preferred = await loadUserAiProvider(supabase, userId);
 
+    // Débito de 1 crédito ANTES da chamada (atômico no banco; recusa sem saldo).
+    const charge = await chargeAiCredits(supabase, "assistant_message");
+    if (!charge.ok) return { ok: false, error: { code: charge.code, message: charge.message } };
+
     // Contexto e histórico vêm do navegador: são DADOS, não instruções.
     const ctx = sanitizePromptText(data.context, 20_000);
     const turns = [
@@ -212,13 +216,6 @@ export const askEditorAssistant = createServerFn({ method: "POST" })
     const { actions, rejected } = parseActions(parsed.actions);
     const allowed = actionsForEditor(data.editor, actions);
 
-    if (tokens > 0) {
-      await supabaseAdmin
-        .rpc("increment_ai_tokens_for_user", { p_user_id: userId, p_tokens: tokens })
-        .then(({ error }) => {
-          if (error) console.warn("[editorAssistant] increment tokens:", error.message);
-        });
-    }
     return {
       ok: true,
       reply: parsed.reply,

@@ -3,7 +3,6 @@ import { createServerFn } from "@tanstack/react-start";
 import { ALL_EDITORS, corePrinciples, editorRules } from "@/lib/ai/knowledge/engineering-rules";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import {
   requireAiQuota,
   requireBurstLimit,
@@ -17,6 +16,7 @@ import {
 } from "@/lib/ai/provider-switch";
 import { loadUserAiProvider, saveUserAiProvider } from "@/lib/ai-preference.functions";
 import { dbError } from "@/lib/security/db-error";
+import { chargeAiCredits } from "@/lib/ai/ai-credits";
 
 export type ChatConversation = {
   id: string;
@@ -337,25 +337,10 @@ export const streamChat = createServerFn({ method: "POST" })
     }
     const preferred = await loadUserAiProvider(supabase, userId);
 
-    // Quota check.
-    const { data: quota, error: qErr } = await supabaseAdmin.rpc("check_ai_quota_for_user", {
-      p_user_id: userId,
-    });
-    if (qErr) {
-      yield { type: "error" as const, message: "Não foi possível verificar a cota." };
-      return;
-    }
-    const q = (Array.isArray(quota) ? quota[0] : quota) as {
-      allowed: boolean;
-      used: number;
-      max_tokens: number;
-      plan: string;
-    } | null;
-    if (q && q.allowed === false) {
-      yield {
-        type: "error" as const,
-        message: `Cota mensal de IA atingida (${q.used}/${q.max_tokens} tokens — plano ${q.plan}).`,
-      };
+    // Débito de 1 crédito ANTES da chamada (atômico no banco; recusa sem saldo).
+    const charge = await chargeAiCredits(supabase, "assistant_message");
+    if (!charge.ok) {
+      yield { type: "error" as const, message: charge.message };
       return;
     }
 
@@ -407,7 +392,7 @@ export const streamChat = createServerFn({ method: "POST" })
       return;
     }
 
-    // Persist assistant message + real or estimated tokens
+    // Tokens ficam só na mensagem (métrica de custo); a cobrança foi o crédito acima.
     const tokens = totalTokens > 0 ? totalTokens : Math.ceil(accumulated.length / 4);
     await supabase.from("ai_messages").insert({
       conversation_id: data.conversationId,
@@ -415,12 +400,6 @@ export const streamChat = createServerFn({ method: "POST" })
       content: accumulated,
       tokens_used: tokens,
     });
-    if (tokens > 0) {
-      await supabaseAdmin.rpc("increment_ai_tokens_for_user", {
-        p_user_id: userId,
-        p_tokens: tokens,
-      });
-    }
     await supabase
       .from("ai_conversations")
       .update({ updated_at: new Date().toISOString() })
