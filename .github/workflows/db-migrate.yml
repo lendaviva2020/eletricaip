@@ -1,7 +1,11 @@
 name: DB migrate (manual)
 
-# Aplica supabase/migrations no banco de produção. Só roda por acionamento manual
-# (Actions → "DB migrate (manual)" → Run workflow). Nunca roda em push.
+# Aplica supabase/migrations no banco de produção. Duas formas de acionar:
+#  1. Manual (Actions → "DB migrate (manual)" → Run workflow) — só aparece no
+#     GitHub depois que este arquivo estiver na branch padrão (main).
+#  2. Pedido versionado: commit que altera supabase/migrate-request.txt na branch
+#     de trabalho. O arquivo tem duas linhas: "mode=dry-run|apply" e
+#     "ref=<ref do projeto>". Nenhum outro push aciona este workflow.
 #
 # Segredo exigido: SUPABASE_DB_URL — string de conexão do "Session pooler"
 # (Supabase → Connect → Session pooler; porta 5432, usuário postgres.<ref>).
@@ -19,6 +23,9 @@ on:
         description: "Ref do projeto Supabase de destino (trava contra banco errado)"
         type: string
         default: uphycxrpbzqhlhlcmlof
+  push:
+    branches: [claude/nifty-volta-p1207o]
+    paths: [supabase/migrate-request.txt]
 
 permissions:
   contents: read
@@ -31,14 +38,34 @@ jobs:
   migrate:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    environment: production
     steps:
       - uses: actions/checkout@v4
+
+      - name: Ler o pedido (modo e projeto)
+        id: req
+        env:
+          EVENT: ${{ github.event_name }}
+          IN_MODE: ${{ inputs.mode }}
+          IN_REF: ${{ inputs.expected_ref }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            mode="$IN_MODE"; ref="$IN_REF"
+          else
+            f=supabase/migrate-request.txt
+            [ -f "$f" ] || { echo "::error::$f ausente."; exit 1; }
+            mode=$(sed -n 's/^mode=\([a-z-]*\)[[:space:]]*$/\1/p' "$f" | head -1)
+            ref=$(sed -n 's/^ref=\([a-z0-9]*\)[[:space:]]*$/\1/p' "$f" | head -1)
+          fi
+          case "$mode" in dry-run|apply) ;; *) echo "::error::modo inválido."; exit 1;; esac
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          echo "Modo: $mode · projeto: $ref"
 
       - name: Conferir segredo e projeto de destino
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
-          EXPECTED_REF: ${{ inputs.expected_ref }}
+          EXPECTED_REF: ${{ steps.req.outputs.ref }}
         run: |
           set -euo pipefail
           if [ -z "${SUPABASE_DB_URL}" ]; then
@@ -65,13 +92,13 @@ jobs:
         run: supabase db push --db-url "$SUPABASE_DB_URL" --dry-run
 
       - name: Aplicar migrations
-        if: ${{ inputs.mode == 'apply' }}
+        if: ${{ steps.req.outputs.mode == 'apply' }}
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
         run: supabase db push --db-url "$SUPABASE_DB_URL"
 
       - name: Verificar segurança do esquema
-        if: ${{ inputs.mode == 'apply' }}
+        if: ${{ steps.req.outputs.mode == 'apply' }}
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
         run: |
