@@ -126,6 +126,10 @@ describe("documentos/manuais - i18n e seguranca de rota", () => {
     const route = read("../routes/documents.tsx");
     expect(route).toContain('createFileRoute("/documents")');
     expect(route).toContain("DOCUMENT_MAX_UPLOAD_BYTES");
+    expect(route).toContain("isPdfFile(");
+    expect(route).toContain("extractPdfText(");
+    expect(route).toContain("PDF_MAX_UPLOAD_BYTES");
+    expect(route).toContain(".pdf");
     expect(route).toContain("trimmedSearch.length >= 2");
     expect(route).toContain("searchKnowledgeDocuments");
     const sidebar = read("../components/app-sidebar.tsx");

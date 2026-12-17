@@ -29,7 +29,18 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { DOCUMENT_MAX_CHARS, DOCUMENT_MAX_UPLOAD_BYTES } from "@/lib/documents/chunking";
+import {
+  DOCUMENT_MAX_CHARS,
+  DOCUMENT_MAX_UPLOAD_BYTES,
+  documentTitleFromFileName,
+} from "@/lib/documents/chunking";
+import {
+  PDF_MAX_UPLOAD_BYTES,
+  PdfExtractError,
+  extractPdfText,
+  isPdfFile,
+  type PdfExtractErrorCode,
+} from "@/lib/documents/pdf-extract";
 import {
   createKnowledgeDocument,
   deleteKnowledgeDocument,
@@ -37,6 +48,14 @@ import {
   searchKnowledgeDocuments,
 } from "@/lib/documents.functions";
 import { useI18n } from "@/lib/i18n";
+
+const PDF_ERROR_KEYS: Record<PdfExtractErrorCode, string> = {
+  PDF_TOO_MANY_PAGES: "documents.formPdfTooManyPages",
+  PDF_TIMEOUT: "documents.formPdfTimeout",
+  PDF_INVALID: "documents.formPdfInvalid",
+  PDF_EMPTY_TEXT: "documents.formPdfEmpty",
+  PDF_TOO_LONG: "documents.formPdfTooLong",
+};
 
 export const Route = createFileRoute("/documents")({
   head: () => ({
@@ -60,6 +79,7 @@ function DocumentsPage() {
   const [content, setContent] = useState("");
   const [fileName, setFileName] = useState<string | undefined>(undefined);
   const [formError, setFormError] = useState("");
+  const [extracting, setExtracting] = useState(false);
   const [search, setSearch] = useState("");
   const [pendingDelete, setPendingDelete] = useState<{ id: string; title: string } | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -110,8 +130,33 @@ function DocumentsPage() {
   });
 
   const onFile = async (file: File | undefined) => {
+    if (extracting) return;
     setFormError("");
     if (!file) return;
+    if (isPdfFile(file)) {
+      if (file.size > PDF_MAX_UPLOAD_BYTES) {
+        setFormError(t("documents.formPdfTooLarge"));
+        return;
+      }
+      setExtracting(true);
+      try {
+        const extracted = await extractPdfText(await file.arrayBuffer());
+        if (!title.trim()) {
+          setTitle(documentTitleFromFileName(file.name));
+        }
+        setContent(extracted.text);
+        setFileName(file.name.slice(0, 200));
+      } catch (err) {
+        const key =
+          err instanceof PdfExtractError
+            ? PDF_ERROR_KEYS[err.code]
+            : "documents.formFileReadError";
+        setFormError(t(key));
+      } finally {
+        setExtracting(false);
+      }
+      return;
+    }
     if (file.size > DOCUMENT_MAX_UPLOAD_BYTES) {
       setFormError(t("documents.formFileTooLarge"));
       return;
@@ -306,18 +351,34 @@ function DocumentsPage() {
                       ref={fileInputRef}
                       id="doc-file"
                       type="file"
-                      accept=".txt,.md,.csv,.json,text/plain,text/markdown,text/csv,application/json"
+                      accept=".pdf,.txt,.md,.csv,.json,application/pdf,text/plain,text/markdown,text/csv,application/json"
                       aria-label={t("documents.fileInputAria")}
                       onChange={(e) => void onFile(e.target.files?.[0])}
                       className="mt-1.5 block w-full text-xs text-muted-foreground file:mr-2 file:rounded-md file:border file:border-border file:bg-background file:px-2.5 file:py-1 file:text-xs file:text-foreground hover:file:bg-accent"
                     />
+                    {extracting && (
+                      <p
+                        role="status"
+                        className="mt-1.5 flex items-center gap-1.5 text-xs text-muted-foreground"
+                      >
+                        <CircleNotch className="h-3.5 w-3.5 animate-spin" />
+                        {t("documents.formPdfExtracting")}
+                      </p>
+                    )}
+                    <p className="mt-1.5 text-[11px] text-muted-foreground">
+                      {t("documents.semanticNotice")}
+                    </p>
                   </div>
                   {formError && (
                     <p role="alert" className="text-xs text-destructive">
                       {formError}
                     </p>
                   )}
-                  <Button type="submit" disabled={createMut.isPending} className="w-full">
+                  <Button
+                    type="submit"
+                    disabled={createMut.isPending || extracting}
+                    className="w-full"
+                  >
                     {createMut.isPending ? <CircleNotch className="h-4 w-4 animate-spin" /> : null}
                     {createMut.isPending ? t("documents.formSaving") : t("documents.formSubmit")}
                   </Button>
