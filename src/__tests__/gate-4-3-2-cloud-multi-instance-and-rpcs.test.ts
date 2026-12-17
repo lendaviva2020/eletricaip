@@ -1149,5 +1149,26 @@ describe("Gate 4.3.2 — Cloud Multi-Instance Persistence, Atomic RPCs & Product
     expect(migrationSql).toContain("apply_mp_payment_transition_atomic");
     expect(migrationSql).toContain("SET search_path = public");
     expect(migrationSql).toContain("FROM PUBLIC, anon, authenticated");
+
+    const searchPathMigration = fs.readFileSync(
+      path.resolve(
+        process.cwd(),
+        "supabase/migrations/20261216100000_gate4_3_2_secure_rpc_search_path.sql",
+      ),
+      "utf8",
+    );
+    const privilegedRpcs = [
+      "append_fleet_audit_event_atomic",
+      "claim_provisioning_token_atomic",
+      "record_ingested_batch_atomic",
+      "append_remote_config_monotonic_atomic",
+      "begin_webhook_event_atomic",
+      "complete_webhook_event_atomic",
+      "apply_mp_payment_transition_atomic",
+    ];
+    for (const rpc of privilegedRpcs) {
+      expect(searchPathMigration).toContain(`ALTER FUNCTION public.${rpc}`);
+    }
+    expect(searchPathMigration.match(/SET search_path = ''/g)).toHaveLength(7);
   });
 });
