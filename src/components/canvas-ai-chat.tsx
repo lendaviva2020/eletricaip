@@ -54,6 +54,7 @@ interface Msg {
   patchApplied?: boolean;
   hasPatch?: boolean;
   patchData?: any;
+  diagramPatch?: boolean;
   /** Ponto de restauração das ações do assistente ("Desfazer"). */
   undoId?: string;
   undone?: boolean;
@@ -398,9 +399,7 @@ export function CanvasAiChat() {
             return c;
           });
         } else {
-          applyAiPatch(res.patch);
           window.dispatchEvent(new Event("ai-usage-event"));
-          window.dispatchEvent(new CustomEvent("eletricai-fit-view"));
           const {
             addNodes = [],
             addEdges = [],
@@ -411,11 +410,7 @@ export function CanvasAiChat() {
           } = res.patch ?? {};
           setMsgs((m) => {
             const c = [...m];
-            const title = t("aiChat.patchAppliedTitle");
-            const reportSummary = res.report?.summary
-              ? `\n\n⚡ **Relatório de Conectividade:**\n${res.report.summary}`
-              : "";
-            const responseText = `**${title}**\n\n${rationale ?? ""}\n\n• +${addNodes.length} ${isEn ? "nodes" : "nós"} · +${addEdges.length} conexões elétricas\n• ~${updateNodes.length} updates · −${removeNodeIds.length} ${isEn ? "nodes" : "nós"} / −${removeEdgeIds.length} edges${reportSummary}`;
+            const responseText = `**${isEn ? "Patch proposal — review required" : "Patch proposto — revisão necessária"}**\n\n${rationale ?? ""}\n\n• +${addNodes.length} ${isEn ? "nodes" : "nós"} · +${addEdges.length} ${isEn ? "connections" : "conexões elétricas"}\n• ~${updateNodes.length} ${isEn ? "updates" : "atualizações"} · −${removeNodeIds.length} ${isEn ? "nodes" : "nós"} / −${removeEdgeIds.length} ${isEn ? "edges" : "conexões"}`;
             if (activeConvId) {
               persistMsg({
                 data: {
@@ -424,12 +419,14 @@ export function CanvasAiChat() {
                   content: responseText,
                   tokensUsed: res.tokensUsed,
                 },
-              }).catch((err) => console.warn("[CanvasAiChat] persist ai patch:", err));
+              }).catch((err) => console.warn("[CanvasAiChat] persist ai patch proposal:", err));
             }
             c[c.length - 1] = {
               role: "ai",
               text: responseText,
-              patchApplied: true,
+              hasPatch: true,
+              diagramPatch: true,
+              patchData: res.patch,
             };
             return c;
           });
@@ -640,7 +637,13 @@ export function CanvasAiChat() {
   };
 
   const handleApplyPatch = (msgIndex: number, data: any) => {
-    applyArchitectToStore(data, { mode: "merge" });
+    const message = msgs[msgIndex];
+    if (message?.diagramPatch) {
+      applyAiPatch(data?.patch ?? data);
+      window.dispatchEvent(new CustomEvent("eletricai-fit-view"));
+    } else {
+      applyArchitectToStore(data, { mode: "merge" });
+    }
     setMsgs((m) => {
       const next = [...m];
       next[msgIndex] = { ...next[msgIndex], patchApplied: true };
