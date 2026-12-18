@@ -1,0 +1,137 @@
+// 52ª rodada: nenhum editor traz planta, programa ou quadro pronto, e
+// resposta inesperada do servidor não derruba as telas de perfil e equipe.
+import { describe, expect, it } from "vitest";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { parseMyProfile, normalizeAvatarUrl } from "@/lib/profile";
+import { parseTenantList } from "@/hooks/use-active-tenant";
+import {
+  buildScenarioPreset,
+  scenarioMotorId,
+  scenarioMotorsFromDiagram,
+} from "@/lib/simulation/scenario-motors";
+import { runScenario } from "@/lib/simulation/test-scenarios.functions";
+import { useScadaStore } from "@/lib/scada/scada-store";
+import { createEmptyDoc } from "@/lib/diagram/model";
+import type { DiagramDoc, DiagramNode } from "@/lib/diagram/schema";
+
+const ROOT = join(__dirname, "..", "..");
+const read = (p: string) => readFileSync(join(ROOT, p), "utf8");
+
+function motor(id: string, x: number, params: Record<string, unknown>): DiagramNode {
+  return {
+    id,
+    sheet: "unifilar",
+    position: { x, y: 0 },
+    rotation: 0,
+    label: id,
+    params: { kind: "motor", ...params },
+  } as DiagramNode;
+}
+
+describe("sem planta pronta", () => {
+  it("os arquivos das plantas de demonstração saíram do app", () => {
+    for (const p of [
+      "src/lib/scada/demo-ete-seed.ts",
+      "src/lib/simulation/mcc-demo-plant.ts",
+      "src/components/plant-sim-panel.tsx",
+      "src/components/scada/synoptic/ete-synoptic-p-and-id.tsx",
+    ]) {
+      expect(existsSync(join(ROOT, p)), p).toBe(false);
+    }
+  });
+
+  it("nenhum editor oferece botão de exemplo ou planta de demonstração", () => {
+    expect(read("src/components/canvases/ladder/rung-grid.tsx")).not.toMatch(/Carregar exemplo/);
+    expect(read("src/components/studio/engineering-studio.tsx")).not.toMatch(/Carregar exemplo/);
+    expect(read("src/components/onboarding/new-board-fields.tsx")).not.toMatch(/example/);
+    expect(read("src/components/canvases/sim-canvas.tsx")).not.toMatch(/R-401|TEMP_M01/);
+    expect(read("src/lib/studio/studio-store.ts")).not.toMatch(/createSampleIndustrialProject/);
+  });
+
+  it("o servidor do SCADA não tem atalho sem autorização pelo ID da demonstração", () => {
+    for (const p of [
+      "src/lib/scada/scada.functions.ts",
+      "src/lib/scada/scada-operations.functions.ts",
+      "src/lib/scada/alarm-management.functions.ts",
+    ]) {
+      expect(read(p), p).not.toMatch(/DEMO_ETE|demo-ete-seed/);
+    }
+  });
+
+  it("o supervisório sem projeto não tem equipamento, tag, alarme nem driver conectado", () => {
+    useScadaStore.getState().resetToInitialState();
+    const s = useScadaStore.getState();
+    expect(Object.keys(s.equipments)).toHaveLength(0);
+    expect(Object.keys(s.tags)).toHaveLength(0);
+    expect(s.alarms).toHaveLength(0);
+    expect(s.totalFlowM3h).toBe(0);
+    expect([s.gatewayStatus.opcua.status, s.gatewayStatus.modbus.status]).toEqual([
+      "DISCONNECTED",
+      "DISCONNECTED",
+    ]);
+  });
+});
+
+describe("cenários de teste com os motores do projeto", () => {
+  const base = createEmptyDoc({ id: "d1" });
+  const doc: DiagramDoc = {
+    ...base,
+    nodes: {
+      m2: motor("m2", 200, { tag: "M-2", power_kW: 11, voltage_V: 380 }),
+      m1: motor("m1", 100, { tag: "M-1", power_kW: 7.5 }),
+      m3: motor("m3", 300, { tag: "M3" }),
+    },
+  };
+
+  it("usa tag e potência do unifilar; motor sem potência vira pendência", () => {
+    const r = scenarioMotorsFromDiagram(doc);
+    expect(r.motors.map((m) => [m.id, m.power_kW])).toEqual([
+      ["M_1", 7.5],
+      ["M_2", 11],
+    ]);
+    expect(r.missingPower).toEqual(["M3"]);
+    expect(scenarioMotorId("Ação/Motor çã 123456789")).toMatch(/^[A-Za-z0-9_]{1,16}$/);
+  });
+
+  it("roteiro de falha injeta no motor do projeto e a proteção atua", () => {
+    const { motors } = scenarioMotorsFromDiagram(doc);
+    const preset = buildScenarioPreset("fault_injection", motors);
+    expect(JSON.stringify(preset.config.steps)).toContain('"M_1":"overload"');
+    const out = runScenario(
+      preset.config as Parameters<typeof runScenario>[0],
+      preset.expected as Parameters<typeof runScenario>[1],
+    );
+    expect(Object.keys(out.final.motors).sort()).toEqual(["M_1", "M_2"]);
+  });
+
+  it("sem motores do projeto o cenário não roda (nada de planta padrão)", () => {
+    expect(() => runScenario({ duration_s: 5, dt_s: 0.1, steps: [] }, undefined)).toThrow(
+      /sem motores do projeto/i,
+    );
+  });
+});
+
+describe("resposta inesperada do servidor não derruba a tela", () => {
+  it("perfil inválido vira erro tratável", () => {
+    expect(() => parseMyProfile({})).toThrow(/perfil/i);
+    expect(() => parseMyProfile(undefined)).toThrow();
+    expect(normalizeAvatarUrl(undefined)).toBeNull();
+    const ok = parseMyProfile({
+      email: "a@b.c",
+      createdAt: null,
+      fullName: "",
+      jobTitle: "",
+      locale: "pt-BR",
+      avatarUrl: "",
+      providerAvatarUrl: null,
+      organization: null,
+    });
+    expect(ok.email).toBe("a@b.c");
+  });
+
+  it("lista de empresas inválida vira erro tratável", () => {
+    expect(() => parseTenantList({ error: "x" })).toThrow(/empresas/i);
+    expect(parseTenantList([])).toEqual([]);
+  });
+});

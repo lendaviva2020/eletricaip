@@ -30,6 +30,7 @@ import {
   PROFILE_LIMITS,
   ProfileUpdateSchema,
   normalizeAvatarUrl,
+  parseMyProfile,
   organizationRoleLabel,
   type ProfileUpdate,
 } from "@/lib/profile";
@@ -55,7 +56,11 @@ function ProfilePage() {
   const [initial, setInitial] = useState<ProfileUpdate>(EMPTY);
   const [form, setForm] = useState<ProfileUpdate>(EMPTY);
 
-  const q = useQuery({ queryKey: ["my-profile"], queryFn: () => getFn(), retry: 1 });
+  const q = useQuery({
+    queryKey: ["my-profile"],
+    queryFn: async () => parseMyProfile(await getFn()),
+    retry: 1,
+  });
 
   useEffect(() => {
     if (!q.data) return;

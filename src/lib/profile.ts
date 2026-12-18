@@ -16,7 +16,8 @@ const LocaleSchema = z.enum(
 );
 
 /** Só HTTPS: imagem por HTTP vira conteúdo misto e expõe o IP do usuário. */
-export function normalizeAvatarUrl(raw: string): string | null {
+export function normalizeAvatarUrl(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
   const v = raw.trim();
   if (!v) return null;
   if (v.length > PROFILE_LIMITS.avatarUrl) return null;
@@ -52,6 +53,28 @@ export interface MyProfile {
   /** Foto do provedor de login (Google), usada quando não há avatar próprio. */
   providerAvatarUrl: string | null;
   organization: { name: string; role: string } | null;
+}
+
+/**
+ * Valida a resposta de `getMyProfile` no navegador. Uma falha do servidor
+ * (sessão recusada, rede) pode chegar como objeto sem os campos; antes isso
+ * derrubava a tela inteira com "Cannot read properties of undefined".
+ */
+export const MyProfileSchema = z.object({
+  email: z.string(),
+  createdAt: z.string().nullable(),
+  fullName: z.string(),
+  jobTitle: z.string(),
+  locale: LocaleSchema,
+  avatarUrl: z.string(),
+  providerAvatarUrl: z.string().nullable(),
+  organization: z.object({ name: z.string(), role: z.string() }).nullable(),
+});
+
+export function parseMyProfile(raw: unknown): MyProfile {
+  const parsed = MyProfileSchema.safeParse(raw);
+  if (!parsed.success) throw new Error("Resposta inválida do servidor ao carregar o perfil.");
+  return parsed.data;
 }
 
 export function readJobTitle(preferences: unknown): string {

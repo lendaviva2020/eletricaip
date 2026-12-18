@@ -461,8 +461,8 @@ export function TestScenariosPanel() {
           </div>
         </div>
         <CardDescription>
-          Execução headless determinística do motor de planta (8 motores + 2 exaustores). Nenhum
-          equipamento real é acionado.
+          Execução determinística com os motores do unifilar deste projeto. Nenhum equipamento real
+          é acionado.
         </CardDescription>
       </CardHeader>
 

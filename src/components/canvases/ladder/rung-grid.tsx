@@ -1173,10 +1173,10 @@ export function RungGrid() {
                 {t("editors.genericPlc")}
               </option>
               <option value="rockwell" className="bg-popover text-popover-foreground">
-                Rockwell Studio 5000 (ControlLogix)
+                Inteiro de 32 bits (DINT)
               </option>
               <option value="siemens" className="bg-popover text-popover-foreground">
-                Siemens TIA Portal (S7-1500)
+                Inteiro de 16 bits (INT)
               </option>
             </select>
           </div>

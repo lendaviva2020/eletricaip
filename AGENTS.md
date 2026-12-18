@@ -1871,3 +1871,29 @@ O banco real está desligado; os itens de banco/CI da Fase 1 (G-3 testes de RLS 
 - A exportação SVG/PDF não mudou.
 - Verificado no Pixel 7 emulado com o projeto de demonstração: enquadrado, só as tags e sem sobreposição; com zoom, o rótulo completo. Nenhum erro.
 - Testes: `node-label-lod.test.ts`.
+
+### Sem planta pronta em nenhum editor e login real (2026-12-18, 52ª rodada)
+
+- **Regra do dono**: o cliente começa do zero. Nenhum editor traz planta, programa, quadro ou bancada de exemplo. Teste-guarda: `no-ready-made-plants.test.ts`.
+- **SCADA**:
+  - A planta ETE de demonstração foi removida (`demo-ete-seed.ts`, P&ID, KPIs, histórico de tendência inventado, drivers "CONECTADO").
+  - Os atalhos de servidor pelo ID da demonstração ETE foram removidos. Eles devolviam papel `owner` **sem autorização** em `authorizeProjectAccess` e simulavam gravação.
+  - Sinóticos, Comunicação e Relatórios foram reescritos só com dados do projeto (equipamentos por área, estado real dos drivers, relatório da sessão com CSV protegido contra fórmula; sem leitura = "—").
+  - Cada ponto de tendência guarda o valor publicado de cada tag naquele instante (`MAX_TRENDED_TAGS` = 64). Antes a tela repetia o valor atual em toda a série.
+  - O cabeçalho não mostra mais KPIs sem fonte.
+- **Projeto local de desenvolvimento** (`DEMO_PROJECT_ID`, botão só em dev): abre **vazio**. A planta do CCM virou fixture de teste (`src/__tests__/fixtures/mcc-test-plant.ts`), assim como a ETE (`ete-test-plant.ts`, `loadEteTestPlant()`).
+- **Simulação**:
+  - A planta fixa 8M+2EX (`plant-sim-panel`, `plant-store`) e as regras de alarme fixas (M-01, R-401) foram removidas.
+  - Os cenários de teste usam os motores do unifilar do projeto (`lib/simulation/scenario-motors.ts`: tag e potência informadas; motor sem potência fica de fora e é listado). Sem motores, `runScenario` recusa (não existe planta padrão).
+- **Ladder**: o botão "Carregar exemplo" foi removido. O exemplo antigo continua só como assinatura, para limpar projetos que o receberam. O perfil de CLP é rotulado pelo tamanho do inteiro (16/32 bits), sem marcas de terceiros.
+- **Studio IEC**: começa vazio (`createEmptyProject`). Saíram o botão "Carregar exemplo" e a temperatura de CPU, firmware e autor inventados.
+- **Onboarding**: o "quadro de exemplo" saiu. O Zod descarta `template` de clientes antigos.
+- **Bancada Arduino**: sem contatores no unifilar, o painel só orienta (não há mais bancada de exemplo).
+- **Frota Edge**: gateways de exemplo só na suíte de testes (`import.meta.env.MODE === "test"`). Antes eles eram **gravados no banco real** quando a frota estava vazia.
+- Removido o código morto `loadDemoFaulty` (projeto inventado com falhas).
+- **Login real** (banco `uphycxrpbzqhlhlcmlof`, conta de QA):
+  - Login, criação de projeto, salvamento e recarga funcionam.
+  - Nove editores e cinco telas do SCADA foram conferidos em desktop e Pixel 7: sem dado inventado e sem erro de página.
+  - Corrigido: `/settings/profile` e `/settings/team` caíam inteiros quando o servidor devolvia algo inesperado. As respostas agora são validadas por Zod (`parseMyProfile`, `parseTenantList`) e viram mensagem de erro.
+  - **Ambiente**: o `fetch` do Node neste container não usa o proxy. O servidor local precisa de `NODE_USE_ENV_PROXY=1`, senão toda server function responde 401 "Invalid token" (a verificação do JWT não alcança o Supabase). Não afeta a Vercel.
+  - O limite de login (5 por 15 min por IP) funcionou durante os testes.

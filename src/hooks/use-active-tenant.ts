@@ -1,6 +1,28 @@
 import { useCallback, useEffect, useState } from "react";
 import { listMyTenants, switchActiveTenant, type TenantSummary } from "@/lib/tenants.functions";
 import { supabase } from "@/integrations/supabase/client";
+import { z } from "zod";
+
+const TenantListSchema = z.array(
+  z.object({
+    id: z.string(),
+    name: z.string(),
+    slug: z.string(),
+    plan: z.string(),
+    role: z.string(),
+    isActive: z.boolean(),
+  }),
+);
+
+/**
+ * Lista de empresas validada: resposta inesperada do servidor (sessão
+ * recusada, rede) vira erro exibível em vez de derrubar a tela.
+ */
+export function parseTenantList(raw: unknown): TenantSummary[] {
+  const parsed = TenantListSchema.safeParse(raw);
+  if (!parsed.success) throw new Error("Não foi possível carregar as empresas da sua conta.");
+  return parsed.data;
+}
 
 export function useActiveTenant() {
   const [tenants, setTenants] = useState<TenantSummary[]>([]);
@@ -16,10 +38,10 @@ export function useActiveTenant() {
         setTenants([]);
         return;
       }
-      const list = await listMyTenants();
-      setTenants(list);
+      setTenants(parseTenantList(await listMyTenants()));
     } catch (e) {
-      setError((e as Error).message);
+      setTenants([]);
+      setError(e instanceof Error ? e.message : "Não foi possível carregar as empresas.");
     } finally {
       setLoading(false);
     }

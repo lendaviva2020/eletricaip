@@ -48,7 +48,7 @@ export function SimCanvas() {
   const engineRef = useRef<ScadaEngine | null>(null);
   const notifiedAlarmsRef = useRef<Set<string>>(new Set());
 
-  // Nenhuma regra de alarme inventada (motor "M-01", reator "R-401"…): os
+  // Nenhuma regra de alarme inventada (motor ou reator fictício): os
   // alarmes do projeto são os configurados pelo usuário e aparecem na aba
   // Alarmes. Aqui o motor só existe para quando houver regras do projeto.
   const alarmRules: AlarmRule[] = useMemo(() => [], []);
