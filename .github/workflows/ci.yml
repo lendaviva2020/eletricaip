@@ -111,8 +111,38 @@ jobs:
           RLS_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
         run: scripts/rls/run-rls-tests.sh
 
+  billing-e2e:
+    # P0-4: webhooks Stripe/Mercado Pago assinados com segredos de TESTE →
+    # handlers de produção → PostgREST → Postgres 17 com todas as migrations.
+    # Sem chaves de provedor e sem banco real.
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4"
+      - run: bun install --frozen-lockfile
+      - name: Pagamento ponta a ponta
+        env:
+          RLS_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+        run: scripts/billing/run-billing-e2e.sh
+
   deploy-vercel:
-    needs: [quality, e2e-browser, rls-postgres]
+    needs: [quality, e2e-browser, rls-postgres, billing-e2e]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:

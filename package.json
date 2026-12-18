@@ -33,7 +33,9 @@
     "build:runtime": "bun build src/edge-runtime/index.ts --target=node --outfile=dist-runtime/eletricai-runtime.mjs",
     "build:runtime:compile:linux-x64": "bun build --compile --target=bun-linux-x64 src/edge-runtime/index.ts --outfile=dist-runtime/eletricai-runtime-linux-x64",
     "build:runtime:compile:linux-arm64": "bun build --compile --target=bun-linux-arm64 src/edge-runtime/index.ts --outfile=dist-runtime/eletricai-runtime-linux-arm64",
-    "test:firmware": "bash scripts/test-firmware.sh"
+    "test:firmware": "bash scripts/test-firmware.sh",
+    "test:rls": "bash scripts/rls/run-rls-tests.sh",
+    "test:billing-e2e": "bash scripts/billing/run-billing-e2e.sh"
   },
   "dependencies": {
     "@e965/xlsx": "^0.20.3",

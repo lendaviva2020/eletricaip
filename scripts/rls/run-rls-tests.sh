@@ -13,65 +13,11 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-MIG_DIR="$ROOT/supabase/migrations"
 TEST_DIR="$ROOT/supabase/tests/rls"
-DB_NAME="rls_suite"
-TMP=""
-
-cleanup() {
-  if [[ -n "$TMP" && -d "$TMP" ]]; then
-    "$PG_BIN/pg_ctl" -D "$TMP/data" stop -m fast >/dev/null 2>&1 || true
-    rm -rf "$TMP"
-  fi
-}
-trap cleanup EXIT
-
-if [[ -z "${RLS_DATABASE_URL:-}" ]]; then
-  PG_BIN="${PG_BIN:-$(ls -d /usr/lib/postgresql/*/bin 2>/dev/null | sort -V | tail -1)}"
-  if [[ -z "$PG_BIN" || ! -x "$PG_BIN/initdb" ]]; then
-    echo "Postgres local não encontrado. Defina RLS_DATABASE_URL ou PG_BIN." >&2
-    exit 2
-  fi
-  TMP="$(mktemp -d)"
-  RUN_AS=()
-  if [[ "$(id -u)" == "0" ]]; then
-    chown -R postgres:postgres "$TMP"
-    RUN_AS=(runuser -u postgres --)
-  fi
-  "${RUN_AS[@]}" "$PG_BIN/initdb" -D "$TMP/data" -A trust -U postgres >/dev/null
-  "${RUN_AS[@]}" "$PG_BIN/pg_ctl" -D "$TMP/data" -o "-p 55439 -k $TMP -c listen_addresses=''" \
-    -l "$TMP/server.log" start -w >/dev/null
-  # pg_ctl no cleanup precisa do mesmo usuário
-  cleanup() {
-    "${RUN_AS[@]}" "$PG_BIN/pg_ctl" -D "$TMP/data" stop -m fast >/dev/null 2>&1 || true
-    rm -rf "$TMP"
-  }
-  ADMIN_URL="postgresql://postgres@/postgres?host=$TMP&port=55439"
-  DB_URL="postgresql://postgres@/$DB_NAME?host=$TMP&port=55439"
-else
-  ADMIN_URL="$RLS_DATABASE_URL"
-  # Troca só o nome do banco na URL (postgres://u:p@h:porta/<banco>?params).
-  DB_URL="$(printf '%s' "$RLS_DATABASE_URL" | sed -E "s#(://[^/]+/)[^?]*#\1$DB_NAME#")"
-fi
-
-PSQL=(psql -X -q -v ON_ERROR_STOP=1)
-# Stubs e migrations: só erros (o aviso de wal_level do CREATE PUBLICATION é inofensivo).
-export PGOPTIONS="-c client_min_messages=error"
-"${PSQL[@]}" "$ADMIN_URL" -c "DROP DATABASE IF EXISTS $DB_NAME" -c "CREATE DATABASE $DB_NAME" >/dev/null
-
-"${PSQL[@]}" "$DB_URL" -f "$TEST_DIR/supabase-stubs.sql" >/dev/null
-
-applied=0
-for f in $(ls "$MIG_DIR"/*.sql | sort); do
-  # Cada migration numa transação, como o Supabase aplica.
-  if ! out=$("${PSQL[@]}" "$DB_URL" --single-transaction -f "$f" 2>&1); then
-    echo "Migration falhou: $(basename "$f")" >&2
-    echo "$out" | grep -m5 -E "ERROR|FATAL" >&2 || echo "$out" | tail -5 >&2
-    exit 1
-  fi
-  applied=$((applied + 1))
-done
-echo "migrations aplicadas: $applied"
+# shellcheck source=../db/test-db.sh
+source "$ROOT/scripts/db/test-db.sh"
+trap testdb_cleanup EXIT
+testdb_setup rls_suite
 
 # Testes: NOTICE "ok - …" e WARNING "FALHA - …" (rls_test.ok/fail).
 export PGOPTIONS="-c client_min_messages=notice"

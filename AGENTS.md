@@ -1781,3 +1781,27 @@ O banco real está desligado; os itens de banco/CI da Fase 1 (G-3 testes de RLS 
   - Correção sugerida: trocar o `EXISTS` por uma função `SECURITY DEFINER` (como `get_user_role()`).
   - A suíte marca esses casos como `PENDENTE - … (RLS-01)` (`rls_test.expect_allowed` com defeito), sem derrubar o CI. Viram `ok` sozinhos quando a correção entrar.
 - Ajudantes (`01_helpers.sql`): `expect_count`, `expect_blocked` (erro inesperado vira FALHA), `expect_privilege_denied` e `expect_allowed`. O runner falha com qualquer `FALHA`, erro de SQL ou zero verificações.
+
+### Pagamento ponta a ponta sem chaves (2026-12-18, 47ª rodada — P0-4, parte automática)
+
+- **Teste** (`scripts/billing/run-billing-e2e.sh`, `bun run test:billing-e2e`, `src/__tests__/billing-e2e/billing-flow.test.ts` com config própria `vitest.billing-e2e.config.ts`; fora do `bun run test`).
+  - **Caminho:** webhooks Stripe e Mercado Pago assinados com segredos de TESTE gerados na hora entram nos handlers de produção. Os handlers gravam pelo PostgREST 12.2.3 (binário fixado com SHA-256, cache em `~/.cache/eletricai`), através de um proxy `/rest/v1`, num Postgres descartável com as 93 migrations.
+  - **Ledger:** o de webhooks é o do banco (`SupabaseFleetStorageBackend`). Só a API de pagamentos do MP é simulada.
+  - **CI:** job `billing-e2e`, de que o `deploy-vercel` depende.
+  - **Preparação do banco:** compartilhada com a suíte de RLS (`scripts/db/test-db.sh`). Também há `bun run test:rls`.
+- **Cobertos (15 verdes):**
+  - assinatura inválida e replay;
+  - checkout sem liberar plano;
+  - plano pelo `price.id` em menos de 2 min (A7), ignorando `metadata.plan`;
+  - evento repetido sem efeito (estado e `updated_at` iguais);
+  - preço desconhecido mantém o plano;
+  - `past_due` e cancelamento;
+  - fatura única;
+  - MP: preço cheio, preço de lançamento, valor abaixo do preço sem liberação, repetição, estorno e transição inválida (409);
+  - cron sem segredo (503) e com segredo errado (401).
+- **Rota do cron** refatorada para `processExpireSubscriptionsRequest(request, deps)` (mesmo comportamento; dependências injetáveis como nos webhooks).
+- **Defeito BILL-01 (pendente de migration, depois de P0-1):** `subscriptions.current_period_start/end` são `text` (confirmado em produção) e `expire_overdue_subscriptions()` compara com `timestamptz` (42883).
+  - Efeito: o cron diário responde 500 e nenhum plano pago pelo Mercado Pago vence.
+  - Correção: `ALTER COLUMN … TYPE timestamptz USING NULLIF(col,'')::timestamptz`.
+  - No teste está como `it.fails`: fica vermelho quando corrigido, e então deve virar `it`.
+- **Parte manual** (Stripe em modo de teste e MP sandbox): roteiro em `docs/PAGAMENTO_ROTEIRO_SANDBOX.md`. Aguarda o domínio real e as chaves.

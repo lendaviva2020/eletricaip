@@ -217,6 +217,10 @@ Esforço em horas do fundador com Claude Code. **P = pequeno (≤ 4 h), M = méd
 - **Testes:** E2E em sandbox e testes unitários já existentes (`stripe-plan-from-price`).
 - **Riscos:** webhook mal configurado no painel.
 - **Esforço:** M–G (10 h).
+- **Estado (18/12/2026):**
+  - **Parte automática feita no branch.** O teste `scripts/billing/run-billing-e2e.sh` (job de CI `billing-e2e`, de que o deploy depende) leva webhooks assinados com segredos de teste até os handlers de produção, que gravam via PostgREST num Postgres com todas as migrations. São 15 cenários verdes nos dois provedores: A7, evento repetido sem efeito, valor abaixo do preço sem liberação, assinatura inválida, estorno e cancelamento.
+  - **Parte manual em sandbox:** aguarda o domínio real e as chaves de teste (`docs/PAGAMENTO_ROTEIRO_SANDBOX.md`).
+  - **Achado BILL-01:** as colunas `subscriptions.current_period_*` são `text` em produção. Por isso o cron de vencimento falha sempre, e plano pago pelo Mercado Pago nunca vence. A correção exige migration, portanto fica para depois de P0-1.
 
 **P0-5 · Testes de RLS contra Postgres real (G-3)**
 - **Problema:** o isolamento entre empresas só foi verificado à mão.

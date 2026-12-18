@@ -5,7 +5,7 @@ export default defineConfig({
   plugins: [tsconfigPaths()],
   test: {
     setupFiles: ["./src/test/setup-env.ts"],
-    exclude: ["**/node_modules/**", "**/dist/**", "tests/e2e/**"],
+    exclude: ["**/node_modules/**", "**/dist/**", "tests/e2e/**", "src/__tests__/billing-e2e/**"],
     environmentMatchGlobs: [
       ["src/__tests__/settings-store.test.tsx", "jsdom"],
       ["src/__tests__/settings-switches-ui.test.tsx", "jsdom"],
