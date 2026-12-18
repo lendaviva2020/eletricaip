@@ -97,13 +97,12 @@ export function IndustrialOperationsCenter() {
         getSloMeasurementsFn({}),
         getDeterministicDiagnosticsFn({ data: { plantId: plantParam } }),
         getIndustrialRunbooksFn({}),
-        getIndustrialReliabilityMetricsFn({
-          data: {
-            plantId: plantParam ?? "plant_ete_central",
-            windowStartMs: sevenDaysAgo,
-            windowEndMs: now,
-          },
-        }),
+        // Sem planta escolhida não há métrica de confiabilidade (nenhuma planta presumida).
+        plantParam
+          ? getIndustrialReliabilityMetricsFn({
+              data: { plantId: plantParam, windowStartMs: sevenDaysAgo, windowEndMs: now },
+            })
+          : Promise.resolve(null),
       ]);
 
       setOverviewData(ov);
@@ -153,7 +152,8 @@ export function IndustrialOperationsCenter() {
     try {
       const res = await askAiDiagnosticAssistantFn({
         data: {
-          plantId: selectedPlant === "ALL" ? "plant_ete_central" : selectedPlant,
+          // Sem planta escolhida, usa a do incidente mais recente (nunca uma planta inventada).
+          plantId: selectedPlant === "ALL" ? (incidents[0]?.plantId ?? "ALL") : selectedPlant,
           question: q,
           incidentId: incidents[0]?.incidentId,
         },
@@ -1148,7 +1148,6 @@ export function IndustrialOperationsCenter() {
                       <div>
                         <div className="flex items-center justify-between mb-1.5">
                           <span className="text-[11px] font-bold text-primary">{stage.num}</span>
-                          <span className="h-2 w-2 rounded-full bg-emerald-500" />
                         </div>
                         <p className="font-semibold text-foreground font-sans text-xs">
                           {stage.name}
@@ -1157,8 +1156,8 @@ export function IndustrialOperationsCenter() {
                           {stage.desc}
                         </p>
                       </div>
-                      <div className="mt-3 pt-2 border-t border-border/50 text-[10px] text-emerald-500 font-bold">
-                        ESTADO NOMINAL
+                      <div className="mt-3 pt-2 border-t border-border/50 text-[10px] text-muted-foreground">
+                        Etapa da arquitetura (sem medição neste painel)
                       </div>
                     </div>
                   ))}
@@ -1180,11 +1179,11 @@ export function IndustrialOperationsCenter() {
                 <CardContent className="p-4 space-y-3 text-xs">
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">Estado de Conexão:</span>
-                    <span className="text-emerald-500 font-bold font-mono">CONECTADO</span>
+                    <span className="font-mono text-muted-foreground">não monitorado aqui</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">Latência do Pool:</span>
-                    <span className="font-mono">14 ms</span>
+                    <span className="font-mono text-muted-foreground">—</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">Políticas RLS:</span>
@@ -1205,15 +1204,15 @@ export function IndustrialOperationsCenter() {
                 <CardContent className="p-4 space-y-3 text-xs">
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">Taxa de Sucesso:</span>
-                    <span className="text-emerald-500 font-bold font-mono">99.98%</span>
+                    <span className="font-mono text-muted-foreground">—</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">Latência p50:</span>
-                    <span className="font-mono">42 ms</span>
+                    <span className="font-mono text-muted-foreground">—</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">Erros 5xx:</span>
-                    <span className="font-mono text-emerald-500">0</span>
+                    <span className="font-mono text-muted-foreground">—</span>
                   </div>
                 </CardContent>
               </Card>
@@ -1232,7 +1231,7 @@ export function IndustrialOperationsCenter() {
                   </div>
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">Certificados Válidos:</span>
-                    <span className="text-emerald-500 font-mono">100%</span>
+                    <span className="font-mono text-muted-foreground">—</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">Intertravamento Físico:</span>

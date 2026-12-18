@@ -173,3 +173,66 @@ describe("varredura 2: sem dado inventado nos editores restantes", () => {
     expect(read("src/lib/palette/component-catalog.ts")).not.toMatch(/S7-1200/);
   });
 });
+
+describe("varredura 3: telas sem números inventados e botões que funcionam", () => {
+  const read3 = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
+
+  it("faixa do editor HMI mostra contagens reais, sem vazão/vibração/50 Hz fixos", () => {
+    const src = read3("src/components/canvases/konva-canvas.tsx");
+    expect(src).not.toMatch(/ISA-101 compliant|Live Sync|50 ?Hz/);
+  });
+
+  it("faturamento não exibe cartão fictício nem paginação falsa", () => {
+    const src = read3("src/routes/settings.billing.tsx");
+    expect(src).not.toContain("4242");
+    expect(src).toContain("downloadInvoicesCsv");
+  });
+
+  it("equipe não tem matriz de permissões editável que não salva", () => {
+    expect(existsSync(join(process.cwd(), "src/components/premium/permission-matrix.tsx"))).toBe(
+      false,
+    );
+    expect(read3("src/routes/settings.team.tsx")).toContain("RoleCapabilitiesTable");
+  });
+
+  it("barra da simulação sem seletor de velocidade decorativo", () => {
+    const src = read3("src/components/editor/sidebars/editor-sim-sidebar.tsx");
+    expect(src).not.toMatch(/100x|Modo Operacional/);
+  });
+
+  it("ladder não exibe tempo de varredura antes da primeira varredura", () => {
+    const src = read3("src/components/canvases/ladder/rung-grid.tsx");
+    expect(src).toContain("useState<number | null>(null)");
+  });
+
+  it("widget do SCADA entra por toque (sem arrastar)", () => {
+    const src = read3("src/components/editor/sidebars/editor-scada-sidebar.tsx");
+    expect(src).toContain("nextFreeWidgetPosition");
+    expect(src).toContain("onClick");
+  });
+});
+
+describe("CSV de faturas", () => {
+  it("protege contra fórmula e converte centavos", async () => {
+    const { buildInvoicesCsv } = await import("@/lib/reports/csv-cell");
+    const csv = buildInvoicesCsv([
+      {
+        id: "=cmd",
+        created_at: "2026-12-01T10:00:00Z",
+        amount: 11900,
+        currency: "brl",
+        status: "paid",
+      },
+    ]);
+    const line = csv.split("\r\n")[1];
+    expect(line).toBe(`"'=cmd";"2026-12-01";"BRL";"119.00";"paid"`);
+  });
+});
+
+describe("filtro de período das tendências", () => {
+  it("define as janelas de tempo", async () => {
+    const { TIME_RANGE_MS } = await import("@/components/scada/views/scada-trends-view");
+    expect(TIME_RANGE_MS["1m"]).toBe(60_000);
+    expect(TIME_RANGE_MS["24h"]).toBe(86_400_000);
+  });
+});

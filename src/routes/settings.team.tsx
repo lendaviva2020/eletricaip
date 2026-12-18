@@ -65,7 +65,6 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { PermissionMatrix } from "@/components/premium/permission-matrix";
 import { useI18n } from "@/lib/i18n";
 
 export const Route = createFileRoute("/settings/team")({
@@ -238,22 +237,6 @@ function TeamPage() {
         { id: "diretoria", label: "Diretoria", icon: ShieldCheck, count: 1 },
       ],
     },
-  ];
-
-  const permRows = [
-    { label: "Projetos", key: "projects", view: true, edit: true, execute: true, admin: false },
-    {
-      label: "Normas técnicas",
-      key: "normas",
-      view: true,
-      edit: true,
-      execute: false,
-      admin: false,
-    },
-    { label: "SCADA / PLC", key: "scada", view: true, edit: false, execute: true, admin: false },
-    { label: "IA & Automações", key: "ai", view: true, edit: false, execute: true, admin: false },
-    { label: "Usuários", key: "users", view: true, edit: false, execute: false, admin: true },
-    { label: "Faturamento", key: "billing", view: true, edit: false, execute: false, admin: true },
   ];
 
   return (
@@ -855,13 +838,14 @@ function TeamPage() {
         <DialogContent className="sm:max-w-[600px]">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <ShieldCheck className="h-4 w-4 text-primary" /> Matriz de permissões
+              <ShieldCheck className="h-4 w-4 text-primary" /> Permissões por papel
             </DialogTitle>
             <DialogDescription>
-              Configure as permissões granulares para cada papel da equipe.
+              Regras fixas de cada papel, aplicadas no servidor e no banco de dados (não são
+              editáveis por empresa).
             </DialogDescription>
           </DialogHeader>
-          <PermissionMatrix rows={permRows} />
+          <RoleCapabilitiesTable />
           <DialogFooter>
             <Button
               variant="outline"
@@ -871,12 +855,46 @@ function TeamPage() {
             >
               Fechar
             </Button>
-            <Button size="sm" className="text-xs gap-1.5">
-              <Check className="h-3 w-3" /> Salvar permissões
-            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
+    </div>
+  );
+}
+
+/** O que cada papel pode fazer (espelho das regras do servidor e do RLS). */
+const ROLE_CAPABILITIES: ReadonlyArray<{ role: string; can: string }> = [
+  { role: "Proprietário", can: "Tudo, inclusive faturamento, plano e perfil da conta." },
+  {
+    role: "Administrador",
+    can: "Equipe, convites, faturamento, excluir projetos e aprovar revisões.",
+  },
+  {
+    role: "Engenheiro",
+    can: "Criar e editar projetos, aprovar revisões, forçar tags e racionalizar alarmes.",
+  },
+  {
+    role: "Operador",
+    can: "Ver projetos, reconhecer alarmes e colocá-los em prateleira (só simulação).",
+  },
+  { role: "Visualizador", can: "Somente leitura dos projetos da empresa." },
+];
+
+function RoleCapabilitiesTable() {
+  return (
+    <div className="overflow-hidden rounded-lg border border-border/50 text-xs">
+      <table className="w-full">
+        <tbody className="divide-y divide-border/40">
+          {ROLE_CAPABILITIES.map((r) => (
+            <tr key={r.role}>
+              <th scope="row" className="text-left font-semibold px-3 py-2 w-32 align-top">
+                {r.role}
+              </th>
+              <td className="px-3 py-2 text-muted-foreground">{r.can}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }

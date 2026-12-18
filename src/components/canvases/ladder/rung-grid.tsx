@@ -339,7 +339,8 @@ export function RungGrid() {
 
   const running = simulationStatus === "running";
   const [zoom, setZoom] = useState(100);
-  const [tScan, setTScan] = useState(12);
+  // Tempo de varredura só depois de uma varredura real (antes: 12 ms inventado).
+  const [tScan, setTScan] = useState<number | null>(null);
   const [showST, setShowST] = useState(false);
   const [compileFormat, setCompileFormat] = useState<"ST" | "IL">("ST");
 
@@ -1158,7 +1159,10 @@ export function RungGrid() {
           </Button>
 
           <div className="font-mono text-[10px] px-2 py-0.5 rounded bg-muted/60 border border-border/40 text-muted-foreground shrink-0">
-            Tscan: <span className="text-foreground font-semibold shrink-0">{tScan}ms</span>
+            Tscan:{" "}
+            <span className="text-foreground font-semibold shrink-0">
+              {tScan === null ? "—" : `${tScan}ms`}
+            </span>
           </div>
 
           {/* Perfil de Linguagem / Fabricante */}

@@ -225,21 +225,13 @@ export function KonvaCanvas({ variant }: { variant: Variant }) {
 
       <BottomStrip
         variant="overlay"
-        items={
-          variant === "scada"
-            ? [
-                ["Tags Ativas", String(Object.keys(tags).length)],
-                ["Fator de Escala", `${Math.round(view.scale * 100)}%`],
-                ["Norma HMI", "ISA-101 compliant"],
-                ["Integridade SCADA", "Live Sync Ativo"],
-              ]
-            : [
-                ["Vazão Total", "1,240 m³/h"],
-                ["Vibração", "1.8 mm/s"],
-                ["Frequência PLC", "50 Hz"],
-                ["Sync", "↔ Unifilar · SCADA"],
-              ]
-        }
+        // Só contagens reais do desenho: nenhum valor de processo é exibido aqui.
+        items={[
+          ["Elementos", String(nodes.length)],
+          ["Ligações", String(edges.length)],
+          ["Tags com valor", String(Object.keys(tags).length)],
+          ["Zoom", `${Math.round(view.scale * 100)}%`],
+        ]}
       />
     </div>
   );

@@ -40,12 +40,8 @@ import { toast } from "sonner";
 
 type Tab = "active" | "shelved" | "oos" | "kpis";
 
-/** Célula CSV sem injeção de fórmula (planilhas executam =, +, -, @). */
-export function csvCell(v: unknown): string {
-  let s = String(v ?? "");
-  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
-  return `"${s.replace(/"/g, '""')}"`;
-}
+import { csvCell } from "@/lib/reports/csv-cell";
+export { csvCell };
 
 const PRIORITY_CLASS: Record<ScadaAlarmItem["priority"], string> = {
   CRITICAL: "bg-red-600 text-white",

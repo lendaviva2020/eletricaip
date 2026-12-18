@@ -14,13 +14,8 @@ import { useProjectStore } from "@/lib/project-store";
 import { startLocalSimulation, disconnect, isLocalRunning } from "@/lib/runtime-client";
 import { useI18n } from "@/lib/i18n";
 
-const SPEEDS = [1, 10, 100] as const;
-const MODES = ["Unifilar", "Ladder", "SCADA Conjunta"] as const;
-
 export function EditorSimSidebar() {
   const { t } = useI18n();
-  const [activeMode, setActiveMode] = useState<(typeof MODES)[number]>("SCADA Conjunta");
-  const [activeSpeed, setActiveSpeed] = useState<(typeof SPEEDS)[number]>(1);
   const [running, setRunning] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
 
@@ -152,50 +147,6 @@ export function EditorSimSidebar() {
       </div>
 
       <div className="px-3 py-3 space-y-4 overflow-auto scrollbar-thin flex-1">
-        {/* MODE SELECTOR */}
-        <div>
-          <div className="text-[9px] uppercase font-display font-semibold tracking-[0.16em] text-muted-foreground mb-1.5">
-            Modo Operacional
-          </div>
-          <div className="grid grid-cols-3 gap-1">
-            {MODES.map((m) => (
-              <button
-                key={m}
-                onClick={() => setActiveMode(m)}
-                className={`h-8 rounded border text-[9px] font-bold uppercase tracking-wider cursor-pointer transition-all ${
-                  activeMode === m
-                    ? "bg-primary/20 border-primary text-primary"
-                    : "border-border bg-card/60 text-muted-foreground hover:bg-accent"
-                }`}
-              >
-                {m.split(" ")[0]}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* SPEED SELECTOR */}
-        <div>
-          <div className="text-[9px] uppercase font-display font-semibold tracking-[0.16em] text-muted-foreground mb-1.5">
-            Velocidade do Processo
-          </div>
-          <div className="grid grid-cols-3 gap-1">
-            {SPEEDS.map((s) => (
-              <button
-                key={s}
-                onClick={() => setActiveSpeed(s)}
-                className={`h-8 rounded border text-[10px] font-mono cursor-pointer transition-all ${
-                  activeSpeed === s
-                    ? "bg-primary/20 border-primary text-primary animate-pulse"
-                    : "border-border bg-card/60 text-muted-foreground hover:bg-accent"
-                }`}
-              >
-                {s}x
-              </button>
-            ))}
-          </div>
-        </div>
-
         {/* SEARCH FILTER */}
         <div>
           <div className="text-[9px] uppercase font-display font-semibold tracking-[0.16em] text-muted-foreground mb-1">

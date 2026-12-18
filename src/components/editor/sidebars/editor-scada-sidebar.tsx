@@ -1,6 +1,18 @@
 import { useMemo, useState } from "react";
 import { SidebarSearch, SidebarShell, normalizeSearch } from "./sidebar-primitives";
 import { useI18n } from "@/lib/i18n";
+import { useProjectStore } from "@/lib/project-store";
+import { toast } from "sonner";
+
+/**
+ * Posição livre para widget inserido por toque/clique (celular não tem arrastar).
+ * Grade de 4 colunas a partir dos elementos existentes, sem sobrepor.
+ */
+export function nextFreeWidgetPosition(count: number): { x: number; y: number } {
+  const col = count % 4;
+  const row = Math.floor(count / 4);
+  return { x: 40 + col * 180, y: 40 + row * 120 };
+}
 
 const WIDGET_GROUPS: { title: string; widgets: string[] }[] = [
   { title: "Indicadores", widgets: ["Gauge", "Numeric Display", "Level Indicator", "Trend"] },
@@ -47,7 +59,14 @@ export function EditorScadaSidebar() {
               {group.widgets.map((widget) => (
                 <button
                   key={widget}
+                  type="button"
                   draggable
+                  title="Arraste para o canvas ou toque para inserir"
+                  onClick={() => {
+                    const store = useProjectStore.getState();
+                    store.addNode(widget, nextFreeWidgetPosition(store.nodes.length));
+                    toast.success(`${widget} inserido no canvas`);
+                  }}
                   onDragStart={(event) => {
                     event.dataTransfer.setData("application/scada-widget", widget);
                     event.dataTransfer.effectAllowed = "move";

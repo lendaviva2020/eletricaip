@@ -1,3 +1,4 @@
+import { buildInvoicesCsv, type InvoiceCsvRow } from "@/lib/reports/csv-cell";
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -96,6 +97,17 @@ export const Route = createFileRoute("/settings/billing")({
 });
 
 type PaidPlan = "basic" | "pro" | "premium";
+
+/** Baixa as faturas listadas em CSV (sem injeção de fórmula). */
+function downloadInvoicesCsv(rows: readonly InvoiceCsvRow[]): void {
+  const blob = new Blob(["\ufeff" + buildInvoicesCsv(rows)], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `faturas-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 function BillingPage() {
   const navigate = useNavigate();
@@ -736,7 +748,15 @@ function BillingPage() {
                           className="h-8 w-44 pl-7 text-xs rounded-lg"
                         />
                       </div>
-                      <Button variant="outline" size="sm" className="h-8 w-8 p-0">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-8 w-8 p-0"
+                        aria-label="Baixar faturas em CSV"
+                        title="Baixar faturas em CSV"
+                        disabled={filteredInvoices.length === 0}
+                        onClick={() => downloadInvoicesCsv(filteredInvoices)}
+                      >
                         <DownloadSimple className="h-3.5 w-3.5" />
                       </Button>
                     </div>
@@ -832,32 +852,6 @@ function BillingPage() {
                         <span className="text-[10px] text-muted-foreground/50">
                           {filteredInvoices.length} faturas
                         </span>
-                        <div className="flex items-center gap-1">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="h-6 w-6 p-0 text-[10px]"
-                            disabled
-                          >
-                            ‹
-                          </Button>
-                          <Button
-                            variant="default"
-                            size="sm"
-                            className="h-6 min-w-6 p-0 text-[10px]"
-                          >
-                            1
-                          </Button>
-                          <Button variant="ghost" size="sm" className="h-6 w-6 p-0 text-[10px]">
-                            2
-                          </Button>
-                          <Button variant="ghost" size="sm" className="h-6 w-6 p-0 text-[10px]">
-                            3
-                          </Button>
-                          <Button variant="ghost" size="sm" className="h-6 w-6 p-0 text-[10px]">
-                            ›
-                          </Button>
-                        </div>
                       </div>
                     </Card>
                   )}
@@ -873,69 +867,18 @@ function BillingPage() {
                       Pagamento
                     </span>
                   </div>
+                  {/* Nenhum cartão fica salvo neste app: o pagamento é feito no checkout
+                      do provedor (Stripe ou Mercado Pago) ao assinar um plano. */}
                   <Card>
-                    <CardContent className="p-4 space-y-3">
-                      <div className="rounded-md border border-border bg-secondary/40 p-3.5">
-                        <div className="flex items-center gap-3 mb-2">
-                          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/15">
-                            <CreditCard className="h-4 w-4 text-primary" />
-                          </div>
-                          <div className="flex-1">
-                            <p className="text-xs font-semibold">Cartão principal</p>
-                            <p className="text-[10px] text-muted-foreground/60 font-mono">
-                              •••• 4242
-                            </p>
-                          </div>
-                          <Badge variant="default" className="text-[8px] h-4">
-                            Padrão
-                          </Badge>
-                        </div>
-                        <div className="flex items-center gap-2 text-[10px] text-muted-foreground/50">
-                          <Lock className="h-3 w-3" /> Tokenizado · Criptografia AES-256
-                        </div>
+                    <CardContent className="p-4 space-y-2 text-xs text-muted-foreground">
+                      <div className="flex items-center gap-2 text-foreground font-semibold">
+                        <Lock className="h-3.5 w-3.5" /> Pagamento pelo checkout seguro
                       </div>
-                      <div className="rounded-lg border border-border/30 p-3.5 flex items-center gap-3 hover:border-border/60 transition-colors cursor-pointer">
-                        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/10">
-                          <Lightning className="h-4 w-4 text-emerald-500" />
-                        </div>
-                        <div className="flex-1">
-                          <p className="text-xs font-semibold">PIX</p>
-                          <p className="text-[10px] text-muted-foreground/60">
-                            Pagamento instantâneo
-                          </p>
-                        </div>
-                        <CaretRight className="h-3.5 w-3.5 text-muted-foreground/30" />
-                      </div>
-                      <div className="rounded-lg border border-border/30 p-3.5 flex items-center gap-3 hover:border-border/60 transition-colors cursor-pointer">
-                        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-muted">
-                          <Buildings className="h-4 w-4 text-muted-foreground/60" />
-                        </div>
-                        <div className="flex-1">
-                          <p className="text-xs font-semibold">Boleto bancário</p>
-                          <p className="text-[10px] text-muted-foreground/60">
-                            Vencimento em 5 dias úteis
-                          </p>
-                        </div>
-                        <CaretRight className="h-3.5 w-3.5 text-muted-foreground/30" />
-                      </div>
-                      <div className="rounded-lg border border-border/30 p-3.5 flex items-center gap-3 hover:border-border/60 transition-colors cursor-pointer opacity-60">
-                        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-purple-500/10">
-                          <Hexagon className="h-4 w-4 text-purple-500" />
-                        </div>
-                        <div className="flex-1">
-                          <p className="text-xs font-semibold">Cripto enterprise</p>
-                          <p className="text-[10px] text-muted-foreground/60">
-                            USDC · ETH · Em breve
-                          </p>
-                        </div>
-                      </div>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="w-full text-xs h-8 gap-1.5 mt-1"
-                      >
-                        <Plus className="h-3 w-3" /> Adicionar método
-                      </Button>
+                      <p>
+                        Ao assinar ou trocar de plano, você paga no checkout do Stripe (cartão) ou
+                        do Mercado Pago (cartão, PIX ou boleto). Nenhum dado de cartão é guardado no
+                        ElétricAi.
+                      </p>
                     </CardContent>
                   </Card>
                 </section>

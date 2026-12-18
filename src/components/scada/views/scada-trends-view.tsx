@@ -37,6 +37,15 @@ const PALETTE = [
   "#14b8a6", // teal
 ];
 
+/** Duração de cada período selecionável do gráfico. */
+export const TIME_RANGE_MS = {
+  "1m": 60_000,
+  "5m": 5 * 60_000,
+  "15m": 15 * 60_000,
+  "1h": 60 * 60_000,
+  "24h": 24 * 60 * 60_000,
+} as const;
+
 export function ScadaTrendsView() {
   const trendHistory = useScadaStore((s) => s.trendHistory);
   const tags = useScadaStore((s) => s.tags);
@@ -81,7 +90,13 @@ export function ScadaTrendsView() {
   // Cada ponto guarda o valor publicado de cada tag NAQUELE instante; ponto
   // sem o tag fica sem valor (lacuna), nunca com o valor atual repetido.
   const chartData = useMemo(() => {
-    return trendHistory.filter(Boolean).map((pt) => {
+    // O período escolhido corta a janela a partir do ponto mais recente.
+    const windowMs = TIME_RANGE_MS[timeRange];
+    const points = trendHistory.filter(Boolean);
+    const newest = points.reduce((m, pt) => Math.max(m, Number(pt.timestamp) || 0), 0);
+    const visible =
+      newest > 0 ? points.filter((pt) => (Number(pt.timestamp) || 0) >= newest - windowMs) : points;
+    return visible.map((pt) => {
       const d = new Date(pt.timestamp || Date.now());
       const timeStr = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}:${String(d.getSeconds()).padStart(2, "0")}`;
       const row: Record<string, number | string> = { time: timeStr, timestamp: pt.timestamp };
@@ -91,7 +106,7 @@ export function ScadaTrendsView() {
       }
       return row;
     });
-  }, [trendHistory, availablePens]);
+  }, [trendHistory, availablePens, timeRange]);
 
   // Compute Statistics dynamically from chartData
   const statistics = useMemo(() => {
