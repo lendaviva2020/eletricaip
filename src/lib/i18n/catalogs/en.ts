@@ -1291,6 +1291,7 @@ export const en: TranslationCatalog = {
     colDrop: "Total drop",
     colIcu: "Icu",
     pending: "pending",
+    notApplicableTT: "n/a (TT)",
     icuOk: "OK",
     icuLow: "insufficient",
     icuMissing: "not informed",

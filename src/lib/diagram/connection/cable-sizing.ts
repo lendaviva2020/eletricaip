@@ -373,7 +373,11 @@ export function sizeDiagramCables(doc: DiagramDoc): CableSizingReport {
     const V = circuitVoltage(lineV, three);
     const drop =
       cur?.section_mm2 && cur?.length_m
-        ? Math.round(voltageDrop_pct(designIb, cur.length_m, cur.section_mm2, V, 0.86) * 100) / 100
+        ? Math.round(
+            voltageDrop_pct(designIb, cur.length_m, cur.section_mm2, V, 0.86, {
+              phases: three ? 3 : 1,
+            }) * 100,
+          ) / 100
         : undefined;
     let status: CableRowStatus = "ok";
     if (!cur?.section_mm2) status = "sem_secao";

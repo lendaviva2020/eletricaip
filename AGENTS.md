@@ -1805,3 +1805,19 @@ O banco real está desligado; os itens de banco/CI da Fase 1 (G-3 testes de RLS 
   - Correção: `ALTER COLUMN … TYPE timestamptz USING NULLIF(col,'')::timestamptz`.
   - No teste está como `it.fails`: fica vermelho quando corrigido, e então deve virar `it`.
 - **Parte manual** (Stripe em modo de teste e MP sandbox): roteiro em `docs/PAGAMENTO_ROTEIRO_SANDBOX.md`. Aguarda o domínio real e as chaves.
+
+### Validação dos cálculos — casos de referência (2026-12-18, 48ª rodada — P0-6, parte interna)
+
+- **Casos de referência** (`src/__tests__/calc-reference-cases.test.ts`, em `bun run test`):
+  - A: QGBT TN-S de 150 kVA, com cargas trifásica e monofásica.
+  - B: CCM TN-C-S de 500 kVA com 3 motores; o ramal de 120 m em curva D não secciona.
+  - C: quadro TT de 112,5 kVA, um circuito com DR e outro sem.
+  - Os valores esperados foram calculados à mão pela IEC 60909-0 e NBR 5410, NÃO pelo código do app. O teste compara Ik3 máx., Ik1 mín., queda total, Ib e veredictos com tolerância de 5 % (critério A2).
+- **Memorial** (`docs/VALIDACAO_CALCULOS_P0-6.md`): dados, fórmulas, impedâncias intermediárias, tabelas com uma coluna em branco para o engenheiro externo, e campo de assinatura. Quando ele conferir, os números dele substituem os do teste.
+- **Divergências achadas e corrigidas:**
+  - `RHO_COPPER_OHM_MM2_PER_M` era 0,0178 (cobre a ~20 °C), com comentário dizendo 70 °C. A queda saía ~14 % menor. Agora vale ρ20·[1 + 0,00393·50] ≈ 0,0206, e isso vale para tudo que usa a constante (tabela de cabos, dossiê, `/calculations`).
+  - A queda monofásica usava o fator √3 com U0. Agora usa 2: na tabela de cabos (`phases` no `voltageDrop_pct`) e no `sizeConductorNBR5410` (opção `phases`; o padrão vem de `loadedConductors`, e 2 condutores = monofásico).
+  - No esquema TT, o `analyzeNetwork` não calcula mais o Ik1 mín. A falta fecha por RA + RB, que o diagrama não tem. O painel mostra "n/a (TT)", a folha mostra "proteção por DR" e uma premissa explica o motivo.
+- O teste falha com o código antigo: 4 de 11 casos ficaram vermelhos sem as correções.
+- **Pendente (dono):** a conferência e a assinatura de um engenheiro independente. Limitações declaradas no memorial: R/X típico do trafo e ρ a 70 °C também em XLPE.
+

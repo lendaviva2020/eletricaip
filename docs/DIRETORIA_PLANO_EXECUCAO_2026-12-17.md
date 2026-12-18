@@ -242,6 +242,11 @@ Esforço em horas do fundador com Claude Code. **P = pequeno (≤ 4 h), M = méd
 - **Testes:** os casos de referência como testes unitários.
 - **Riscos:** encontrar divergência, que precisa ser corrigida antes de vender.
 - **Esforço:** M (6 h do fundador, mais o tempo do engenheiro externo).
+- **Estado (18/12/2026):** parte interna feita.
+  - Os 3 casos foram calculados à mão e versionados como teste (`src/__tests__/calc-reference-cases.test.ts`). O app fica dentro de 5 % em todos os pontos.
+  - O memorial para o engenheiro externo está em `docs/VALIDACAO_CALCULOS_P0-6.md`.
+  - A validação achou e corrigiu 3 divergências: ρ do cobre a 20 °C usado como se fosse de 70 °C (queda ~14 % menor), queda monofásica com fator √3 (~13 % menor) e Ik1 mín. exibido no esquema TT.
+  - Falta: a conferência e a assinatura do engenheiro independente.
 
 **P0-7 · Configuração mínima de produção**
 - **Problema:**

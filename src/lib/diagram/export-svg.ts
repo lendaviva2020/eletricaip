@@ -171,7 +171,11 @@ export function shortCircuitLabelLines(report: NetworkReport, nodeId: string): s
   if (!r) return null;
   if (r.Ik3max_kA === undefined) return ["Ik pendente (dados de cabo/fonte)"];
   const lines = [`Ik3 máx. ${fmtKa(r.Ik3max_kA)} kA`];
-  lines.push(r.Ik1min_kA !== undefined ? `Ik1 mín. ${fmtKa(r.Ik1min_kA)} kA` : "Ik1 mín. pendente");
+  if (r.Ik1min_kA !== undefined) lines.push(`Ik1 mín. ${fmtKa(r.Ik1min_kA)} kA`);
+  else
+    lines.push(
+      report.earthing === "TT" ? "Ik1 mín. n/a (TT: proteção por DR)" : "Ik1 mín. pendente",
+    );
   return lines;
 }
 

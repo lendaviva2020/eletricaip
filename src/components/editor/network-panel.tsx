@@ -238,7 +238,10 @@ export function NetworkPanel() {
                         {nodeDisplayName(n)}
                       </td>
                       <td className="px-2 py-1">{r.Ik3max_kA ?? pending}</td>
-                      <td className="px-2 py-1">{r.Ik1min_kA ?? pending}</td>
+                      <td className="px-2 py-1">
+                        {r.Ik1min_kA ??
+                          (report.earthing === "TT" ? t("networkPanel.notApplicableTT") : pending)}
+                      </td>
                       <td className="px-2 py-1">
                         {r.dropTotal_pct !== undefined ? `${r.dropTotal_pct}%` : "—"}
                       </td>

@@ -1298,6 +1298,7 @@ export const ptBR = {
     colDrop: "Queda total",
     colIcu: "Icu",
     pending: "pendente",
+    notApplicableTT: "n/a (TT)",
     icuOk: "OK",
     icuLow: "insuficiente",
     icuMissing: "não informado",

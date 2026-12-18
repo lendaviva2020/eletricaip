@@ -197,6 +197,7 @@ function sourceModels(doc: DiagramDoc, net: NetworkSettings | undefined, premise
  */
 export function analyzeNetwork(doc: DiagramDoc): NetworkReport {
   const net = doc.metadata.network;
+  const ttEarthing = net?.earthing === "TT";
   const premisesSet = new Set<string>();
   const findings: NetworkFinding[] = [];
   const nodes: Record<string, NodeNetworkResult> = {};
@@ -270,9 +271,13 @@ export function analyzeNetwork(doc: DiagramDoc): NetworkReport {
         continue;
       }
       const ik3 = (C_MAX * src.U) / (SQRT3 * mag(st.z1Max)) / 1000;
-      const ik1 = (C_MIN * (src.U / SQRT3)) / mag(st.zLoopMin) / 1000;
       prev.Ik3max_kA = round2(Math.max(prev.Ik3max_kA ?? 0, ik3));
-      prev.Ik1min_kA = round2(prev.Ik1min_kA === undefined ? ik1 : Math.min(prev.Ik1min_kA, ik1));
+      // No TT a falta fase-massa fecha pelos eletrodos (RA + RB), não pelo PE
+      // metálico até a fonte: o laço da IEC 60909 não representa essa corrente.
+      if (!ttEarthing) {
+        const ik1 = (C_MIN * (src.U / SQRT3)) / mag(st.zLoopMin) / 1000;
+        prev.Ik1min_kA = round2(prev.Ik1min_kA === undefined ? ik1 : Math.min(prev.Ik1min_kA, ik1));
+      }
       if (st.dropPct !== undefined) {
         prev.dropTotal_pct = round2(Math.max(prev.dropTotal_pct ?? 0, st.dropPct));
       }
@@ -293,8 +298,15 @@ export function analyzeNetwork(doc: DiagramDoc): NetworkReport {
   }
   if (sources.length > 0) {
     premisesSet.add(
-      "Curto máximo com c = 1,10 e cabos a 20 °C; curto mínimo fase-terra com c = 0,95 e cabos na temperatura final do curto (IEC 60909-0).",
+      ttEarthing
+        ? "Curto máximo com c = 1,10 e cabos a 20 °C (IEC 60909-0)."
+        : "Curto máximo com c = 1,10 e cabos a 20 °C; curto mínimo fase-terra com c = 0,95 e cabos na temperatura final do curto (IEC 60909-0).",
     );
+    if (ttEarthing) {
+      premisesSet.add(
+        "Esquema TT: a corrente de falta fase-massa depende das resistências de aterramento da fonte e das massas (RA, RB), que o diagrama não tem — o curto mínimo fase-terra não é calculado; a proteção contra choque é verificada pela presença de DR (NBR 5410 §5.1.2.2.4.3).",
+      );
+    }
   }
 
   // ---- Suportabilidade térmica dos cabos (k²S² ≥ I²t) ----

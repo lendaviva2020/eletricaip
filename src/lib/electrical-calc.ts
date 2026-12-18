@@ -14,8 +14,13 @@ export const NBR5410_SECTIONS = [
 
 export type CableSection_mm2 = (typeof NBR5410_SECTIONS)[number];
 
-/** Resistividade do cobre a 70 °C de operação (Ω·mm²/m). */
-export const RHO_COPPER_OHM_MM2_PER_M = 0.0178;
+/**
+ * Resistividade do cobre na temperatura máxima de serviço do PVC, 70 °C (Ω·mm²/m):
+ * ρ70 = ρ20·[1 + α·(70 − 20)], com ρ20 = 0,017241 (IEC 60228) e α = 0,00393 /°C.
+ * Antes valia 0,0178 (≈ cobre a 20 °C), o que subestimava a queda de tensão em ~14 %
+ * (achado da validação de cálculos P0-6).
+ */
+export const RHO_COPPER_OHM_MM2_PER_M = 0.017241 * (1 + 0.00393 * (70 - 20));
 
 /**
  * Reatância indutiva típica de cabos de baixa tensão (mΩ/m = Ω/km).
@@ -885,6 +890,11 @@ export interface CableSizingOptions extends AmpacityOptions {
   voltage_V?: number;
   /** Fator de potência cosφ para cálculo de queda de tensão (padrão 0,86). */
   cosphi?: number;
+  /**
+   * Fases do circuito para a queda de tensão (3 = √3·I·Z/U; 1 ou 2 = 2·I·Z/U0).
+   * Ausente: 1 com 2 condutores carregados (monofásico), 3 nos demais.
+   */
+  phases?: 1 | 2 | 3;
 }
 
 export interface CableSizingResult {
@@ -938,6 +948,9 @@ export function sizeConductorNBR5410(
   const kt = temperatureFactorKt(ambientTemp_C, insulation, method);
   const kg = groupingFactorKg(groupedCircuits);
   const correctionProduct = kt * kg;
+  const dropOpts: VoltageDropOptions = {
+    phases: opts.phases ?? (loadedConductors === 2 ? 1 : 3),
+  };
 
   const designTarget = currentA * safetyFactor;
   // Se breaker_A foi explicitamente informado, exige I'_z >= max(designTarget, breaker_A)
@@ -961,6 +974,7 @@ export function sizeConductorNBR5410(
         s,
         opts.voltage_V ?? 380,
         opts.cosphi ?? 0.86,
+        dropOpts,
       );
       if (drop > maxDrop) continue;
     }
@@ -981,6 +995,7 @@ export function sizeConductorNBR5410(
           chosenSection,
           opts.voltage_V ?? 380,
           opts.cosphi ?? 0.86,
+          dropOpts,
         )
       : undefined;
 
@@ -1109,7 +1124,7 @@ export interface VoltageDropOptions {
    * Quando omitido, inclui automaticamente para condutores com seção >= 35 mm².
    */
   includeReactance?: boolean;
-  /** Resistividade do condutor (Ω·mm²/m). Padrão: 0,0178 (cobre). */
+  /** Resistividade do condutor (Ω·mm²/m). Padrão: cobre a 70 °C (≈ 0,0206). */
   rho_ohm_mm2_per_m?: number;
 }
 
