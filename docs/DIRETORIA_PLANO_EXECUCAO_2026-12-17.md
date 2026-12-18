@@ -227,6 +227,7 @@ Esforço em horas do fundador com Claude Code. **P = pequeno (≤ 4 h), M = méd
 - **Testes:** é ela própria.
 - **Riscos:** encontrar uma policy furada, o que é bom achar agora. Corrigir exige migration, portanto só depois de P0-1.
 - **Esforço:** G (12 h).
+- **Estado (18/12/2026):** feito no branch. Os scripts são `scripts/rls/run-rls-tests.sh` e `supabase/tests/rls/`; o job de CI é `rls-postgres` e o deploy depende dele. Resultado: 48 verificações ok e 0 furos entre empresas. Foi achado o defeito **RLS-01**: as policies de INSERT, UPDATE e DELETE de `tenant_memberships` consultam a própria tabela, e o Postgres recusa com 42P17 (recursão infinita). O efeito é fail-closed (ninguém invade), mas "Remover membro" e "Alterar papel" falham para todos. O defeito foi confirmado nas policies de produção. A correção exige migration, portanto fica para depois de P0-1. Os 2 casos aparecem como PENDENTE e passam a "ok" sozinhos quando a correção entrar.
 
 **P0-6 · Validação externa dos cálculos**
 - **Problema:** responsabilidade técnica. Os cálculos nunca foram conferidos por um engenheiro independente.

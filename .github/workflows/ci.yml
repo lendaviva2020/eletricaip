@@ -86,8 +86,33 @@ jobs:
           bunx playwright test tests/e2e/05-security-barrier-and-fleet.spec.ts
           kill $SERVER_PID || true
 
+  rls-postgres:
+    # P0-5: aplica TODAS as migrations num Postgres 17 descartável e testa o
+    # isolamento entre empresas com usuários reais (sem mocks, sem banco real).
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Suíte de RLS
+        env:
+          RLS_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+        run: scripts/rls/run-rls-tests.sh
+
   deploy-vercel:
-    needs: [quality, e2e-browser]
+    needs: [quality, e2e-browser, rls-postgres]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:

@@ -1758,3 +1758,26 @@ O banco real está desligado; os itens de banco/CI da Fase 1 (G-3 testes de RLS 
 - **Servidor** (`createProject` com `board` opcional, Zod): o diagrama é montado ANTES de gravar (dado inválido não deixa projeto pela metade) e vai no snapshot inicial; sem `board`, o projeto nasce vazio como antes.
 - **Carregamento**: o workspace descartava diagrama sem equipamentos — perdia folha, carimbo e rede. Agora `diagramDocHasContent` carrega também quando há `metadata.drawing`/`metadata.network`.
 - Testes: `new-board-onboarding.test.ts` (10). O E2E da criação exige backend/login e fica para o ambiente de pilotos.
+
+### Testes de RLS contra Postgres real (2026-12-18, 46ª rodada — P0-5)
+
+- **Suíte** (`scripts/rls/run-rls-tests.sh` + `supabase/tests/rls/`): aplica as 93 migrations num Postgres DESCARTÁVEL, sobre stubs do Supabase (`supabase-stubs.sql`: papéis, `auth.uid()` pela claim `sub`, storage, realtime e as extensões `pgcrypto`, `uuid-ossp` e `vector`). Depois testa com usuários reais (`SET ROLE authenticated` + `rls_test.login`), não com mocks.
+  - Local: sobe um Postgres temporário com `/usr/lib/postgresql/*/bin`.
+  - CI: job `rls-postgres` (serviço `pgvector/pgvector:pg17`). O `deploy-vercel` depende dele.
+  - O script APAGA e recria o banco `rls_suite`: nunca aponte `RLS_DATABASE_URL` para um banco real.
+- **Casos** (`10_tenant_isolation.sql`):
+  - Empresas A e B, cobrindo `tenants`, `projects`, `diagrams`, `project_versions`, `tenant_memberships`, `subscriptions`, `audit_logs` e `invites`.
+  - Leitura e escrita cruzadas.
+  - Plano e `stripe_*` protegidos.
+  - Visualizador sem acesso a assinatura e convites, e sem autopromoção.
+  - Visitante (anon) não lê nada.
+  - Controles positivos (o dono enxerga e altera o que é seu, desfeito por subtransação).
+  - Conferência final como superusuário.
+  - Resultado: 48 ok, 0 furos entre empresas.
+- **Defeito RLS-01 (pendente de migration, depois de P0-1)**:
+  - As policies de INSERT, UPDATE e DELETE de `tenant_memberships` fazem `EXISTS (SELECT … FROM tenant_memberships …)` dentro da própria policy. O Postgres recusa com 42P17 (recursão infinita).
+  - Efeito: fail-closed (ninguém invade), mas `removeMember` e `updateMemberRole` (tela Equipe) falham para TODOS.
+  - Confirmado nas policies de produção.
+  - Correção sugerida: trocar o `EXISTS` por uma função `SECURITY DEFINER` (como `get_user_role()`).
+  - A suíte marca esses casos como `PENDENTE - … (RLS-01)` (`rls_test.expect_allowed` com defeito), sem derrubar o CI. Viram `ok` sozinhos quando a correção entrar.
+- Ajudantes (`01_helpers.sql`): `expect_count`, `expect_blocked` (erro inesperado vira FALHA), `expect_privilege_denied` e `expect_allowed`. O runner falha com qualquer `FALHA`, erro de SQL ou zero verificações.
