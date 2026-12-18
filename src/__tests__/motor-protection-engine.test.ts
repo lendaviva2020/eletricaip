@@ -13,7 +13,7 @@ import {
   type MotorStepInputs,
 } from "@/lib/simulation/motor-protection-engine";
 import { assignPlcIo, buildMotorFleet, defaultBreakerFor } from "@/lib/simulation/motor-fleet";
-import { buildMccDemoDiagram, MCC_DEMO_MOTORS } from "@/lib/simulation/mcc-demo-plant";
+import { buildMccDemoDiagram, MCC_DEMO_MOTORS } from "./fixtures/mcc-test-plant";
 import { computeCircuitEnergization } from "@/lib/diagram/electrical-simulation";
 
 const cfg: MotorDriveConfig = {

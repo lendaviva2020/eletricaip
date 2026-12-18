@@ -15,12 +15,9 @@ import { useProjectStore } from "@/lib/project-store";
 import { useEditorStore } from "@/lib/editor/store";
 import { WatchTable } from "@/components/simulation/watch-table";
 import { ScadaEngine, type Alarm, type AlarmRule } from "@/lib/simulation/scada-engine";
-import { PlantSimPanel } from "@/components/plant-sim-panel";
 import { UnifilarLadderBridgePanel } from "@/components/simulation/unifilar-ladder-bridge-panel";
 import { TestScenariosPanel } from "@/components/simulation/test-scenarios-panel";
 import { ElectricalStudyPanel } from "@/components/simulation/electrical-study-panel";
-import { usePlantStore } from "@/lib/simulation/plant-store";
-import { plantTags } from "@/lib/simulation/plant-engine";
 import { useRuntimeStore, useUnifiedProjectStore } from "@/lib/model";
 import { cn } from "@/lib/utils";
 import { isDocumentHidden } from "@/lib/utils/visibility";
@@ -51,41 +48,10 @@ export function SimCanvas() {
   const engineRef = useRef<ScadaEngine | null>(null);
   const notifiedAlarmsRef = useRef<Set<string>>(new Set());
 
-  const alarmRules: AlarmRule[] = useMemo(
-    () => [
-      {
-        tagName: "TEMP_M01",
-        priority: "HIGH",
-        message: "Temperatura do motor M-01 acima do limite (90°C)",
-        condition: (v) => Number(v) > 90,
-      },
-      {
-        tagName: "TANQUE_NIVEL",
-        priority: "MEDIUM",
-        message: "Nivel do tanque abaixo de 20%",
-        condition: (v) => Number(v) < 20,
-      },
-      {
-        tagName: "PRESSAO_PT01",
-        priority: "CRITICAL",
-        message: "Pressao critica no reator R-401",
-        condition: (v) => Number(v) > 10,
-      },
-      {
-        tagName: "ESTOP",
-        priority: "CRITICAL",
-        message: "Parada de emergencia acionada",
-        condition: (v) => v === true || v === 1,
-      },
-      {
-        tagName: "VIBRACAO_M03",
-        priority: "LOW",
-        message: "Vibracao M-03 acima do baseline",
-        condition: (v) => Number(v) > 7,
-      },
-    ],
-    [],
-  );
+  // Nenhuma regra de alarme inventada (motor "M-01", reator "R-401"…): os
+  // alarmes do projeto são os configurados pelo usuário e aparecem na aba
+  // Alarmes. Aqui o motor só existe para quando houver regras do projeto.
+  const alarmRules: AlarmRule[] = useMemo(() => [], []);
 
   useEffect(() => {
     const engine = new ScadaEngine(alarmRules);
@@ -142,16 +108,7 @@ export function SimCanvas() {
         flatProject[k] = { value: v };
       });
 
-      // Planta simulada: quando o tick está rodando, as tags derivadas do
-      // plant-engine alimentam alarmes e gráficos (valores simulados reais,
-      // não senoides de fallback).
-      const plantSnap = usePlantStore.getState();
-      const plantActive = plantSnap.ticking;
       const merged = { ...flatCanonical, ...flatEditor, ...flatProject };
-      if (plantActive) {
-        const pt = plantTags(plantSnap.plant);
-        for (const [k, v] of Object.entries(pt)) merged[k] = { value: v };
-      }
       engineRef.current?.evaluate(merged);
 
       // 1. Gather live values from canonical bindings first, then legacy stores
@@ -194,18 +151,6 @@ export function SimCanvas() {
         else if (name === "TANQUE_NIVEL" || name === "NIVEL") level = Number(tag.value);
         else if (name === "VALVE_OPEN" || name === "POS") valve = tag.value ? 100 : 0;
       });
-
-      // Planta simulada ativa: M01 alimenta os gráficos (derivado do motor).
-      if (plantActive) {
-        const pt = plantTags(plantSnap.plant);
-        if (pt["M01_RUN"]) {
-          speed = Number(pt["M01_SPEED"]);
-          current = Number(pt["M01_CURRENT"]);
-        } else {
-          speed = 0;
-          current = 0;
-        }
-      }
 
       setDataPoints((prev) => {
         const next = [...prev];
@@ -405,14 +350,9 @@ export function SimCanvas() {
           ["Taxa de Scan", "50 ms"],
           ["Visualização", paused ? "Pausada" : "Tempo Real"],
           ["Amostras", `${dataPoints.length} pts`],
-          ["Qualidade", isLive ? "100% Excelente" : "Sem Sinal"],
+          ["Sinal", isLive ? "Com dados" : "Sem sinal"],
         ]}
       />
-
-      {/* PLANTA SIMULADA 8M+2EX */}
-      <div className="mt-4">
-        <PlantSimPanel />
-      </div>
 
       {/* TEST SCENARIOS */}
       <div className="mt-4">

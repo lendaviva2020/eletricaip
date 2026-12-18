@@ -381,7 +381,7 @@ export function EquipmentInspectorDrawer() {
           <dl className="grid grid-cols-2 gap-2 font-mono">
             <Cell
               label={tr("scada2.faceplate.voltage")}
-              value={fmtOrDash(eq.nominal?.voltageV ?? (isDemo ? eq.voltageV : undefined), " V", 0)}
+              value={fmtOrDash(eq.nominal?.voltageV, " V", 0)}
             />
             <Cell
               label={tr("scada2.faceplate.current")}
@@ -395,11 +395,7 @@ export function EquipmentInspectorDrawer() {
             />
             <Cell
               label={tr("scada2.faceplate.pf")}
-              value={fmtOrDash(
-                eq.nominal?.powerFactor ?? (isDemo ? eq.powerFactor : undefined),
-                "",
-                2,
-              )}
+              value={fmtOrDash(eq.nominal?.powerFactor, "", 2)}
             />
             {typeof eq.flowRateM3h === "number" && (
               <Cell

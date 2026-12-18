@@ -18,7 +18,6 @@ import {
   Play,
   Hammer,
   Bug,
-  FolderOpen,
   ArrowClockwise,
   CheckCircle,
   WarningCircle,
@@ -42,7 +41,6 @@ export const EngineeringStudio: React.FC<EngineeringStudioProps> = ({ projectId 
     compileProject,
     isCompiling,
     compilationResult,
-    loadSampleProject,
     validateProjectIntegrity,
     isDirty,
     persistenceState,
@@ -138,15 +136,6 @@ export const EngineeringStudio: React.FC<EngineeringStudioProps> = ({ projectId 
             <span className="whitespace-nowrap">
               {persistenceState === "saving" ? "Salvando..." : isDirty ? "Salvar *" : "Salvo"}
             </span>
-          </button>
-
-          <button
-            onClick={loadSampleProject}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium bg-zinc-800 hover:bg-zinc-700 text-zinc-200 transition-colors border border-zinc-700"
-            title="Recarregar Estação Exemplo Completa (Tanque, Bomba, E-STOP, SFC, ST, IHM)"
-          >
-            <FolderOpen className="w-4 h-4 text-cyan-400 shrink-0" />
-            <span className="hidden sm:inline whitespace-nowrap">Carregar exemplo</span>
           </button>
 
           <button

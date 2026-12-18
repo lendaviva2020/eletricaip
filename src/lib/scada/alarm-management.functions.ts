@@ -13,7 +13,6 @@ import { z } from "zod";
 import type { TablesInsert } from "@/integrations/supabase/types";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { requireSupabaseAuth, type AuthContext } from "@/integrations/supabase/auth-middleware";
-import { DEMO_ETE_PROJECT_ID } from "./demo-ete-seed";
 import { authorizeProjectAccess } from "./scada.functions";
 import { rowToAlarm, type AlarmHistoryRow } from "./scada-persistence-model";
 import {
@@ -95,8 +94,6 @@ export const loadAlarmPointSettings = createServerFn({ method: "POST" })
       context,
     }): Promise<{ available: boolean; settings: AlarmPointSetting[]; role: string | null }> => {
       const ctx = context as unknown as AuthContext;
-      if (data.projectId === DEMO_ETE_PROJECT_ID)
-        return { available: true, settings: [], role: "owner" };
       const { role } = await authorizeProjectAccess(ctx, data.projectId);
       const { data: rows, error } = await ctx.supabase
         .from("alarm_point_settings")
@@ -180,10 +177,6 @@ export const updateAlarmPoint = createServerFn({ method: "POST" })
   .inputValidator((input: unknown) => UpdateAlarmPointSchema.parse(input))
   .handler(async ({ data, context }): Promise<{ setting: AlarmPointSetting }> => {
     const ctx = context as unknown as AuthContext;
-    if (data.projectId === DEMO_ETE_PROJECT_ID)
-      throw new Response("Projeto de demonstração: alterações ficam só nesta tela.", {
-        status: 400,
-      });
     const { tenantId, role } = await authorizeProjectAccess(ctx, data.projectId, {
       requireWrite: true,
     });
@@ -288,7 +281,6 @@ export const loadAlarmKpis = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }): Promise<{ kpis: AlarmKpis; truncated: boolean } | null> => {
     const ctx = context as unknown as AuthContext;
-    if (data.projectId === DEMO_ETE_PROJECT_ID) return null;
     await authorizeProjectAccess(ctx, data.projectId);
     const now = Date.now();
     const from = now - data.hours * 3_600_000;

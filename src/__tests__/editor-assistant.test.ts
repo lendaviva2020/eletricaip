@@ -124,7 +124,7 @@ describe("prompt do assistente", () => {
   });
 });
 
-import { buildMccDemoDiagram } from "@/lib/simulation/mcc-demo-plant";
+import { buildMccDemoDiagram } from "./fixtures/mcc-test-plant";
 import { runDiagramDiagnostics } from "@/lib/diagram/multifilar";
 import { applyCommand } from "@/lib/diagram/commands";
 import { buildDiagramValueCommand } from "@/lib/ai/editor-actions";

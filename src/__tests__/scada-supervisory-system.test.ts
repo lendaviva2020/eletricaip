@@ -3,23 +3,28 @@
 
 import { describe, it, expect, beforeEach } from "vitest";
 import { useScadaStore } from "@/lib/scada/scada-store";
+import { loadEteTestPlant } from "./fixtures/ete-test-plant";
 
 describe("SCADA SUPERVISÓRIO — Core Architecture & State Engine", () => {
   beforeEach(() => {
-    // Reset store to known fresh state
-    const state = useScadaStore.getState();
-    state.resetToInitialState();
+    // Planta de TESTE carregada como um projeto (o app não traz planta pronta).
+    loadEteTestPlant();
   });
 
-  it("1. Initializes with high-fidelity KPIs matching reference image", () => {
+  it("1. Sem projeto, o supervisório começa VAZIO (nenhum KPI, tag ou alarme inventado)", () => {
+    useScadaStore.getState().resetToInitialState();
     const state = useScadaStore.getState();
 
     expect(state.activeView).toBe("overview");
-    expect(state.totalFlowM3h).toBeCloseTo(182.7, 1);
-    expect(state.totalPowerKw).toBeCloseTo(248.5, 1);
-    expect(state.powerFactor).toBeCloseTo(0.94, 2);
-    expect(state.systemEfficiencyPct).toBeCloseTo(96.4, 1);
-    expect(state.warningAlarmsCount).toBeGreaterThanOrEqual(1);
+    expect(state.currentProjectId).toBeNull();
+    expect(state.totalFlowM3h).toBe(0);
+    expect(state.totalPowerKw).toBe(0);
+    expect(state.powerFactor).toBe(0);
+    expect(state.systemEfficiencyPct).toBe(0);
+    expect(Object.keys(state.equipments)).toHaveLength(0);
+    expect(Object.keys(state.tags)).toHaveLength(0);
+    expect(state.alarms).toHaveLength(0);
+    expect(state.gatewayStatus.opcua.status).toBe("DISCONNECTED");
     expect(state.isSimulationMode).toBe(true);
   });
 
@@ -144,17 +149,12 @@ describe("SCADA SUPERVISÓRIO — Core Architecture & State Engine", () => {
     }
   });
 
-  it("7. Industrial Gateways: Connects OPC UA, Modbus TCP and MQTT", () => {
+  it("7. Sem driver configurado, nenhum gateway aparece como conectado", () => {
     const gateway = useScadaStore.getState().gatewayStatus;
 
-    expect(gateway.opcua.status).toBe("CONNECTED");
-    expect(gateway.opcua.endpoint).toContain("opc.tcp://");
-
-    expect(gateway.modbus.status).toBe("CONNECTED");
-    expect(gateway.modbus.holdingRegisters).toBeGreaterThan(0);
-
-    expect(gateway.mqtt.status).toBe("CONNECTED");
-    expect(gateway.mqtt.clientId).toBe("SCADA_SUPERVISORY_01");
+    expect(gateway.opcua.status).toBe("DISCONNECTED");
+    expect(gateway.modbus.status).toBe("DISCONNECTED");
+    expect(gateway.mqtt.status).toBe("DISCONNECTED");
   });
 
   it("8. Industrial Density & Equipment Registry: contains all process & electrical assets", () => {

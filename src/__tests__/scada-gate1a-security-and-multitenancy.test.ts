@@ -4,17 +4,12 @@
 
 import { describe, it, expect, beforeEach } from "vitest";
 import { useScadaStore } from "@/lib/scada/scada-store";
-import {
-  DEMO_ETE_PROJECT_ID,
-  DEMO_ETE_PROJECT_NAME,
-  DEMO_ETE_TENANT_ID,
-  isDemoProjectId,
-} from "@/lib/scada/demo-ete-seed";
+import { loadEteTestPlant } from "./fixtures/ete-test-plant";
 import type { SafetyActionLevel } from "@/lib/scada/types";
 
 describe("GATE 1A — RSK-P0-01: Segurança do E-STOP e Limites Normativos (NR-10 / NR-12)", () => {
   beforeEach(() => {
-    useScadaStore.getState().resetToInitialState();
+    loadEteTestPlant();
   });
 
   it("1. Distingue formalmente os 4 níveis de parada operacional e de segurança", () => {
@@ -298,22 +293,19 @@ describe("GATE 1A — RSK-P0-02: Contexto de Projeto e Multi-Tenancy (IEC 62443)
     expect(stateAfterSwitch.equipments["P-01"]).toBeUndefined();
   });
 
-  it("Cenário F — Demonstração isolada: Planta ETE identificada formalmente como SIMULATED", () => {
-    expect(isDemoProjectId(DEMO_ETE_PROJECT_ID)).toBe(true);
-    expect(isDemoProjectId("normal-project-uuid")).toBe(false);
-
+  it("Cenário F — projeto local de desenvolvimento abre VAZIO (sem planta pronta)", () => {
     useScadaStore.getState().setProjectContext({
-      projectId: DEMO_ETE_PROJECT_ID,
-      tenantId: DEMO_ETE_TENANT_ID,
-      projectName: DEMO_ETE_PROJECT_NAME,
+      projectId: "00000000-0000-4000-8000-0000000000cc",
+      tenantId: "local-dev-tenant",
+      projectName: "Projeto local",
       isDemo: true,
     });
 
-    const demoState = useScadaStore.getState();
-    expect(demoState.isDemoProject).toBe(true);
-    expect(demoState.currentProjectId).toBe(DEMO_ETE_PROJECT_ID);
-    expect(demoState.equipments["P-01"]).toBeDefined();
-    expect(demoState.tags["ETE.P01.FLOW"]).toBeDefined();
-    expect(demoState.tags["ETE.P01.FLOW"].driver).toBe("SIMULATION");
+    const localState = useScadaStore.getState();
+    expect(localState.isDemoProject).toBe(true);
+    expect(Object.keys(localState.equipments)).toHaveLength(0);
+    expect(Object.keys(localState.tags)).toHaveLength(0);
+    expect(localState.alarms).toHaveLength(0);
+    expect(localState.totalFlowM3h).toBe(0);
   });
 });

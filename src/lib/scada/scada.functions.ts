@@ -7,7 +7,6 @@ import crypto from "node:crypto";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { AuthContext } from "@/integrations/supabase/auth-middleware";
 import type { Json } from "@/integrations/supabase/types";
-import { DEMO_ETE_PROJECT_ID, DEMO_ETE_PROJECT_NAME, DEMO_ETE_TENANT_ID } from "./demo-ete-seed";
 import type {
   HistoricalSample,
   HistorianAggregateResult,
@@ -54,9 +53,6 @@ export interface AccessibleScadaProjectItem {
   updatedAt: string;
 }
 
-// In-memory ring buffer for demo plant isolation
-const demoHistoricalSamples: HistoricalSample[] = [];
-
 /**
  * Validates whether the authenticated user has access to the specified project.
  * Enforces multi-tenant isolation and rejects read-only `viewer` mutations when requireWrite is set.
@@ -69,10 +65,6 @@ export async function authorizeProjectAccess(
   const { supabase, userId } = authCtx;
   if (!userId) {
     throw new Error("UNAUTHORIZED: Autenticação obrigatória para acessar o SCADA.");
-  }
-
-  if (projectId === DEMO_ETE_PROJECT_ID) {
-    return { tenantId: DEMO_ETE_TENANT_ID, projectName: DEMO_ETE_PROJECT_NAME, role: "owner" };
   }
 
   const { data: project, error: pErr } = await supabase
@@ -147,23 +139,6 @@ export const resolveScadaProjectContext = createServerFn({ method: "POST" })
 
     if (!userId) {
       throw new Error("UNAUTHORIZED: Autenticação obrigatória para acessar o SCADA.");
-    }
-
-    // Special case: Explicit ETE Demonstration Project (Virtual simulation only)
-    if (data.projectId === DEMO_ETE_PROJECT_ID) {
-      return {
-        project: {
-          id: DEMO_ETE_PROJECT_ID,
-          name: DEMO_ETE_PROJECT_NAME,
-          description: "Planta de demonstração de processo industrial (simulação isolada)",
-          tenantId: DEMO_ETE_TENANT_ID,
-          status: "demo",
-          updatedAt: new Date().toISOString(),
-        },
-        diagramId: null,
-        version: 1,
-        isDemo: true,
-      };
     }
 
     // 1. Fetch project from Supabase with RLS context
@@ -314,26 +289,6 @@ export const ingestTagSamplesBatch = createServerFn({ method: "POST" })
       return { inserted: 0, success: true };
     }
 
-    // Demo plant buffer isolation
-    if (data.projectId === DEMO_ETE_PROJECT_ID) {
-      for (const s of data.samples) {
-        demoHistoricalSamples.push({
-          projectId: data.projectId,
-          tagName: s.tagName,
-          value: s.value,
-          quality: s.quality as TagQuality,
-          source: s.source === "IOT" ? "IMPORTED" : s.source,
-          sampledAt:
-            typeof s.sampledAt === "number" ? s.sampledAt : new Date(s.sampledAt).getTime(),
-          receivedAt: Date.now(),
-        });
-      }
-      if (demoHistoricalSamples.length > 5000) {
-        demoHistoricalSamples.splice(0, demoHistoricalSamples.length - 5000);
-      }
-      return { inserted: data.samples.length, success: true };
-    }
-
     const { supabase } = authCtx;
     const rows = data.samples.map((s) => ({
       project_id: data.projectId,
@@ -395,20 +350,7 @@ export const queryHistorianRange = createServerFn({ method: "POST" })
       sampled_at: string;
     }> = [];
 
-    if (data.projectId === DEMO_ETE_PROJECT_ID) {
-      rawRows = demoHistoricalSamples
-        .filter((s) => {
-          const t = typeof s.sampledAt === "number" ? s.sampledAt : new Date(s.sampledAt).getTime();
-          const matchesTag = data.tagNames.length === 0 || data.tagNames.includes(s.tagName);
-          return matchesTag && t >= startEpoch && t <= endEpoch;
-        })
-        .map((s) => ({
-          tag_name: s.tagName,
-          value: s.value,
-          quality: s.quality,
-          sampled_at: new Date(s.sampledAt).toISOString(),
-        }));
-    } else {
+    {
       const { supabase } = authCtx;
       let query = supabase
         .from("tag_samples")
@@ -549,10 +491,6 @@ export const saveProjectAlarmConfigs = createServerFn({ method: "POST" })
     const authCtx = context as unknown as AuthContext;
     await authorizeProjectAccess(authCtx, data.projectId, { requireWrite: true });
 
-    if (data.projectId === DEMO_ETE_PROJECT_ID) {
-      return { success: true, count: data.configs.length };
-    }
-
     const { supabase } = authCtx;
     for (const c of data.configs) {
       const cat = c.alarmClass.toLowerCase();
@@ -625,11 +563,6 @@ export const recordScadaAuditEvent = createServerFn({ method: "POST" })
       requireWrite: true,
     });
 
-    if (data.projectId === DEMO_ETE_PROJECT_ID) {
-      const mockHash = crypto.createHash("sha256").update(JSON.stringify(data)).digest("hex");
-      return { success: true, chainHash: mockHash };
-    }
-
     // audit_logs não aceita INSERT do cliente: o servidor grava (service role).
     const { appendAuditEntries } = await import("./audit-append.server");
     const { lastHash: chainHash } = await appendAuditEntries(tenantId, authCtx.userId, [
@@ -659,14 +592,6 @@ export const verifyProjectAuditChain = createServerFn({ method: "POST" })
   .handler(async ({ data, context }): Promise<AuditVerificationResult> => {
     const authCtx = context as unknown as AuthContext;
     const { tenantId } = await authorizeProjectAccess(authCtx, data.projectId);
-
-    if (data.projectId === DEMO_ETE_PROJECT_ID) {
-      return {
-        isValid: true,
-        totalRecordsChecked: 4,
-        status: "VALID",
-      };
-    }
 
     const { supabase } = authCtx;
     const { data: logs, error } = await supabase

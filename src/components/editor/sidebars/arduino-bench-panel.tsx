@@ -38,8 +38,6 @@ import { useProjectStore } from "@/lib/project-store";
 import { BenchTrend } from "./bench-trend";
 import { isPhysicalActuationEnabled } from "@/lib/safety/physical-control";
 
-type Source = "diagram" | "example";
-
 function downloadText(name: string, text: string) {
   const url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
   const a = document.createElement("a");
@@ -55,7 +53,6 @@ const BENCH_HUB_PUBLISH_MS = 1_000;
 export function ArduinoBenchPanel() {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
-  const [source, setSource] = useState<Source>("diagram");
   const [armed, setArmed] = useState(false);
   const [confirmPin, setConfirmPin] = useState<number | null>(null);
   const [cloudOn, setCloudOn] = useState(false);
@@ -68,11 +65,12 @@ export function ArduinoBenchPanel() {
   const cloudAvailable = !isDemoProject(projectId);
 
   const mapping = useMemo(() => benchConfigFromDiagram(doc), [doc]);
-  const config: BenchConfig =
-    source === "diagram" && mapping && mapping.config.outputs.length > 0
-      ? mapping.config
-      : DEFAULT_BENCH_CONFIG;
-  const usingExample = config === DEFAULT_BENCH_CONFIG;
+  // Sem bancada de exemplo: os pinos vêm dos contatores do PRÓPRIO unifilar.
+  // Sem contator no diagrama, o painel só orienta (a configuração interna
+  // abaixo existe para os hooks, mas nenhum controle é exibido).
+  const hasDiagramBench = Boolean(mapping && mapping.config.outputs.length > 0);
+  const config: BenchConfig = hasDiagramBench && mapping ? mapping.config : DEFAULT_BENCH_CONFIG;
+  const usingExample = !hasDiagramBench;
   const audit = useMemo(() => auditBenchConfig(config), [config]);
   const bench = useArduinoSerial(config);
   const connected = bench.status === "connected";
@@ -182,263 +180,265 @@ export function ArduinoBenchPanel() {
             </p>
           )}
 
-          <div className="flex flex-wrap items-center gap-1.5">
-            <label className="sr-only" htmlFor="bench-source">
-              {t("bench.source")}
-            </label>
-            <select
-              id="bench-source"
-              value={source}
-              onChange={(e) => setSource(e.target.value === "example" ? "example" : "diagram")}
-              disabled={connected}
-              className="h-7 rounded border border-border bg-background px-1.5"
-            >
-              <option value="diagram">{t("bench.sourceDiagram")}</option>
-              <option value="example">{t("bench.sourceExample")}</option>
-            </select>
-            <button
-              type="button"
-              onClick={() => downloadText("eletricai_uno.ino", generateUnoFirmware(config))}
-              className="inline-flex h-7 items-center gap-1 rounded border border-border px-2 hover:bg-muted"
-            >
-              <DownloadSimple size={12} />
-              {t("bench.downloadFirmware")}
-            </button>
-          </div>
-          {source === "diagram" && usingExample && (
-            <p className="text-muted-foreground">{t("bench.noContactors")}</p>
-          )}
-          {mapping && mapping.skipped.length > 0 && source === "diagram" && (
-            <p className="text-amber-600">
-              {t("bench.skipped", { list: mapping.skipped.join(", ") })}
+          {usingExample ? (
+            <p className="text-muted-foreground" data-testid="bench-no-contactors">
+              {t("bench.noContactors")}
             </p>
-          )}
-          {audit.map((a) => (
-            <p key={a} className="text-amber-600">
-              {a}
-            </p>
-          ))}
-
-          <div className="flex flex-wrap gap-1.5">
-            {connected || bench.status === "connecting" ? (
-              <button
-                type="button"
-                onClick={() => void bench.disconnect()}
-                className="h-7 rounded border border-border px-2 hover:bg-muted"
-              >
-                {t("bench.disconnect")}
-              </button>
-            ) : (
-              <button
-                type="button"
-                disabled={!bench.support.supported}
-                onClick={() => void bench.connect()}
-                className="h-7 rounded bg-primary px-2 font-semibold text-primary-foreground disabled:opacity-50"
-              >
-                {t("bench.connect")}
-              </button>
-            )}
-            {connected && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => void bench.allOff()}
-                  className="h-7 rounded border border-red-500/60 px-2 font-semibold text-red-600 hover:bg-red-500/10"
-                >
-                  {t("bench.allOff")}
-                </button>
-                <button
-                  type="button"
-                  disabled={bench.live.estop}
-                  title={bench.live.estop ? t("bench.resetBlocked") : undefined}
-                  onClick={() => void bench.resetEstop()}
-                  className="h-7 rounded border border-border px-2 hover:bg-muted disabled:opacity-50"
-                >
-                  {t("bench.reset")}
-                </button>
-              </>
-            )}
-          </div>
-
-          {bench.lastError && <p className="text-red-600">{bench.lastError}</p>}
-
-          {connected && (
+          ) : (
             <>
-              <div className="flex items-center justify-between rounded border border-border p-1.5">
-                <span>
-                  {bench.firmware} · {bench.portLabel}
-                </span>
-                <span
-                  className={
-                    bench.live.estop ? "font-bold text-red-600" : "font-semibold text-emerald-600"
-                  }
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => downloadText("eletricai_uno.ino", generateUnoFirmware(config))}
+                  className="inline-flex h-7 items-center gap-1 rounded border border-border px-2 hover:bg-muted"
                 >
-                  {bench.live.estop ? t("bench.estopActive") : t("bench.estopOk")}
-                </span>
+                  <DownloadSimple size={12} />
+                  {t("bench.downloadFirmware")}
+                </button>
               </div>
-              {firmwareMismatch && <p className="text-red-600">{t("bench.firmwareMismatch")}</p>}
-              {bench.badFrames > 0 && (
-                <p className="text-muted-foreground">
-                  {t("bench.badFrames", { n: bench.badFrames })}
+              {mapping && mapping.skipped.length > 0 && (
+                <p className="text-amber-600">
+                  {t("bench.skipped", { list: mapping.skipped.join(", ") })}
                 </p>
               )}
-
-              {!isPhysicalActuationEnabled() && (
-                <p
-                  role="status"
-                  className="rounded border border-amber-500/50 bg-amber-500/10 p-1.5 text-amber-700 dark:text-amber-300"
-                >
-                  {t("bench.actuationDisabled")}
+              {audit.map((a) => (
+                <p key={a} className="text-amber-600">
+                  {a}
                 </p>
-              )}
-              <label className="flex items-center justify-between gap-2 rounded border border-border p-1.5">
-                <span>
-                  <span className="font-semibold">{t("bench.arm")}</span>
-                  <span className="block text-muted-foreground">{t("bench.armHint")}</span>
-                </span>
-                <Switch checked={armed} onCheckedChange={setArmed} aria-label={t("bench.arm")} />
-              </label>
+              ))}
 
-              <div>
-                <div className="mb-1 font-semibold">{t("bench.outputs")}</div>
-                <ul className="space-y-1">
-                  {config.outputs.map((o) => {
-                    const on = bench.outputOn(o.pin);
-                    const blocking = bench.guard(o.pin, true, armed).blocking;
-                    return (
-                      <li key={o.pin} className="rounded border border-border p-1.5">
-                        <div className="flex items-center gap-1.5">
-                          <span
-                            aria-hidden
-                            className={`h-2.5 w-2.5 rounded-full ${on ? "bg-emerald-500" : "bg-zinc-400"}`}
-                          />
-                          <span className="flex-1 truncate">
-                            D{o.pin} · {o.label}
-                          </span>
-                          <span className="sr-only">{on ? t("bench.on") : t("bench.off")}</span>
-                          {on ? (
-                            <button
-                              type="button"
-                              onClick={() => void run(o.pin, false)}
-                              className="h-6 rounded border border-border px-2 hover:bg-muted"
-                            >
-                              {t("bench.turnOff")}
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              disabled={blocking.length > 0}
-                              onClick={() => requestOn(o.pin)}
-                              className="h-6 rounded bg-emerald-600 px-2 font-semibold text-white disabled:opacity-40"
-                            >
-                              {t("bench.turnOn")}
-                            </button>
-                          )}
-                        </div>
-                        {!on && blocking.length > 0 && (
-                          <p className="mt-0.5 text-[10px] text-muted-foreground">
-                            {blocking[0]?.message}
-                          </p>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
-
-              {config.inputs.length > 0 && (
-                <div>
-                  <div className="mb-1 font-semibold">{t("bench.inputs")}</div>
-                  <ul className="grid grid-cols-2 gap-1">
-                    {config.inputs.map((i) => {
-                      const active = bench.inputActive(i.pin);
-                      return (
-                        <li key={i.pin} className="rounded border border-border p-1">
-                          D{i.pin} · {i.label}:{" "}
-                          <span
-                            className={active ? "font-semibold text-emerald-600" : "text-zinc-500"}
-                          >
-                            {i.role === "breaker_aux"
-                              ? active
-                                ? t("bench.closed")
-                                : t("bench.open")
-                              : active
-                                ? t("bench.on")
-                                : t("bench.off")}
-                          </span>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </div>
-              )}
-
-              {bench.readings.length > 0 && (
-                <div>
-                  <div className="mb-1 font-semibold">{t("bench.readings")}</div>
-                  <ul className="grid grid-cols-2 gap-1 font-mono">
-                    {bench.readings.map((r) => (
-                      <li key={r.channel} className="rounded border border-border p-1">
-                        <span className="block font-sans text-muted-foreground">
-                          A{r.channel} · {r.label}
-                        </span>
-                        {r.value === null
-                          ? `${r.raw.toFixed(0)} cont.`
-                          : `${r.value.toFixed(2)} ${r.unit}`}
-                        {r.saturated && (
-                          <span className="ml-1 text-red-600">{t("bench.saturated")}</span>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                  <BenchTrend config={config} />
-                </div>
-              )}
-
-              <div className="rounded border border-border p-1.5">
-                <label className="flex items-center justify-between gap-2">
-                  <span className="flex items-center gap-1.5">
-                    <CloudArrowUp size={14} />
-                    <span>
-                      <span className="font-semibold">{t("bench.cloud")}</span>
-                      <span className="block text-muted-foreground">
-                        {cloudAvailable ? t("bench.cloudHint") : t("bench.cloudDemo")}
-                      </span>
-                    </span>
-                  </span>
-                  <Switch
-                    checked={cloudOn && cloudAvailable}
-                    disabled={!cloudAvailable}
-                    onCheckedChange={(v) => {
-                      if (v) cloud.reset();
-                      setCloudOn(v);
-                    }}
-                    aria-label={t("bench.cloud")}
-                  />
-                </label>
-                {cloudAvailable && (cloudOn || cloud.errorCode) && (
-                  <p
-                    className={`mt-1 ${cloud.status === "error" ? "text-red-600" : "text-muted-foreground"}`}
-                    role="status"
+              <div className="flex flex-wrap gap-1.5">
+                {connected || bench.status === "connecting" ? (
+                  <button
+                    type="button"
+                    onClick={() => void bench.disconnect()}
+                    className="h-7 rounded border border-border px-2 hover:bg-muted"
                   >
-                    {cloud.status === "error" && cloud.errorCode
-                      ? t(`bench.cloudErr_${cloud.errorCode}`)
-                      : cloud.status === "waiting"
-                        ? t("bench.cloudWaiting")
-                        : t("bench.cloudSent", {
-                            n: cloud.sentReadings,
-                            time: cloud.lastSentAt
-                              ? new Date(cloud.lastSentAt).toLocaleTimeString()
-                              : "—",
-                          })}
-                  </p>
+                    {t("bench.disconnect")}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={!bench.support.supported}
+                    onClick={() => void bench.connect()}
+                    className="h-7 rounded bg-primary px-2 font-semibold text-primary-foreground disabled:opacity-50"
+                  >
+                    {t("bench.connect")}
+                  </button>
                 )}
-                {cloud.sentReadings > 0 && (
-                  <a href="/realtime" className="mt-1 inline-block text-primary underline">
-                    {t("bench.cloudOpen")}
-                  </a>
+                {connected && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => void bench.allOff()}
+                      className="h-7 rounded border border-red-500/60 px-2 font-semibold text-red-600 hover:bg-red-500/10"
+                    >
+                      {t("bench.allOff")}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={bench.live.estop}
+                      title={bench.live.estop ? t("bench.resetBlocked") : undefined}
+                      onClick={() => void bench.resetEstop()}
+                      className="h-7 rounded border border-border px-2 hover:bg-muted disabled:opacity-50"
+                    >
+                      {t("bench.reset")}
+                    </button>
+                  </>
                 )}
               </div>
+
+              {bench.lastError && <p className="text-red-600">{bench.lastError}</p>}
+
+              {connected && (
+                <>
+                  <div className="flex items-center justify-between rounded border border-border p-1.5">
+                    <span>
+                      {bench.firmware} · {bench.portLabel}
+                    </span>
+                    <span
+                      className={
+                        bench.live.estop
+                          ? "font-bold text-red-600"
+                          : "font-semibold text-emerald-600"
+                      }
+                    >
+                      {bench.live.estop ? t("bench.estopActive") : t("bench.estopOk")}
+                    </span>
+                  </div>
+                  {firmwareMismatch && (
+                    <p className="text-red-600">{t("bench.firmwareMismatch")}</p>
+                  )}
+                  {bench.badFrames > 0 && (
+                    <p className="text-muted-foreground">
+                      {t("bench.badFrames", { n: bench.badFrames })}
+                    </p>
+                  )}
+
+                  {!isPhysicalActuationEnabled() && (
+                    <p
+                      role="status"
+                      className="rounded border border-amber-500/50 bg-amber-500/10 p-1.5 text-amber-700 dark:text-amber-300"
+                    >
+                      {t("bench.actuationDisabled")}
+                    </p>
+                  )}
+                  <label className="flex items-center justify-between gap-2 rounded border border-border p-1.5">
+                    <span>
+                      <span className="font-semibold">{t("bench.arm")}</span>
+                      <span className="block text-muted-foreground">{t("bench.armHint")}</span>
+                    </span>
+                    <Switch
+                      checked={armed}
+                      onCheckedChange={setArmed}
+                      aria-label={t("bench.arm")}
+                    />
+                  </label>
+
+                  <div>
+                    <div className="mb-1 font-semibold">{t("bench.outputs")}</div>
+                    <ul className="space-y-1">
+                      {config.outputs.map((o) => {
+                        const on = bench.outputOn(o.pin);
+                        const blocking = bench.guard(o.pin, true, armed).blocking;
+                        return (
+                          <li key={o.pin} className="rounded border border-border p-1.5">
+                            <div className="flex items-center gap-1.5">
+                              <span
+                                aria-hidden
+                                className={`h-2.5 w-2.5 rounded-full ${on ? "bg-emerald-500" : "bg-zinc-400"}`}
+                              />
+                              <span className="flex-1 truncate">
+                                D{o.pin} · {o.label}
+                              </span>
+                              <span className="sr-only">{on ? t("bench.on") : t("bench.off")}</span>
+                              {on ? (
+                                <button
+                                  type="button"
+                                  onClick={() => void run(o.pin, false)}
+                                  className="h-6 rounded border border-border px-2 hover:bg-muted"
+                                >
+                                  {t("bench.turnOff")}
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  disabled={blocking.length > 0}
+                                  onClick={() => requestOn(o.pin)}
+                                  className="h-6 rounded bg-emerald-600 px-2 font-semibold text-white disabled:opacity-40"
+                                >
+                                  {t("bench.turnOn")}
+                                </button>
+                              )}
+                            </div>
+                            {!on && blocking.length > 0 && (
+                              <p className="mt-0.5 text-[10px] text-muted-foreground">
+                                {blocking[0]?.message}
+                              </p>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+
+                  {config.inputs.length > 0 && (
+                    <div>
+                      <div className="mb-1 font-semibold">{t("bench.inputs")}</div>
+                      <ul className="grid grid-cols-2 gap-1">
+                        {config.inputs.map((i) => {
+                          const active = bench.inputActive(i.pin);
+                          return (
+                            <li key={i.pin} className="rounded border border-border p-1">
+                              D{i.pin} · {i.label}:{" "}
+                              <span
+                                className={
+                                  active ? "font-semibold text-emerald-600" : "text-zinc-500"
+                                }
+                              >
+                                {i.role === "breaker_aux"
+                                  ? active
+                                    ? t("bench.closed")
+                                    : t("bench.open")
+                                  : active
+                                    ? t("bench.on")
+                                    : t("bench.off")}
+                              </span>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+                  )}
+
+                  {bench.readings.length > 0 && (
+                    <div>
+                      <div className="mb-1 font-semibold">{t("bench.readings")}</div>
+                      <ul className="grid grid-cols-2 gap-1 font-mono">
+                        {bench.readings.map((r) => (
+                          <li key={r.channel} className="rounded border border-border p-1">
+                            <span className="block font-sans text-muted-foreground">
+                              A{r.channel} · {r.label}
+                            </span>
+                            {r.value === null
+                              ? `${r.raw.toFixed(0)} cont.`
+                              : `${r.value.toFixed(2)} ${r.unit}`}
+                            {r.saturated && (
+                              <span className="ml-1 text-red-600">{t("bench.saturated")}</span>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                      <BenchTrend config={config} />
+                    </div>
+                  )}
+
+                  <div className="rounded border border-border p-1.5">
+                    <label className="flex items-center justify-between gap-2">
+                      <span className="flex items-center gap-1.5">
+                        <CloudArrowUp size={14} />
+                        <span>
+                          <span className="font-semibold">{t("bench.cloud")}</span>
+                          <span className="block text-muted-foreground">
+                            {cloudAvailable ? t("bench.cloudHint") : t("bench.cloudDemo")}
+                          </span>
+                        </span>
+                      </span>
+                      <Switch
+                        checked={cloudOn && cloudAvailable}
+                        disabled={!cloudAvailable}
+                        onCheckedChange={(v) => {
+                          if (v) cloud.reset();
+                          setCloudOn(v);
+                        }}
+                        aria-label={t("bench.cloud")}
+                      />
+                    </label>
+                    {cloudAvailable && (cloudOn || cloud.errorCode) && (
+                      <p
+                        className={`mt-1 ${cloud.status === "error" ? "text-red-600" : "text-muted-foreground"}`}
+                        role="status"
+                      >
+                        {cloud.status === "error" && cloud.errorCode
+                          ? t(`bench.cloudErr_${cloud.errorCode}`)
+                          : cloud.status === "waiting"
+                            ? t("bench.cloudWaiting")
+                            : t("bench.cloudSent", {
+                                n: cloud.sentReadings,
+                                time: cloud.lastSentAt
+                                  ? new Date(cloud.lastSentAt).toLocaleTimeString()
+                                  : "—",
+                              })}
+                      </p>
+                    )}
+                    {cloud.sentReadings > 0 && (
+                      <a href="/realtime" className="mt-1 inline-block text-primary underline">
+                        {t("bench.cloudOpen")}
+                      </a>
+                    )}
+                  </div>
+                </>
+              )}
             </>
           )}
         </div>

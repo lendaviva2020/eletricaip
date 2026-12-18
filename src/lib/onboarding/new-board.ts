@@ -36,12 +36,8 @@ const optionalText = (max: number) =>
       return t ? t : undefined;
     });
 
-export const BoardTemplateSchema = z.enum(["empty", "example"]);
-export type BoardTemplate = z.infer<typeof BoardTemplateSchema>;
-
 /** Dados pedidos pelo assistente. Tudo opcional, exceto o formato (A3 por padrão). */
 export const NewBoardSetupSchema = z.object({
-  template: BoardTemplateSchema.default("empty"),
   format: DrawingFormatSchema.default("A3"),
   titleBlock: z
     .object({
@@ -56,11 +52,6 @@ export const NewBoardSetupSchema = z.object({
 });
 export type NewBoardSetup = z.input<typeof NewBoardSetupSchema>;
 
-/** Rótulo usado em cada equipamento do exemplo (aparece nas notas do painel). */
-export const EXAMPLE_NOTE = "Exemplo — substitua pelos dados de placa do seu quadro";
-export const EXAMPLE_PAGE_TITLE = "Exemplo — confira e substitua os dados";
-
-/** Data de hoje no formato do carimbo (dd/mm/aaaa). */
 export function titleBlockDate(now: Date): string {
   const dd = String(now.getDate()).padStart(2, "0");
   const mm = String(now.getMonth() + 1).padStart(2, "0");
@@ -76,92 +67,6 @@ function compactTitleBlock(block: TitleBlock): TitleBlock {
   return Object.fromEntries(
     Object.entries(block).filter(([, v]) => typeof v === "string" && v.length > 0),
   ) as TitleBlock;
-}
-
-/** Valores do exemplo (típicos de catálogo), sempre marcados como não confirmados. */
-function exampleParams(kind: NodeKind, extra: Record<string, unknown> = {}): NodeParams {
-  const base: Partial<Record<NodeKind, Record<string, unknown>>> = {
-    breaker: { in_A: 20, curve: "D", poles: 3 },
-    contactor: { in_A: 18, coil_V: 24 },
-    thermal_relay: { in_A: 15.2, trip_class: "10A" },
-    motor: { power_kW: 7.5, voltage_V: 380, startMethod: "DOL" },
-  };
-  const params = { kind, ...(base[kind] ?? {}), ...extra };
-  return { ...markAllUnconfirmed(params), notes: EXAMPLE_NOTE } as NodeParams;
-}
-
-function exampleNodesAndEdges(doc: DiagramDoc): DiagramDoc {
-  const nodes: DiagramNode[] = [];
-  const add = (
-    kind: NodeKind,
-    x: number,
-    y: number,
-    tag: string,
-    extra: Record<string, unknown>,
-  ) => {
-    const n = makeNode({
-      sheet: "unifilar",
-      position: { x, y },
-      label: tag,
-      params: exampleParams(kind, { tag, ...extra }),
-    });
-    nodes.push(n);
-    return n;
-  };
-  const tr = add("transformer", 400, 80, "T1", {
-    kVA: 150,
-    primary_V: 13800,
-    secondary_V: 380,
-    vector: "Dyn11",
-  });
-  const q0 = add("breaker", 400, 200, "Q0", { in_A: 250, curve: "C", poles: 3 });
-  const w1 = add("busbar", 400, 320, "W1", { current_A: 250, voltage_V: 380 });
-  const q2 = add("breaker", 600, 440, "Q2", { in_A: 16, curve: "C", poles: 3 });
-  const load = add("load", 600, 560, "E1", { power_W: 3000, voltage_V: 380, fp: 0.92 });
-
-  const edges = [
-    makeEdge({ sheet: "unifilar", source: tr.id, target: q0.id, kind: "power" }),
-    makeEdge({ sheet: "unifilar", source: q0.id, target: w1.id, kind: "power" }),
-    makeEdge({ sheet: "unifilar", source: w1.id, target: q2.id, kind: "power" }),
-    makeEdge({ sheet: "unifilar", source: q2.id, target: load.id, kind: "power" }),
-  ];
-
-  const withFixed: DiagramDoc = {
-    ...doc,
-    nodes: Object.fromEntries(nodes.map((n) => [n.id, n])),
-    edges: Object.fromEntries(edges.map((e) => [e.id, e])),
-  };
-  // Partida direta completa (Q/K/F/M com próxima tag livre), derivada do barramento.
-  const kit = assignKitTags(
-    withFixed,
-    buildStarterKit(
-      "dol",
-      { x: 240, y: 440 },
-      "unifilar",
-      (kind) => exampleParams(kind) as unknown as Record<string, unknown>,
-    ),
-  );
-  const feederBreaker = kit.nodes[0];
-  return {
-    ...withFixed,
-    nodes: {
-      ...withFixed.nodes,
-      ...Object.fromEntries(kit.nodes.map((n) => [n.id, n])),
-    },
-    edges: {
-      ...withFixed.edges,
-      ...Object.fromEntries(kit.edges.map((e) => [e.id, e])),
-      ...(() => {
-        const e = makeEdge({
-          sheet: "unifilar",
-          source: w1.id,
-          target: feederBreaker.id,
-          kind: "power",
-        });
-        return { [e.id]: e };
-      })(),
-    },
-  };
 }
 
 /**
@@ -197,20 +102,18 @@ export function buildNewBoardDiagram(input: {
             id: DEFAULT_PAGE_ID,
             sheet: "unifilar",
             number: 1,
-            title: setup.template === "example" ? EXAMPLE_PAGE_TITLE : "Diagrama unifilar",
+            title: "Diagrama unifilar",
           },
         ],
         titleBlock,
       },
     },
   });
-  const doc = setup.template === "example" ? exampleNodesAndEdges(base) : base;
-  return DiagramDocSchema.parse(doc);
+  return DiagramDocSchema.parse(base);
 }
 
 /** Estado do formulário do assistente (tudo texto, como vem da tela). */
 export interface BoardFormState {
-  template: BoardTemplate;
   format: z.infer<typeof DrawingFormatSchema>;
   company: string;
   site: string;
@@ -226,7 +129,6 @@ export interface BoardFormState {
 }
 
 export const EMPTY_BOARD_FORM: BoardFormState = {
-  template: "empty",
   format: "A3",
   company: "",
   site: "",
@@ -257,7 +159,6 @@ export function parsePositiveNumber(raw: string): number | undefined {
 export function boardSetupFromForm(form: BoardFormState): NewBoardSetup {
   const scc = parsePositiveNumber(form.utilityScc);
   return {
-    template: form.template,
     format: form.format,
     titleBlock: {
       company: form.company,

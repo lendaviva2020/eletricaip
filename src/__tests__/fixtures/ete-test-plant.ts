@@ -1,13 +1,15 @@
-// SCADA SUPERVISÓRIO — Seed Demonstrativo Isolado da Planta ETE
-// Norma: ISO 13849-1 / IEC 62443 / ISA-101 / ISA-18.2
-// Este arquivo é EXCLUSIVAMENTE para demonstração técnica e nunca deve ser carregado como projeto de cliente real.
+// FIXTURE DE TESTE — planta de efluentes usada para exercitar o motor do
+// SCADA (E-STOP, comandos, alarmes, tags). NÃO faz parte do produto: o app não
+// traz planta pronta, o cliente monta tudo do zero.
 
 import type {
   EquipmentTelemetry,
   ScadaTagDefinition,
   ScadaAlarmItem,
   ScadaAuditLog,
-} from "./types";
+} from "@/lib/scada/types";
+import { useScadaStore } from "@/lib/scada/scada-store";
+import { scadaTagRuntime } from "@/lib/scada/scada-core";
 
 export const DEMO_ETE_PROJECT_ID = "00000000-0000-4000-8000-000000000001";
 export const DEMO_ETE_PROJECT_NAME = "Estação de Tratamento de Efluentes (Demo ETE)";
@@ -971,4 +973,27 @@ export function getDemoEteSeed() {
     alarms: [...DEMO_ETE_ALARMS],
     auditLogs: [...DEMO_ETE_LOGS],
   };
+}
+
+/** Carrega a planta de teste no store (como se viesse de um projeto real). */
+export function loadEteTestPlant(): void {
+  const seed = getDemoEteSeed();
+  useScadaStore.getState().resetToInitialState();
+  scadaTagRuntime.registerTags(Object.values(seed.tags));
+  useScadaStore.setState({
+    currentProjectId: seed.projectId,
+    currentTenantId: seed.tenantId,
+    currentProjectName: seed.projectName,
+    isDemoProject: true,
+    totalFlowM3h: seed.totalFlowM3h,
+    totalPowerKw: seed.totalPowerKw,
+    powerFactor: seed.powerFactor,
+    systemEfficiencyPct: seed.systemEfficiencyPct,
+    criticalAlarmsCount: seed.criticalAlarmsCount,
+    warningAlarmsCount: seed.warningAlarmsCount,
+    equipments: seed.equipments,
+    tags: seed.tags,
+    alarms: seed.alarms,
+    auditLogs: seed.auditLogs,
+  });
 }

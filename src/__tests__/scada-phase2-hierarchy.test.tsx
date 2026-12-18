@@ -18,7 +18,6 @@ import { EquipmentInspectorDrawer } from "@/components/scada/equipment-inspector
 import { ScadaOverviewView } from "@/components/scada/views/scada-overview-view";
 import { canonicalToScadaTelemetry } from "@/lib/scada/canonical-bridge";
 import { CanonicalEquipmentSchema } from "@/lib/model/unified-schema";
-import { DEMO_ETE_EQUIPMENTS } from "@/lib/scada/demo-ete-seed";
 import { useScadaStore } from "@/lib/scada/scada-store";
 import type { EquipmentTelemetry, ScadaAlarmItem, ScadaTagDefinition } from "@/lib/scada/types";
 
@@ -121,13 +120,6 @@ describe("áreas pela designação =planta+local", () => {
     const t = canonicalToScadaTelemetry(ce);
     expect(t.location).toBe("MOEGAscript");
     expect(t.designation).toBe("=FAB+MOEGAscript-M1");
-  });
-
-  it("toda a planta de demonstração tem área definida", () => {
-    for (const e of Object.values(DEMO_ETE_EQUIPMENTS)) {
-      expect(e.location, e.id).toBeTruthy();
-      expect(e.plant).toBe("ETE");
-    }
   });
 });
 

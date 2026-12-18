@@ -236,8 +236,6 @@ export function IndustrialOperationsCenter() {
               className="h-8 rounded-md border border-border bg-background px-2.5 text-xs font-medium text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
             >
               <option value="ALL">Todas as Plantas</option>
-              <option value="plant_ete_central">Planta ETE Central (SP)</option>
-              <option value="plant_subestacao_sp">Subestação Primária 13.8kV</option>
             </select>
 
             <Button

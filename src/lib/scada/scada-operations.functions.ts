@@ -12,7 +12,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth, type AuthContext } from "@/integrations/supabase/auth-middleware";
-import { DEMO_ETE_PROJECT_ID } from "./demo-ete-seed";
 import { authorizeProjectAccess } from "./scada.functions";
 import {
   AlarmOccurrenceSchema,
@@ -31,10 +30,6 @@ import type { ScadaAlarmItem, ScadaAuditLog } from "./types";
 export const FORCE_ROLES = new Set(["owner", "admin", "engineer"]);
 
 const ScalarSchema = z.union([z.number().finite(), z.boolean(), z.string().max(200)]);
-
-function isDemo(projectId: string): boolean {
-  return projectId === DEMO_ETE_PROJECT_ID;
-}
 
 async function operatorLabel(ctx: AuthContext): Promise<string> {
   const { data } = await ctx.supabase
@@ -66,7 +61,6 @@ export const authorizeTagForce = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }): Promise<{ operator: string }> => {
     const ctx = context as unknown as AuthContext;
-    if (isDemo(data.projectId)) return { operator: "Demonstração" };
 
     const { tenantId, role } = await authorizeProjectAccess(ctx, data.projectId, {
       requireWrite: true,
@@ -110,7 +104,6 @@ export const persistScadaBatch = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }): Promise<{ alarms: number; auditIds: string[] }> => {
     const ctx = context as unknown as AuthContext;
-    if (isDemo(data.projectId)) return { alarms: 0, auditIds: [] };
     const { tenantId } = await authorizeProjectAccess(ctx, data.projectId, {
       requireWrite: true,
     });
@@ -229,7 +222,6 @@ export const loadScadaPersistedState = createServerFn({ method: "POST" })
       context,
     }): Promise<{ alarms: ScadaAlarmItem[]; auditLogs: ScadaAuditLog[] }> => {
       const ctx = context as unknown as AuthContext;
-      if (isDemo(data.projectId)) return { alarms: [], auditLogs: [] };
       const { tenantId, role } = await authorizeProjectAccess(ctx, data.projectId);
 
       const db = ctx.supabase;

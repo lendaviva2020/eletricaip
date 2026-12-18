@@ -4,12 +4,7 @@
 
 import { describe, it, expect, beforeEach } from "vitest";
 import { useScadaStore } from "@/lib/scada/scada-store";
-import {
-  DEMO_ETE_PROJECT_ID,
-  DEMO_ETE_PROJECT_NAME,
-  DEMO_ETE_TENANT_ID,
-  isDemoProjectId,
-} from "@/lib/scada/demo-ete-seed";
+import { loadEteTestPlant } from "./fixtures/ete-test-plant";
 import type {
   EquipmentTelemetry,
   ScadaTagDefinition,
@@ -212,13 +207,15 @@ describe("SCADA RUNTIME CRITICAL FIX — Suite de Resiliência e Regressão de C
       expect(stateP2.equipments["REACTOR-01"]).toBeUndefined(); // P1 equipment purged
       expect(stateP2.equipments["OVEN-02"]).toBeDefined();
 
-      // Switch back to Demo Project via resetToInitialState
+      // resetToInitialState volta ao estado SEM projeto: nada de planta pronta.
       store.resetToInitialState();
-      const stateDemo = useScadaStore.getState();
-      expect(stateDemo.isDemoProject).toBe(true);
-      expect(stateDemo.currentProjectId).toBe(DEMO_ETE_PROJECT_ID);
-      expect(stateDemo.equipments["OVEN-02"]).toBeUndefined(); // P2 equipment purged
-      expect(stateDemo.equipments["P-01"]).toBeDefined(); // ETE loaded
+      const stateReset = useScadaStore.getState();
+      expect(stateReset.isDemoProject).toBe(false);
+      expect(stateReset.currentProjectId).toBeNull();
+      expect(stateReset.equipments["OVEN-02"]).toBeUndefined(); // P2 equipment purged
+      expect(Object.keys(stateReset.equipments)).toHaveLength(0);
+      expect(Object.keys(stateReset.tags)).toHaveLength(0);
+      expect(stateReset.alarms).toHaveLength(0);
     });
   });
 
@@ -334,8 +331,8 @@ describe("SCADA RUNTIME CRITICAL FIX — Suite de Resiliência e Regressão de C
 
   describe("Cenário G — E-STOP e Segurança Operacional sob Degradação", () => {
     it("8. Disparo do E-STOP virtual bloqueia comandos e mantém estado seguro consistente", () => {
+      loadEteTestPlant();
       const store = useScadaStore.getState();
-      store.resetToInitialState();
 
       // Trigger E-STOP
       store.triggerSimulationHalt();

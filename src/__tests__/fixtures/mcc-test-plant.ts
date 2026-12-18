@@ -1,9 +1,6 @@
-// Planta de DEMONSTRAÇÃO para o CCM supervisório — documento unifilar real.
-//
-// Não é fixture acoplada à inicialização (AGENTS.md §11.1 item 3): só é
-// carregada por ação explícita do usuário ("Carregar planta de demonstração")
-// e usa ID isolado. Ao ser carregada vira um unifilar comum: o multifilar,
-// o CCM, a ponte Unifilar→Ladder e o BOM derivam dela como de qualquer projeto.
+// FIXTURE DE TESTE — unifilar de um CCM com 9 motores para exercitar frota,
+// proteção, Ladder/Studio gerados e o assistente. NÃO faz parte do produto:
+// o app não traz planta pronta (o cliente monta tudo do zero).
 //
 // Linha de processo de referência: separação de metais / digestor contínuo
 // (misturadores MG, roscas RT, bomba MB, soprador BL, válvula rotativa TR).
@@ -15,7 +12,7 @@ import {
   type DiagramNode,
   type NodeParams,
 } from "@/lib/diagram/schema";
-import { defaultBreakerFor } from "./motor-fleet";
+import { defaultBreakerFor } from "@/lib/simulation/motor-fleet";
 import { motorNominalCurrent } from "@/lib/electrical-calc";
 
 export const MCC_DEMO_DOC_ID = "00000000-0000-4000-8000-0000000000cc";

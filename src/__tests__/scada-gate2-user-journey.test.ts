@@ -22,7 +22,6 @@ import type {
   ExtendedAlarmDefinition,
   HistoricalSample,
 } from "@/lib/scada/types";
-import { DEMO_ETE_PROJECT_ID } from "@/lib/scada/demo-ete-seed";
 
 describe("GATE 2 — 13-Step Industrial Master Data Engine User Journey", () => {
   const CUSTOMER_PROJECT_ID = "11111111-2222-3333-4444-555555555555";
@@ -169,7 +168,6 @@ describe("GATE 2 — 13-Step Industrial Master Data Engine User Journey", () => 
     const storeState = useScadaStore.getState();
     expect(storeState.currentProjectId).toBe(CUSTOMER_PROJECT_ID);
     expect(storeState.isDemoProject).toBe(false);
-    expect(storeState.currentProjectId).not.toBe(DEMO_ETE_PROJECT_ID);
     expect(Object.keys(storeState.equipments)).toHaveLength(2);
     expect(Object.keys(storeState.tags)).toHaveLength(4);
 

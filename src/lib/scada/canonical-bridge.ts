@@ -126,6 +126,7 @@ export function canonicalToScadaTag(tag: CanonicalTag): ScadaTagDefinition {
 export function syncUnifiedDocToScada(
   doc: UnifiedProjectDoc,
   tenantId: string = "default-tenant",
+  options: { isDemo?: boolean } = {},
 ): void {
   const equipments: Record<string, EquipmentTelemetry> = {};
   const tags: Record<string, ScadaTagDefinition> = {};
@@ -151,7 +152,7 @@ export function syncUnifiedDocToScada(
     projectId: doc.metadata.id,
     tenantId,
     projectName: doc.metadata.name,
-    isDemo: false,
+    isDemo: options.isDemo === true,
     equipments,
     tags,
   });

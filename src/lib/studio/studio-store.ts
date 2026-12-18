@@ -175,7 +175,6 @@ export interface StudioState {
   selectTag: (tagId: string | null) => void;
   setCycleInterval: (ms: number) => void;
 
-  loadSampleProject: () => void;
   updatePouSource: (pouId: string, newSourceST: string) => void;
   updatePouSourceST: (pouId: string, newSourceST: string) => void;
   renameTag: (tagId: string, newName: string) => void;
@@ -195,7 +194,8 @@ export interface StudioState {
 }
 
 export const useStudioStore = create<StudioState>((set, get) => {
-  const initialProject = CanonicalProjectService.createSampleIndustrialProject();
+  // Sem projeto aberto o Studio começa VAZIO (não há estação de exemplo).
+  const initialProject = CanonicalProjectService.createEmptyProject("Novo projeto");
   const compileInit = IECCompilerPipeline.compile(initialProject);
   const initialScheduler = compileInit.compiledIR
     ? new IECTaskScheduler(compileInit.compiledIR)
@@ -450,35 +450,6 @@ export const useStudioStore = create<StudioState>((set, get) => {
     selectDevice: (deviceId) => set({ selectedDeviceId: deviceId, activeTab: "DEVICE_TREE" }),
     selectTag: (tagId) => set({ selectedTagId: tagId }),
     setCycleInterval: (ms) => set({ simulationCycleMs: ms }),
-
-    loadSampleProject: () => {
-      const proj = CanonicalProjectService.createSampleIndustrialProject();
-      const comp = IECCompilerPipeline.compile(proj);
-      const sched = comp.compiledIR ? new IECTaskScheduler(comp.compiledIR) : null;
-      const sfc = proj.pous.find((p) => p.language === "SFC");
-      const steps = sfc?.networks[0]?.sfcSteps || [];
-      const trans = sfc?.networks[0]?.sfcTransitions || [];
-      const sfcEng = new SFCEngine(steps, trans);
-      const motion = proj.motionAxes[0] ? new MotionSimulator(proj.motionAxes[0]) : null;
-
-      set({
-        project: proj,
-        selectedPouId: proj.pous[0]?.id || null,
-        activePouId: proj.pous[0]?.id || null,
-        selectedDeviceId: proj.controllers[0]?.id || null,
-        selectedTagId: proj.tags[0]?.id || null,
-        compilationResult: comp.compilationResult,
-        scheduler: sched,
-        sfcEngine: sfcEng,
-        motionSimulator: motion,
-        isSimulating: false,
-        simulationCycle: 0,
-        simulatedTimeMs: 0,
-        forcedVariables: {},
-        isDirty: true,
-        persistenceState: "idle",
-      });
-    },
 
     updatePouSource: (pouId, newSourceST) => {
       const proj = get().project;

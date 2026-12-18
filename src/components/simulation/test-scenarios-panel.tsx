@@ -14,6 +14,12 @@ import {
   type ScenarioSummary,
 } from "@/lib/simulation/test-scenarios.functions";
 import { useProjectStore } from "@/lib/project-store";
+import { useDiagramStore } from "@/lib/diagram/store";
+import {
+  buildScenarioPreset,
+  scenarioMotorsFromDiagram,
+  type ScenarioType,
+} from "@/lib/simulation/scenario-motors";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -58,9 +64,6 @@ import { useI18n } from "@/lib/i18n";
 // Tipos (espelham o retorno das server functions)
 // ---------------------------------------------------------------------------
 
-type ScenarioType =
-  "normal" | "fault_injection" | "protection_test" | "interlock_test" | "performance" | "custom";
-
 interface RunResult {
   runId: string;
   passed: boolean;
@@ -81,94 +84,6 @@ interface RunResult {
 // ---------------------------------------------------------------------------
 // Roteiros determinísticos por tipo de cenário
 // ---------------------------------------------------------------------------
-
-interface Preset {
-  label: string;
-  description: string;
-  config: Record<string, unknown>;
-  expected: Record<string, unknown>;
-}
-
-const START_ALL_MOTORS = Object.fromEntries(
-  Array.from({ length: 8 }, (_, i) => [`M${String(i + 1).padStart(2, "0")}`, true]),
-);
-
-const PRESETS: Record<ScenarioType, Preset> = {
-  normal: {
-    label: "Partida e operação nominal",
-    description:
-      "Sobe a planta aos 2 s, mantém 58 s em regime e confere que todos os motores partem.",
-    config: {
-      duration_s: 60,
-      dt_s: 0.1,
-      steps: [{ at_s: 2, start: true, motorCmd: START_ALL_MOTORS }],
-    },
-    expected: { allMotorsRunning: true },
-  },
-  fault_injection: {
-    label: "Falha injetada (sobrecarga em M01)",
-    description:
-      "Parte a planta e injeta sobrecarga em M01 aos 15 s; espera-se o disparo da proteção.",
-    config: {
-      duration_s: 60,
-      dt_s: 0.1,
-      steps: [
-        { at_s: 2, start: true, motorCmd: START_ALL_MOTORS },
-        { at_s: 15, faultInject: { M01: "overload" } },
-      ],
-    },
-    expected: { anyMotorTripped: true },
-  },
-  protection_test: {
-    label: "Teste de proteção (curto em M02)",
-    description:
-      "Parte a planta e injeta curto-circuito em M02 aos 10 s; a proteção instantânea deve agir.",
-    config: {
-      duration_s: 60,
-      dt_s: 0.1,
-      steps: [
-        { at_s: 2, start: true, motorCmd: START_ALL_MOTORS },
-        { at_s: 10, faultInject: { M02: "short" } },
-      ],
-    },
-    expected: { anyMotorTripped: true },
-  },
-  interlock_test: {
-    label: "Intertrava de E-STOP",
-    description:
-      "Parte a planta e aciona o E-STOP aos 10 s; o sistema deve travar e só liberar no RESET.",
-    config: {
-      duration_s: 60,
-      dt_s: 0.1,
-      steps: [
-        { at_s: 2, start: true, motorCmd: START_ALL_MOTORS },
-        { at_s: 10, estop: true },
-        { at_s: 25, estop: false, reset: true },
-      ],
-    },
-    expected: { noMotorTripped: true },
-  },
-  performance: {
-    label: "Desempenho de partida",
-    description: "Mede corrente e temperatura de pico na partida de todos os motores simultâneos.",
-    config: {
-      duration_s: 60,
-      dt_s: 0.1,
-      steps: [{ at_s: 1, start: true, motorCmd: START_ALL_MOTORS }],
-    },
-    expected: { allMotorsRunning: true, maxTemp_C: 105 },
-  },
-  custom: {
-    label: "Roteiro livre",
-    description: "Parte a planta aos 2 s e observa o comportamento sem asserções automáticas.",
-    config: {
-      duration_s: 60,
-      dt_s: 0.1,
-      steps: [{ at_s: 2, start: true, motorCmd: START_ALL_MOTORS }],
-    },
-    expected: {},
-  },
-};
 
 const TYPE_LABEL: Record<ScenarioType, string> = {
   normal: "Normal",
@@ -278,11 +193,17 @@ function CreateDialog({
   const createScenario = useServerFn(createTestScenario);
   const [busy, setBusy] = useState(false);
 
-  const preset = PRESETS[type];
+  const doc = useDiagramStore((st) => st.doc);
+  const { motors, missingPower } = useMemo(() => scenarioMotorsFromDiagram(doc), [doc]);
+  const preset = buildScenarioPreset(type, motors);
 
   const submit = async () => {
     if (!name.trim()) {
       toast.error("Informe um nome para o cenário.");
+      return;
+    }
+    if (motors.length === 0) {
+      toast.error("Desenhe motores com potência no unifilar antes de criar o cenário.");
       return;
     }
     setBusy(true);
@@ -353,6 +274,16 @@ function CreateDialog({
             <p className="mt-2 font-mono text-[11px] text-muted-foreground">
               duração {String(preset.config.duration_s)}s · passo {String(preset.config.dt_s)}s
             </p>
+            <p className="mt-2 text-[11px] text-muted-foreground" data-testid="scenario-motors">
+              {motors.length > 0
+                ? `Motores do projeto: ${motors.map((m) => `${m.name} (${m.power_kW} kW)`).join(", ")}`
+                : "O unifilar deste projeto ainda não tem motor com potência informada."}
+            </p>
+            {missingPower.length > 0 && (
+              <p className="mt-1 text-[11px] text-amber-600">
+                Sem potência (fora do cenário): {missingPower.join(", ")}
+              </p>
+            )}
           </div>
         </div>
 
@@ -360,7 +291,7 @@ function CreateDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
             Cancelar
           </Button>
-          <Button onClick={submit} disabled={busy}>
+          <Button onClick={submit} disabled={busy || motors.length === 0}>
             {busy ? (
               <CircleNotch className="mr-2 h-4 w-4 animate-spin" />
             ) : (

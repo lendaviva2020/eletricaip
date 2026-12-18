@@ -24,16 +24,6 @@ import type {
 import { NO_FIELD_DRIVERS, isRotatingEquipment, isSimulatedSource } from "./types";
 import type { GatewayHealthTelemetry } from "../edge/types";
 import {
-  DEMO_ETE_PROJECT_ID,
-  DEMO_ETE_PROJECT_NAME,
-  DEMO_ETE_TENANT_ID,
-  DEMO_ETE_EQUIPMENTS,
-  DEMO_ETE_TAGS,
-  DEMO_ETE_ALARMS,
-  DEMO_ETE_LOGS,
-  getDemoEteSeed,
-} from "./demo-ete-seed";
-import {
   FORCE_REASON_MAX,
   FORCE_REASON_MIN,
   MAX_AUDIT_IN_MEMORY,
@@ -181,6 +171,22 @@ export interface ScadaState {
   updateGatewayTelemetry: (telemetry: GatewayHealthTelemetry) => void;
 }
 
+/** Estado sem projeto: nenhuma medição, alarme, tag ou registro inventado. */
+const EMPTY_PROJECT_DATA = {
+  totalFlowM3h: 0,
+  totalPowerKw: 0,
+  powerFactor: 0,
+  systemEfficiencyPct: 0,
+  criticalAlarmsCount: 0,
+  warningAlarmsCount: 0,
+  equipments: {} as Record<string, EquipmentTelemetry>,
+  tags: {} as Record<string, ScadaTagDefinition>,
+  alarms: [] as ScadaAlarmItem[],
+  trendHistory: [] as ScadaState["trendHistory"],
+  auditLogs: [] as ScadaAuditLog[],
+  bufferedHistoricalSamples: [] as ScadaState["bufferedHistoricalSamples"],
+};
+
 export const useScadaStore = create<ScadaState>()(
   persist(
     (set, get) => ({
@@ -188,11 +194,13 @@ export const useScadaStore = create<ScadaState>()(
       selectedSector: "ete_geral",
       selectedEquipmentId: null,
 
-      // Project Context & Multi-Tenancy (Gate 1A)
-      currentProjectId: DEMO_ETE_PROJECT_ID,
-      currentTenantId: DEMO_ETE_TENANT_ID,
-      currentProjectName: DEMO_ETE_PROJECT_NAME,
-      isDemoProject: true,
+      // Project Context & Multi-Tenancy (Gate 1A).
+      // Sem projeto carregado NÃO há dados. Não existe planta pronta: todo
+      // equipamento, tag e alarme vem do projeto que o próprio usuário montou.
+      currentProjectId: null,
+      currentTenantId: null,
+      currentProjectName: null,
+      isDemoProject: false,
 
       // Safety Boundaries (NR-10, NR-12, ISO 13849-1, IEC 62061)
       safetyLevel: "SIMULATION_HALT" as SafetyActionLevel,
@@ -205,49 +213,9 @@ export const useScadaStore = create<ScadaState>()(
       estopActive: false,
       systemTime: Date.now(),
 
-      totalFlowM3h: 182.7,
-      totalPowerKw: 248.5,
-      powerFactor: 0.94,
-      systemEfficiencyPct: 96.4,
-      criticalAlarmsCount: 0,
-      warningAlarmsCount: 2,
-
-      equipments: DEMO_ETE_EQUIPMENTS,
-      tags: DEMO_ETE_TAGS,
-      alarms: DEMO_ETE_ALARMS,
-      trendHistory: [],
-      auditLogs: DEMO_ETE_LOGS,
-      bufferedHistoricalSamples: [],
+      ...EMPTY_PROJECT_DATA,
       gatewayTelemetry: null,
-      gatewayStatus: {
-        opcua: {
-          status: "CONNECTED",
-          endpoint: "opc.tcp://127.0.0.1:4840",
-          sessions: 2,
-          subscriptions: 8,
-          samplingIntervalMs: 100,
-          rxBytes: 148200,
-          txBytes: 295400,
-        },
-        modbus: {
-          status: "CONNECTED",
-          host: "192.168.1.10",
-          port: 502,
-          unitId: 1,
-          holdingRegisters: 128,
-          pollIntervalMs: 100,
-          requestsCount: 4210,
-          crcErrors: 0,
-        },
-        mqtt: {
-          status: "CONNECTED",
-          broker: "mqtt://broker.eletricai.internal:1883",
-          clientId: "SCADA_SUPERVISORY_01",
-          subscribedTopics: ["ete/telemetry/#", "ete/commands/#"],
-          messagesRx: 8900,
-          messagesTx: 1420,
-        },
-      },
+      gatewayStatus: NO_FIELD_DRIVERS,
       settings: {
         scanCycleMs: 100,
         audioAlarmsEnabled: true,
@@ -286,31 +254,9 @@ export const useScadaStore = create<ScadaState>()(
         scadaTagRuntime.clear();
         scadaAlarmEngine.clear();
 
-        if (isDemo || projectId === DEMO_ETE_PROJECT_ID) {
-          const demoSeed = getDemoEteSeed();
-          scadaTagRuntime.registerTags(Object.values(demoSeed.tags));
-          set({
-            currentProjectId: DEMO_ETE_PROJECT_ID,
-            currentTenantId: DEMO_ETE_TENANT_ID,
-            currentProjectName: DEMO_ETE_PROJECT_NAME,
-            isDemoProject: true,
-            isSimulationMode: true,
-            estopActive: false,
-            safetyLevel: "SIMULATION_HALT",
-            totalFlowM3h: demoSeed.totalFlowM3h,
-            totalPowerKw: demoSeed.totalPowerKw,
-            powerFactor: demoSeed.powerFactor,
-            systemEfficiencyPct: demoSeed.systemEfficiencyPct,
-            criticalAlarmsCount: demoSeed.criticalAlarmsCount,
-            warningAlarmsCount: demoSeed.warningAlarmsCount,
-            equipments: demoSeed.equipments,
-            tags: demoSeed.tags,
-            alarms: demoSeed.alarms,
-            trendHistory: [],
-            auditLogs: demoSeed.auditLogs,
-            bufferedHistoricalSamples: [],
-          });
-        } else {
+        {
+          // Projeto local (isDemo) ou de cliente: começa SEM equipamento, tag ou
+          // alarme inventado — só o que vier do diagrama do próprio projeto.
           // Customer project: Load strictly authorized canonical equipment and tags
           const timestamp = Date.now();
           if (tags) {
@@ -337,7 +283,7 @@ export const useScadaStore = create<ScadaState>()(
             currentProjectId: projectId,
             currentTenantId: tenantId,
             currentProjectName: projectName || "Projeto Autorizado",
-            isDemoProject: false,
+            isDemoProject: isDemo,
             gatewayStatus: NO_FIELD_DRIVERS,
             isSimulationMode: true, // Simulation engine active for design verification
             estopActive: false,
@@ -552,14 +498,8 @@ export const useScadaStore = create<ScadaState>()(
               ...eq,
               status: newStatus,
               mode: newMode,
-              // Vazão nominal só existe na planta de demonstração; em projeto de
-              // cliente nenhuma vazão é inventada ao dar partida.
-              flowRateM3h:
-                s.isDemoProject && newStatus === "RUNNING" && eq.category === "PUMP"
-                  ? equipmentId === "P-01"
-                    ? 92.4
-                    : 90.3
-                  : eq.flowRateM3h,
+              // Nenhuma vazão é inventada ao dar partida.
+              flowRateM3h: eq.flowRateM3h,
             },
           },
           auditLogs: [logEntry, ...s.auditLogs],
@@ -1112,32 +1052,24 @@ export const useScadaStore = create<ScadaState>()(
       },
 
       resetToInitialState: () => {
-        const demoSeed = getDemoEteSeed();
+        scadaTagRuntime.clear();
+        scadaAlarmEngine.clear();
         set({
           activeView: "overview",
           selectedSector: "ete_geral",
           selectedEquipmentId: null,
-          currentProjectId: DEMO_ETE_PROJECT_ID,
-          currentTenantId: DEMO_ETE_TENANT_ID,
-          currentProjectName: DEMO_ETE_PROJECT_NAME,
-          isDemoProject: true,
+          currentProjectId: null,
+          currentTenantId: null,
+          currentProjectName: null,
+          isDemoProject: false,
           safetyLevel: "SIMULATION_HALT",
           isPhysicalControlAllowed: false,
           isSimulationMode: true,
           audioAlertMuted: false,
           estopActive: false,
           systemTime: Date.now(),
-          totalFlowM3h: demoSeed.totalFlowM3h,
-          totalPowerKw: demoSeed.totalPowerKw,
-          powerFactor: demoSeed.powerFactor,
-          systemEfficiencyPct: demoSeed.systemEfficiencyPct,
-          criticalAlarmsCount: demoSeed.criticalAlarmsCount,
-          warningAlarmsCount: demoSeed.warningAlarmsCount,
-          equipments: demoSeed.equipments,
-          tags: demoSeed.tags,
-          alarms: demoSeed.alarms,
-          trendHistory: [],
-          auditLogs: demoSeed.auditLogs,
+          gatewayStatus: NO_FIELD_DRIVERS,
+          ...EMPTY_PROJECT_DATA,
         });
       },
 

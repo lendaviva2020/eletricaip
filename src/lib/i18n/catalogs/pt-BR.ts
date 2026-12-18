@@ -740,7 +740,6 @@ export const ptBR = {
     scadaSelectTitle: "SCADA Supervisório Industrial · Seleção de Planta",
     scadaWorkspaceProjects: "Projetos do seu Workspace:",
     scadaLoadingProjects: "Carregando projetos disponíveis...",
-    scadaVirtualSim: "SIMULAÇÃO VIRTUAL",
     profNeedAuth: "Você precisa estar autenticado para editar o perfil.",
     secLogoutDevice: "Sair deste dispositivo",
     secLogoutDeviceDesc: "Encerre sua sessão atual com segurança neste navegador.",
@@ -784,12 +783,6 @@ export const ptBR = {
     onbProjectName: "Nome do projeto",
     onbProjectClient: "Cliente do projeto",
     onbPlaceholder: "Ex.: Sala de máquinas - Frigorífico XYZ",
-    nbTemplate: "Como quer começar?",
-    nbEmpty: "Quadro em branco",
-    nbEmptyHint: "Folha e carimbo prontos; você desenha do zero.",
-    nbExample: "Quadro de exemplo",
-    nbExampleHint:
-      'Trafo, geral, barramento, partida direta e um circuito de carga. Todos os valores ficam como "não confirmados" até você conferir.',
     nbSheet: "Folha e carimbo",
     nbFormat: "Formato da folha",
     nbCompany: "Empresa (carimbo)",
@@ -900,9 +893,6 @@ export const ptBR = {
       "Bloqueio permanente de segurança física ativo: envio de comandos para PLCs/CLPs de campo é rejeitado no cliente e no servidor (PHYSICAL_CONTROL_BLOCKED).",
     scadaContextNote:
       "Cada supervisório opera sob contexto persistente de projeto com isolamento multi-tenant (IEC 62443).",
-    scadaEteName: "Estação de Tratamento de Efluentes (Demo ETE)",
-    scadaEteDesc:
-      "Planta completa com 11 visões, P&ID vetorial, alarmes ISA-18.2 e tendências senoidais em memória para validação de layout.",
     settings: "Configurações",
     badgeNew: "Novo",
     logout: "Sair da conta",
@@ -1036,7 +1026,6 @@ export const ptBR = {
     faulted: "Em falha: {count}",
     empty:
       "Nenhum motor no diagrama unifilar. Desenhe motores no Unifilar (disjuntor → contator → relé térmico → motor) e eles aparecem aqui automaticamente, com proteções e I/O de CLP.",
-    loadDemo: "Carregar planta de demonstração no unifilar",
     busLabel: "BARRAMENTO",
     soe: "Eventos (sequência de eventos — SOE)",
     noEvents: "Sem eventos.",
@@ -1163,11 +1152,9 @@ export const ptBR = {
     status_connecting: "conectando…",
     status_connected: "conectado",
     status_error: "erro",
-    source: "Origem da configuração",
-    sourceDiagram: "Contatores do unifilar",
-    sourceExample: "Bancada de exemplo",
     downloadFirmware: "Baixar firmware (.ino)",
-    noContactors: "O unifilar não tem contatores; usando a bancada de exemplo.",
+    noContactors:
+      "O unifilar ainda não tem contatores. Desenhe os contatores (K1, K2…) e a bancada usa os pinos deles — não há bancada de exemplo.",
     skipped: "Sem pino livre para: {list}",
     connect: "Conectar Arduino",
     disconnect: "Desconectar",
@@ -1517,7 +1504,6 @@ export const ptBR = {
       summary: "{n} equipamento(s) · {areas} área(s)",
       unack: "{n} não reconhecido(s)",
       deviations: "{n} desvio(s)",
-      demoSynoptic: "Sinótico da ETE (demonstração)",
       emptyProject:
         "Projeto sem equipamentos. Desenhe o unifilar para que os ativos apareçam aqui.",
       areaEquip: "{n} equip.",

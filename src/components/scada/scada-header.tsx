@@ -48,14 +48,9 @@ export function ScadaHeader() {
   // Seletores por campo: o cabeçalho só re-renderiza quando ALGO que ele mostra
   // muda, não a cada tique da simulação (que atualiza tags/alarmes/histórico).
   const currentProjectName = useScadaStore((s) => s.currentProjectName);
-  const isDemoProject = useScadaStore((s) => s.isDemoProject);
   const isSimulationMode = useScadaStore((s) => s.isSimulationMode);
   const audioAlertMuted = useScadaStore((s) => s.audioAlertMuted);
   const estopActive = useScadaStore((s) => s.estopActive);
-  const totalFlowM3h = useScadaStore((s) => s.totalFlowM3h);
-  const totalPowerKw = useScadaStore((s) => s.totalPowerKw);
-  const powerFactor = useScadaStore((s) => s.powerFactor);
-  const systemEfficiencyPct = useScadaStore((s) => s.systemEfficiencyPct);
   const criticalAlarmsCount = useScadaStore((s) => s.criticalAlarmsCount);
   const warningAlarmsCount = useScadaStore((s) => s.warningAlarmsCount);
   const toggleAudioMute = useScadaStore((s) => s.toggleAudioMute);
@@ -130,27 +125,13 @@ export function ScadaHeader() {
           </div>
         </div>
 
-        {/* Centro: KPIs só no projeto de demonstração (rotulados). Em projeto de
-            cliente não há KPI sem fonte calculável — os alarmes ficam no rodapé. */}
+        {/* Centro: sem KPI sem fonte calculável — só a contagem de alarmes. */}
         <div className="hidden lg:flex items-center gap-2 flex-1 justify-center min-w-0">
-          {isDemoProject ? (
-            <div
-              className="flex items-center gap-3 px-3 py-1 rounded-md border border-[#1E293B] bg-[#151C24] text-[11px] font-mono text-zinc-300"
-              data-testid="scada-demo-kpis"
-            >
-              <span className="text-[9px] uppercase text-amber-300">Demonstração</span>
-              <span>Vazão {totalFlowM3h.toFixed(1)} m³/h</span>
-              <span>Potência {totalPowerKw.toFixed(1)} kW</span>
-              <span>FP {powerFactor.toFixed(2)}</span>
-              <span>Efic. {systemEfficiencyPct.toFixed(1)} %</span>
-            </div>
-          ) : (
-            <span className="text-[10px] font-mono text-zinc-500">
-              {criticalAlarmsCount + warningAlarmsCount > 0
-                ? `${criticalAlarmsCount} crítico(s) · ${warningAlarmsCount} advertência(s)`
-                : "Sem alarmes críticos"}
-            </span>
-          )}
+          <span className="text-[10px] font-mono text-zinc-500">
+            {criticalAlarmsCount + warningAlarmsCount > 0
+              ? `${criticalAlarmsCount} crítico(s) · ${warningAlarmsCount} advertência(s)`
+              : "Sem alarmes críticos"}
+          </span>
         </div>
 
         {/* Right Controls & E-STOP */}

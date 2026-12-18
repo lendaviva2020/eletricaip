@@ -1,16 +1,14 @@
 // @vitest-environment jsdom
-// P1-3: assistente "Novo prontuário / quadro" — folha, carimbo, rede e exemplo.
+// P1-3: assistente "Novo prontuário / quadro" — folha, carimbo e rede. Sem
+// quadro de exemplo: o projeto sempre nasce vazio (o cliente monta do zero).
 import { describe, expect, it } from "vitest";
 import {
   EMPTY_BOARD_FORM,
-  EXAMPLE_NOTE,
   boardSetupFromForm,
   buildNewBoardDiagram,
   isUtilitySccInvalid,
   parsePositiveNumber,
 } from "@/lib/onboarding/new-board";
-import { analyzeNetwork } from "@/lib/diagram/connection/network-calculation";
-import { ratingKeysOf, unconfirmedKeysOf } from "@/lib/diagram/unconfirmed-params";
 import { initialProjectSnapshot, SnapshotSchema } from "@/lib/projects.functions";
 import { diagramDocHasContent } from "@/lib/use-project-persistence";
 import type { DiagramDoc } from "@/lib/diagram/schema";
@@ -52,55 +50,18 @@ describe("quadro em branco", () => {
   });
 });
 
-describe("quadro de exemplo", () => {
-  const doc = buildNewBoardDiagram({
-    projectName: "Exemplo",
-    setup: { template: "example", network: { earthing: "TN-S" } },
-    now: NOW,
-  });
-  const nodes = Object.values(doc.nodes);
-
-  it("é rotulado e todo valor nominal fica não confirmado", () => {
-    expect(doc.metadata.drawing!.pages[0].title).toMatch(/^Exemplo/);
-    expect(nodes.length).toBeGreaterThanOrEqual(9);
-    for (const n of nodes) {
-      const params = n.params as Record<string, unknown>;
-      expect(params.notes).toBe(EXAMPLE_NOTE);
-      const rating = ratingKeysOf(params).filter((k) => k !== "notes");
-      expect(unconfirmedKeysOf(params).sort()).toEqual(expect.arrayContaining(rating.sort()));
-      expect(rating.length).toBeGreaterThan(0);
-    }
-  });
-
-  it("tem tags únicas e ramal de motor completo", () => {
-    const tags = nodes.map((n) => n.params.tag);
-    expect(new Set(tags).size).toBe(tags.length);
-    expect(tags).toEqual(expect.arrayContaining(["T1", "Q0", "W1", "Q1", "K1", "F1", "M1", "Q2"]));
-  });
-
-  it("toda carga é alimentada pelo trafo e o curto no barramento é calculado", () => {
-    const byTag = new Map(nodes.map((n) => [n.params.tag, n.id]));
-    const adj = new Map<string, string[]>();
-    for (const e of Object.values(doc.edges)) {
-      adj.set(e.source, [...(adj.get(e.source) ?? []), e.target]);
-    }
-    const seen = new Set<string>([byTag.get("T1")!]);
-    const queue = [byTag.get("T1")!];
-    while (queue.length)
-      for (const next of adj.get(queue.shift()!) ?? [])
-        if (!seen.has(next)) {
-          seen.add(next);
-          queue.push(next);
-        }
-    expect(seen.size).toBe(nodes.length);
-    // O cabo do alimentador (trafo → geral) é do usuário: sem comprimento/seção o
-    // curto fica PENDENTE e aponta para esse trecho, nunca com valor presumido.
-    const w1 = analyzeNetwork(doc).nodes[byTag.get("W1")!];
-    expect(w1?.Ik3max_kA).toBeUndefined();
-    const feeder = Object.values(doc.edges).find(
-      (e) => e.source === byTag.get("T1") && e.target === byTag.get("Q0"),
-    );
-    expect(w1?.blockedByEdgeId).toBe(feeder?.id);
+describe("sem quadro pronto", () => {
+  it("o projeto novo nunca traz equipamento, ligação ou exemplo", () => {
+    const doc = buildNewBoardDiagram({
+      projectName: "Q",
+      // Cliente antigo que ainda mande "template: example" é ignorado (Zod remove).
+      setup: { template: "example", network: { earthing: "TN-S" } } as never,
+      now: NOW,
+    });
+    expect(Object.keys(doc.nodes)).toHaveLength(0);
+    expect(Object.keys(doc.edges)).toHaveLength(0);
+    expect(doc.metadata.drawing!.pages[0].title).toBe("Diagrama unifilar");
+    expect(doc.metadata.network?.earthing).toBe("TN-S");
   });
 });
 
@@ -108,7 +69,6 @@ describe("formulário → servidor", () => {
   it('converte o formulário e descarta S"k inválido em vez de arredondar', () => {
     const setup = boardSetupFromForm({
       ...EMPTY_BOARD_FORM,
-      template: "example",
       format: "A2",
       company: "ACME",
       earthing: "TT",
@@ -159,7 +119,7 @@ describe("formulário → servidor", () => {
 });
 
 describe("campos do assistente", () => {
-  it("alterna o modelo e repassa os campos ao pai", async () => {
+  it("repassa os campos ao pai e não oferece quadro de exemplo", async () => {
     const { render, screen, fireEvent } = await import("@testing-library/react");
     const { createElement, useState } = await import("react");
     const { NewBoardFields } = await import("@/components/onboarding/new-board-fields");
@@ -170,12 +130,10 @@ describe("campos do assistente", () => {
       return createElement(NewBoardFields, { value: v, onChange: setV });
     }
     render(createElement(Host));
-    fireEvent.click(screen.getByTestId("board-template-example"));
+    expect(screen.queryByTestId("board-template-example")).toBeNull();
     fireEvent.change(screen.getByTestId("board-company"), { target: { value: "ACME" } });
     fireEvent.change(screen.getByTestId("board-earthing"), { target: { value: "IT" } });
-    expect(last.template).toBe("example");
     expect(last.company).toBe("ACME");
     expect(last.earthing).toBe("IT");
-    expect(screen.getByTestId("board-template-example").getAttribute("aria-pressed")).toBe("true");
   });
 });

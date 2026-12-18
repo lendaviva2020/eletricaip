@@ -6,7 +6,7 @@ import { useDiagramStore } from "@/lib/diagram/store";
 import { useEditorStore } from "@/lib/editor/store";
 import { useSafetyStore } from "@/lib/simulation/safety-core";
 import { useMotorControlStore } from "@/lib/simulation/motor-control-store";
-import { buildMccDemoDiagram } from "@/lib/simulation/mcc-demo-plant";
+import { buildMccDemoDiagram } from "./fixtures/mcc-test-plant";
 
 function advance(seconds: number) {
   act(() => {

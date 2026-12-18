@@ -60,6 +60,8 @@ const ScheduledStep = z.object({
 const ScenarioConfig = z.object({
   duration_s: z.number().min(1).max(600).default(60),
   dt_s: z.number().min(0.01).max(1).default(0.1),
+  // Motores do PRÓPRIO projeto (unifilar). Sem eles o cenário não roda: não há
+  // planta padrão inventada.
   motors: z.array(MotorSpecInput).max(16).optional(),
   steps: z.array(ScheduledStep).max(200).default([]),
 });
@@ -184,6 +186,11 @@ export function runScenario(
   expected: z.infer<typeof Expectations> | undefined,
 ): RunOutcome {
   const specs = toMotorSpecs(config.motors);
+  if (!specs) {
+    throw new Error(
+      "Cenário sem motores do projeto: desenhe os motores (com potência) no unifilar e recrie o cenário.",
+    );
+  }
   const initial = createPlant(specs);
   const sortedSteps = [...config.steps].sort((a, b) => a.at_s - b.at_s);
 

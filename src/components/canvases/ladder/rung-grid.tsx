@@ -68,7 +68,7 @@ import { isUserEditedUnifilarRung } from "@/lib/ladder/from-unifilar";
 import { useLadderUnifilarSync } from "@/lib/ladder/unifilar-sync-store";
 import { syncLadderWithUnifilarNow } from "@/hooks/use-unifilar-ladder-sync";
 
-/** Tags do programa de EXEMPLO — em repouso (nenhuma entrada "ligada" de fábrica). */
+/** Tags do antigo programa de exemplo (só para reconhecê-lo e removê-lo). */
 const REFERENCE_EXAMPLE_TAGS = [
   { id: "tag-1", name: "B_PARTIDA", type: "BOOL", value: false },
   { id: "tag-2", name: "B_STATUS_RUN", type: "BOOL", value: false },
@@ -98,8 +98,9 @@ export function isUntouchedReferenceExample(rungs: readonly LadderRung[]): boole
 }
 
 /**
- * Cria o projeto industrial de referência oficial (Imagem 1).
- * Contém Selo clássico de bomba, temporizador TON com pino ET ao vivo e comparador de nível.
+ * Programa de exemplo ANTIGO, que versões anteriores injetavam em todo projeto.
+ * Mantido só como assinatura para reconhecer e remover esse exemplo de
+ * projetos salvos; não é oferecido ao usuário.
  */
 export function createReferenceIndustrialProject(): LadderRung[] {
   // Rung 0001: Partida Bomba com Selo e Saídas Paralelas
@@ -321,7 +322,6 @@ export function RungGrid() {
   const setRungs = useEditorStore((s) => s.setRungs);
   const setRungsRuntime = useEditorStore((s) => s.setRungsRuntime);
   const editorTags = useEditorStore((s) => s.editorTags);
-  const upsertTag = useEditorStore((s) => s.upsertTag);
   const forceTagValue = useEditorStore((s) => s.forceTagValue);
   const releaseTag = useEditorStore((s) => s.releaseTag);
   const selected = useEditorStore((s) => s.selectedNodeId);
@@ -506,10 +506,9 @@ export function RungGrid() {
     }
   }, [clipboard, selected, rungs, applyRungsWithHistory, select]);
 
-  // Antes: Ladder vazio recebia AUTOMATICAMENTE o programa de exemplo (bombas,
-  // nível, TON) com tags já ligadas — e o autosave o gravava no projeto do
-  // usuário, que via "outro projeto" no seu. Agora o exemplo só entra por ação
-  // explícita, e o exemplo injetado e nunca editado é removido ao abrir.
+  // Não há programa pronto: o Ladder começa vazio (ou com as redes geradas do
+  // unifilar do próprio projeto). Projetos antigos que receberam o exemplo de
+  // bombas injetado automaticamente e nunca o editaram são limpos ao abrir.
   const removeTag = useEditorStore((s) => s.removeTag);
   useEffect(() => {
     if (!isUntouchedReferenceExample(rungs)) return;
@@ -521,19 +520,6 @@ export function RungGrid() {
     // Só ao montar/trocar de projeto: depois disso, edição do usuário manda.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  const loadReferenceExample = useCallback(() => {
-    if (
-      rungs.length > 0 &&
-      !window.confirm("Substituir as redes atuais pelo programa de EXEMPLO (demonstração)?")
-    ) {
-      return;
-    }
-    setRungs(createReferenceIndustrialProject());
-    // Valores iniciais em repouso: a simulação é que liga as entradas.
-    for (const t of REFERENCE_EXAMPLE_TAGS) upsertTag({ ...t, forced: false });
-    toast.info("Programa de exemplo carregado (demonstração — não é do seu projeto).");
-  }, [rungs.length, setRungs, upsertTag]);
 
   // Inserção Previsível na posição exata do cursor
   const insertInstructionAtCursor = useCallback(
@@ -1229,14 +1215,6 @@ export function RungGrid() {
                 <div className="mt-4 flex flex-wrap justify-center gap-2">
                   <Button size="sm" onClick={addRung} data-testid="ladder-empty-add">
                     <Plus className="h-3.5 w-3.5" /> Nova rede
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={loadReferenceExample}
-                    data-testid="ladder-load-example"
-                  >
-                    Carregar exemplo (demonstração)
                   </Button>
                 </div>
               </div>

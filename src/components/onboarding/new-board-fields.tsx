@@ -2,11 +2,7 @@
 // exemplo), folha e carimbo, dados da rede. Estado controlado pelo pai.
 import type { ReactNode } from "react";
 import { useI18n } from "@/lib/i18n";
-import {
-  isUtilitySccInvalid,
-  type BoardFormState,
-  type BoardTemplate,
-} from "@/lib/onboarding/new-board";
+import { isUtilitySccInvalid, type BoardFormState } from "@/lib/onboarding/new-board";
 
 const inputClass =
   "mt-1 h-10 w-full rounded-md bg-input/60 border border-border px-3 text-sm outline-none focus:ring-2 focus:ring-ring";
@@ -54,36 +50,8 @@ export function NewBoardFields({
   );
   const sccInvalid = isUtilitySccInvalid(value.utilityScc);
 
-  const templateCard = (tpl: BoardTemplate, title: string, hint: string) => (
-    <button
-      type="button"
-      key={tpl}
-      onClick={() => set("template", tpl)}
-      aria-pressed={value.template === tpl}
-      data-testid={`board-template-${tpl}`}
-      className={`text-left rounded-md border p-3 transition-colors ${
-        value.template === tpl
-          ? "border-primary bg-primary/5"
-          : "border-border hover:border-primary/50"
-      }`}
-    >
-      <div className="text-sm font-medium">{title}</div>
-      <div className="mt-0.5 text-[11px] text-muted-foreground">{hint}</div>
-    </button>
-  );
-
   return (
     <div className="space-y-5">
-      <fieldset className="space-y-2">
-        <legend className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          {t("pages.nbTemplate")}
-        </legend>
-        <div className="grid sm:grid-cols-2 gap-2">
-          {templateCard("empty", t("pages.nbEmpty"), t("pages.nbEmptyHint"))}
-          {templateCard("example", t("pages.nbExample"), t("pages.nbExampleHint"))}
-        </div>
-      </fieldset>
-
       <fieldset className="space-y-3">
         <legend className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
           {t("pages.nbSheet")}

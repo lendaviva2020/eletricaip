@@ -53,7 +53,7 @@ export class CanonicalProjectService {
       vendor: "CODESYS_VIRTUAL",
       model: "Controlador virtual IEC 61131-3 (x64)",
       ipAddress: "127.0.0.1",
-      firmwareVersion: "3.5.20.0",
+      firmwareVersion: "virtual",
       rackModules: [
         {
           id: cpuModId,
@@ -65,7 +65,7 @@ export class CanonicalProjectService {
           channelsCount: 0,
           channels: [],
           hardwareParameters: { cycleTimeMs: 10, memoryMb: 128 },
-          diagnostics: { status: "ONLINE_SIMULATED", temperatureC: 42 },
+          diagnostics: { status: "ONLINE_SIMULATED" },
         },
         {
           id: diModId,
@@ -147,13 +147,13 @@ export class CanonicalProjectService {
       id: projId,
       tenantId: tId,
       name,
-      description: "Ambiente Integrado de Engenharia Industrial",
+      description: "",
       activeVersion: 1,
       versionsHistory: [
         {
           versionNumber: 1,
           commitMessage: "Projeto inicial criado",
-          author: "Lead Automation Engineer",
+          author: "—",
           timestamp: new Date().toISOString(),
           checksumSha256: "0000000000000000000000000000000000000000000000000000000000000000",
         },

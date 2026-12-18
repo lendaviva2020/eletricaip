@@ -23,14 +23,14 @@ import {
 } from "@/lib/diagram/connection/connection-repair-engine";
 import { useAutosaveLog } from "@/lib/autosave-log";
 import { toast } from "sonner";
-import { buildMccDemoDiagram, MCC_DEMO_DOC_ID } from "@/lib/simulation/mcc-demo-plant";
+import { createEmptyDoc } from "@/lib/diagram/model";
 
 /**
- * Projeto de DEMONSTRAÇÃO local: carrega a planta-modelo no navegador e NUNCA
- * lê nem grava no servidor (sem autosave). Serve para apresentar o produto e
- * testar os editores sem depender do banco.
+ * Projeto LOCAL de desenvolvimento: abre VAZIO no navegador e NUNCA lê nem
+ * grava no servidor (sem autosave). Não traz planta pronta — quem testa monta
+ * o diagrama do zero, como o cliente.
  */
-export const DEMO_PROJECT_ID = MCC_DEMO_DOC_ID;
+export const DEMO_PROJECT_ID = "00000000-0000-4000-8000-0000000000cc";
 export function isDemoProject(projectId: string | null | undefined): boolean {
   return projectId === DEMO_PROJECT_ID;
 }
@@ -111,13 +111,15 @@ export function useProjectPersistence(projectId: string | null) {
 
     if (isDemoProject(projectId)) {
       const ds = useDiagramStore.getState();
-      // Só recarrega se o diagrama atual não for a demo (preserva edições na sessão).
-      if (ds.doc.id !== MCC_DEMO_DOC_ID) ds.loadDoc(buildMccDemoDiagram());
+      // Só recarrega se o diagrama atual não for o local (preserva edições na sessão).
+      if (ds.doc.id !== DEMO_PROJECT_ID) {
+        ds.loadDoc(createEmptyDoc({ id: DEMO_PROJECT_ID }));
+      }
       useProjectStore.getState().setProjectId(projectId);
       useAutosaveLog.getState().log({
         kind: "skip:no-project",
         projectId,
-        message: "Projeto de demonstração local — autosave desativado",
+        message: "Projeto local de desenvolvimento — autosave desativado",
       });
       return;
     }

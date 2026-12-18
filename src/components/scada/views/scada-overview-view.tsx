@@ -1,7 +1,6 @@
 // SCADA SUPERVISÓRIO — Visão Geral (ISA-101 nível 1)
 // Só o que exige atenção: estado por área (`=planta+local`) e a lista de
 // desvios. Nenhum KPI sem fonte calculável. Tudo leva ao faceplate em 1 clique.
-// O sinótico P&ID da ETE existe apenas no projeto de demonstração (Sinóticos).
 
 import { useMemo, useState } from "react";
 import { TreeStructure, WarningCircle, CheckCircle, ArrowRight } from "@phosphor-icons/react";
@@ -37,7 +36,6 @@ function areaBorder(a: AreaSummary, selected: boolean): string {
 
 export function ScadaOverviewView() {
   const { t } = useI18n();
-  const isDemoProject = useScadaStore((s) => s.isDemoProject);
   const projectName = useScadaStore((s) => s.currentProjectName);
   const equipments = useScadaStore((s) => s.equipments);
   const tags = useScadaStore((s) => s.tags);
@@ -97,14 +95,6 @@ export function ScadaOverviewView() {
             <span className="text-zinc-400">
               {t("scada2.overview.deviations", { n: deviations.length })}
             </span>
-            {isDemoProject && (
-              <button
-                onClick={() => setActiveView("synoptics")}
-                className="px-2 py-0.5 rounded border border-zinc-700 hover:bg-zinc-800 text-zinc-300"
-              >
-                {t("scada2.overview.demoSynoptic")}
-              </button>
-            )}
           </div>
         </header>
 

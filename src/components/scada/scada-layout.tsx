@@ -4,6 +4,9 @@
 import { useEffect } from "react";
 import { isDemoProject } from "@/lib/use-project-persistence";
 
+/** Empresa fictícia só do projeto local de desenvolvimento (nunca vai ao servidor). */
+const LOCAL_TENANT_ID = "local-dev-tenant";
+
 /** Limite para validar o contexto no servidor: sem ele a tela girava para sempre sem rede. */
 const CONTEXT_TIMEOUT_MS = 15_000;
 
@@ -28,24 +31,12 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useNavigate } from "@tanstack/react-router";
-import {
-  ShieldWarning,
-  LockSimple,
-  FolderOpen,
-  Broadcast,
-  CircleNotch,
-  ArrowRight,
-} from "@phosphor-icons/react";
+import { LockSimple, FolderOpen, Broadcast, CircleNotch, ArrowRight } from "@phosphor-icons/react";
 import { useScadaStore } from "@/lib/scada/scada-store";
 import {
   resolveScadaProjectContext,
   listAccessibleScadaProjects,
 } from "@/lib/scada/scada.functions";
-import {
-  DEMO_ETE_PROJECT_ID,
-  DEMO_ETE_PROJECT_NAME,
-  DEMO_ETE_TENANT_ID,
-} from "@/lib/scada/demo-ete-seed";
 import { syncUnifiedDocToScada } from "@/lib/scada/canonical-bridge";
 import { SnapshotSchema } from "@/lib/projects.functions";
 import { upgradeSnapshotV2ToV3 } from "@/lib/model/migration-v2-to-v3";
@@ -83,8 +74,8 @@ export function ScadaLayout({ projectId }: ScadaLayoutProps) {
 
   const resolveContextFn = useServerFn(resolveScadaProjectContext);
   const listProjectsFn = useServerFn(listAccessibleScadaProjects);
-  // Demonstrações (ETE e planta local) não consultam o servidor.
-  const isLocalDemo = projectId === DEMO_ETE_PROJECT_ID || isDemoProject(projectId);
+  // O projeto local de desenvolvimento não consulta o servidor.
+  const isLocalDemo = isDemoProject(projectId);
 
   // 1. If projectId is provided, authorize and resolve context server-side
   const {
@@ -119,22 +110,19 @@ export function ScadaLayout({ projectId }: ScadaLayoutProps) {
     }
 
     if (isDemoProject(projectId)) {
-      setProjectContext({
-        projectId,
-        tenantId: DEMO_ETE_TENANT_ID,
-        projectName: "Demonstração — CCM Linha de Separação de Metais",
-        isDemo: true,
-      });
-      return;
-    }
-
-    if (projectId === DEMO_ETE_PROJECT_ID) {
-      setProjectContext({
-        projectId: DEMO_ETE_PROJECT_ID,
-        tenantId: DEMO_ETE_TENANT_ID,
-        projectName: DEMO_ETE_PROJECT_NAME,
-        isDemo: true,
-      });
+      // Projeto local de desenvolvimento: sem servidor, mas os equipamentos
+      // vêm do diagrama que o usuário montou (nada pronto).
+      const unifiedDoc = useUnifiedProjectStore.getState().doc;
+      if (unifiedDoc && unifiedDoc.metadata?.id === projectId) {
+        syncUnifiedDocToScada(unifiedDoc, LOCAL_TENANT_ID, { isDemo: true });
+      } else {
+        setProjectContext({
+          projectId,
+          tenantId: LOCAL_TENANT_ID,
+          projectName: "Projeto local",
+          isDemo: true,
+        });
+      }
       return;
     }
 
@@ -142,17 +130,7 @@ export function ScadaLayout({ projectId }: ScadaLayoutProps) {
       return;
     }
 
-    const { project, isDemo } = projectContext;
-
-    if (isDemo) {
-      setProjectContext({
-        projectId: project.id,
-        tenantId: project.tenantId,
-        projectName: project.name,
-        isDemo: true,
-      });
-      return;
-    }
+    const { project } = projectContext;
 
     // Customer project: Check if unified store has matching document
     const unifiedDoc = useUnifiedProjectStore.getState().doc;
@@ -245,21 +223,6 @@ export function ScadaLayout({ projectId }: ScadaLayoutProps) {
               <FolderOpen className="w-4 h-4" />
               <span>Ver Meus Projetos Autorizados</span>
             </Button>
-
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() =>
-                navigate({
-                  to: "/scada",
-                  search: { projectId: DEMO_ETE_PROJECT_ID },
-                })
-              }
-              className="w-full flex items-center justify-center gap-2 border-zinc-700 text-zinc-300 hover:text-white"
-            >
-              <Broadcast className="w-4 h-4 text-blue-400" />
-              <span>Abrir Planta de Demonstração (Demo ETE)</span>
-            </Button>
           </div>
         </div>
       </div>
@@ -336,37 +299,6 @@ export function ScadaLayout({ projectId }: ScadaLayoutProps) {
                 </Button>
               </div>
             )}
-
-            {/* Demo Plant Option */}
-            <div className="pt-6 border-t border-[#1e293b]">
-              <div className="text-xs font-mono font-semibold uppercase text-amber-400 tracking-wider mb-3 flex items-center gap-2">
-                <ShieldWarning className="w-4 h-4" />
-                <span>Ambiente Demonstrativo Isolado:</span>
-              </div>
-
-              <button
-                onClick={() =>
-                  navigate({
-                    to: "/scada",
-                    search: { projectId: DEMO_ETE_PROJECT_ID },
-                  })
-                }
-                className="w-full flex items-center justify-between p-4 rounded-lg bg-amber-500/10 border border-amber-500/30 hover:bg-amber-500/15 hover:border-amber-500/50 transition-all text-left group"
-              >
-                <div className="min-w-0 pr-4">
-                  <div className="flex items-center gap-2">
-                    <span className="font-bold text-white text-sm group-hover:text-amber-300 transition-colors">
-                      {t("pages2.scadaEteName")}
-                    </span>
-                    <span className="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold uppercase bg-amber-500/20 text-amber-300 border border-amber-500/40">
-                      {t("pages.scadaVirtualSim")}
-                    </span>
-                  </div>
-                  <p className="text-xs text-zinc-300 mt-1">{t("pages2.scadaEteDesc")}</p>
-                </div>
-                <ArrowRight className="w-5 h-5 text-amber-400 group-hover:translate-x-1 transition-transform shrink-0" />
-              </button>
-            </div>
           </div>
         </div>
       </div>

@@ -38,94 +38,25 @@ const PALETTE = [
 ];
 
 export function ScadaTrendsView() {
-  const isDemoProject = useScadaStore((s) => s.isDemoProject);
   const trendHistory = useScadaStore((s) => s.trendHistory);
   const tags = useScadaStore((s) => s.tags);
   const [timeRange, setTimeRange] = useState<"1m" | "5m" | "15m" | "1h" | "24h">("5m");
 
-  // Dynamic Pens depending on Project (Customer Project vs Demo ETE)
+  // Penas = tags do projeto (nada de vazão/nível/pressão de planta inventada).
   const availablePens = useMemo<Record<string, PenConfig>>(() => {
-    if (isDemoProject) {
-      return {
-        totalFlow: {
-          key: "totalFlow",
-          label: "Vazão Total",
-          unit: "m³/h",
-          color: "#06b6d4",
-          enabled: true,
-        },
-        levelT101: {
-          key: "levelT101",
-          label: "Nível T-101",
-          unit: "%",
-          color: "#f59e0b",
-          enabled: true,
-        },
-        levelT102: {
-          key: "levelT102",
-          label: "Nível T-102",
-          unit: "%",
-          color: "#3b82f6",
-          enabled: false,
-        },
-        levelT105: {
-          key: "levelT105",
-          label: "Nível T-105",
-          unit: "%",
-          color: "#10b981",
-          enabled: true,
-        },
-        powerKw: {
-          key: "powerKw",
-          label: "Potência QM-01",
-          unit: "kW",
-          color: "#ec4899",
-          enabled: true,
-        },
-        pressureFiltro: {
-          key: "pressureFiltro",
-          label: "Pressão F-01",
-          unit: "bar",
-          color: "#8b5cf6",
-          enabled: true,
-        },
-      };
-    }
-
-    const customerPens: Record<string, PenConfig> = {};
-    const tagList = Object.values(tags || {});
-
-    tagList.forEach((tag, idx) => {
-      const color = PALETTE[idx % PALETTE.length];
-      customerPens[tag.name] = {
+    const pens: Record<string, PenConfig> = {};
+    Object.values(tags || {}).forEach((tag, idx) => {
+      if (!tag || pens[tag.name]) return;
+      pens[tag.name] = {
         key: tag.name,
         label: tag.name,
-        unit: tag.unit || "EU",
-        color,
-        enabled: idx < 6, // enable first 6 by default
+        unit: tag.unit || "",
+        color: PALETTE[idx % PALETTE.length],
+        enabled: idx < 6,
       };
     });
-
-    if (Object.keys(customerPens).length === 0) {
-      // Fallback if no tags yet
-      customerPens["totalFlow"] = {
-        key: "totalFlow",
-        label: "Vazão Total",
-        unit: "m³/h",
-        color: "#06b6d4",
-        enabled: true,
-      };
-      customerPens["powerKw"] = {
-        key: "powerKw",
-        label: "Potência Total",
-        unit: "kW",
-        color: "#ec4899",
-        enabled: true,
-      };
-    }
-
-    return customerPens;
-  }, [isDemoProject, tags]);
+    return pens;
+  }, [tags]);
 
   const [penOverrides, setPenOverrides] = useState<Record<string, boolean>>({});
 
@@ -147,34 +78,20 @@ export function ScadaTrendsView() {
     }));
   };
 
+  // Cada ponto guarda o valor publicado de cada tag NAQUELE instante; ponto
+  // sem o tag fica sem valor (lacuna), nunca com o valor atual repetido.
   const chartData = useMemo(() => {
-    const rawPoints =
-      trendHistory.length > 0 ? trendHistory : generateInitialHistory(isDemoProject);
-    return rawPoints.filter(Boolean).map((pt) => {
+    return trendHistory.filter(Boolean).map((pt) => {
       const d = new Date(pt.timestamp || Date.now());
       const timeStr = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}:${String(d.getSeconds()).padStart(2, "0")}`;
-      const row: Record<string, number | string> = {
-        time: timeStr,
-        timestamp: pt.timestamp,
-        totalFlow: pt.totalFlow ?? 0,
-        levelT101: typeof pt.levelT101 === "number" ? +pt.levelT101.toFixed(1) : 0,
-        levelT102: typeof pt.levelT102 === "number" ? +pt.levelT102.toFixed(1) : 0,
-        levelT105: typeof pt.levelT105 === "number" ? +pt.levelT105.toFixed(1) : 0,
-        powerKw: pt.powerKw ?? 0,
-        pressureFiltro: pt.pressureFiltro ?? 0,
-      };
-
-      // Add dynamic tag values
-      for (const [tagName, tag] of Object.entries(tags || {})) {
-        if (typeof tag.value === "number") {
-          row[tagName] = tag.value;
-          row[tag.name] = tag.value;
-        }
+      const row: Record<string, number | string> = { time: timeStr, timestamp: pt.timestamp };
+      for (const key of Object.keys(availablePens)) {
+        const v = pt[key];
+        if (typeof v === "number" && Number.isFinite(v)) row[key] = v;
       }
-
       return row;
     });
-  }, [trendHistory, isDemoProject, tags]);
+  }, [trendHistory, availablePens]);
 
   // Compute Statistics dynamically from chartData
   const statistics = useMemo(() => {
@@ -420,23 +337,4 @@ export function ScadaTrendsView() {
       </div>
     </div>
   );
-}
-
-function generateInitialHistory(isDemo = true) {
-  if (!isDemo) return [];
-  const pts = [];
-  const now = Date.now();
-  for (let i = 30; i >= 0; i--) {
-    const ts = now - i * 2000;
-    pts.push({
-      timestamp: ts,
-      totalFlow: 182.7 + Math.sin(i / 2) * 1.8,
-      levelT101: 75.2 + Math.cos(i / 3) * 0.4,
-      levelT102: 62.0 + Math.sin(i / 4) * 0.3,
-      levelT105: 81.0 + Math.cos(i / 2) * 0.5,
-      powerKw: 248.5 + Math.sin(i / 2) * 2.5,
-      pressureFiltro: 2.4 + Math.sin(i / 3) * 0.08,
-    });
-  }
-  return pts;
 }

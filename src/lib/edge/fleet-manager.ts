@@ -29,6 +29,13 @@ export interface GatewayHeartbeatTelemetry {
   reconnectCount?: number;
 }
 
+/**
+ * Só a suíte de testes (Vitest, MODE "test") recebe a frota de exemplo. Em
+ * desenvolvimento e produção a frota nasce VAZIA: gateway só existe quando o
+ * cliente cadastra — antes estes exemplos eram gravados no banco real.
+ */
+const IS_TEST_BUILD = import.meta.env?.MODE === "test";
+
 export class EdgeFleetManager {
   private gateways: Map<string, FleetGatewaySummary> = new Map();
   private heartbeatTimeoutMs: number = 30000; // 30 seconds without heartbeat marks gateway OFFLINE
@@ -40,10 +47,12 @@ export class EdgeFleetManager {
     store?: FleetStorageBackend;
     auditManager?: FleetAuditManager;
     certManager?: FleetCertificateManager;
+    /** Frota de exemplo SÓ para testes automatizados; o produto começa vazio. */
+    seedFixtures?: boolean;
   }) {
     this.auditManager = options?.auditManager ?? fleetAuditManager;
     this.certManager = options?.certManager ?? fleetCertificateManager;
-    this.seedDefaultFleet();
+    if (options?.seedFixtures ?? IS_TEST_BUILD) this.seedDefaultFleet();
     if (options?.store) {
       this.attachStorageBackend(options.store);
     }

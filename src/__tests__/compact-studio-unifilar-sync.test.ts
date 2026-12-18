@@ -6,7 +6,7 @@ import {
   UF_PAGE_ID,
   syncMotorLogicFromUnifilar,
 } from "@/lib/compact-studio/integration/unifilar-motor-program";
-import { buildMccDemoDiagram, MCC_DEMO_MOTORS } from "@/lib/simulation/mcc-demo-plant";
+import { buildMccDemoDiagram, MCC_DEMO_MOTORS } from "./fixtures/mcc-test-plant";
 
 const NOW = "2026-01-01T00:00:00.000Z";
 const doc = buildMccDemoDiagram(NOW);

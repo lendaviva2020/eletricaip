@@ -35,8 +35,9 @@ export class CloudGatewayRegistry {
   private currentSecondIngestCount: number = 0;
   private currentSecondTimestamp: number = Math.floor(Date.now() / 1000);
 
-  constructor(options?: { store?: FleetStorageBackend }) {
-    this.seedDefaultGateways();
+  constructor(options?: { store?: FleetStorageBackend; seedFixtures?: boolean }) {
+    // Gateways de exemplo só na suíte de testes; o produto começa vazio.
+    if (options?.seedFixtures ?? import.meta.env?.MODE === "test") this.seedDefaultGateways();
     if (options?.store) {
       this.attachStorageBackend(options.store);
     }
