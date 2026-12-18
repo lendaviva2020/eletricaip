@@ -1821,3 +1821,23 @@ O banco real está desligado; os itens de banco/CI da Fase 1 (G-3 testes de RLS 
 - O teste falha com o código antigo: 4 de 11 casos ficaram vermelhos sem as correções.
 - **Pendente (dono):** a conferência e a assinatura de um engenheiro independente. Limitações declaradas no memorial: R/X típico do trafo e ρ a 70 °C também em XLPE.
 
+
+### Plano de fundador com cobrança manual (2026-12-18, 49ª rodada — P1-5)
+
+- **Registro de pagamento** (`lib/billing/founder-plan.ts`, puro; servidor em `billing.functions.ts`; tela `components/billing/founder-plan-card.tsx` em Configurações → Faturamento, só para admin da plataforma):
+  - `searchTenantsForAdmin`: busca empresa pelo nome (service role, ≤ 20 resultados, `%`/`_` do termo escapados, sem dados pessoais).
+  - `grantFounderPlan`: registra o pagamento recebido fora do app e libera o plano de QUALQUER empresa. O `changePlanManual` antigo continua, mas só muda a empresa do próprio admin e não guarda pagamento.
+  - `listFounderGrants`: mostra os últimos 20 registros (o `metadata` lido do banco passa por Zod).
+- **Entrada** (Zod):
+  - empresa (uuid), plano pago, meses (1–12), valor RECEBIDO em centavos inteiros, forma (Pix/boleto/transferência/link Stripe/link MP/cortesia), referência (≤ 120) e observação (≤ 500);
+  - caracteres de controle são removidos;
+  - cortesia exige valor 0; as outras formas exigem valor > 0 e referência.
+- **Ordem de gravação**:
+  1. `subscription_audit_log` (`action = founder_manual_payment`; `metadata` com empresa, valor, forma, referência, meses e período). Se falhar, nada muda.
+  2. `subscriptions` (id `manual_<uuid>` por pagamento; o histórico não é sobrescrito).
+  3. `tenants.plan` + `subscription_status = active`.
+- **Período**: meses-calendário em UTC, sem transbordar o fim do mês (31/01 + 1 = 28/02).
+- **O vencimento automático depende da BILL-01** (migration, depois de P0-1). Até lá, conferir os vencimentos pela lista de registros.
+- `plan_limits` NÃO mudou (decisão da diretoria: só depois das entrevistas).
+- **Feedback**: `docs/comercial/feedback-pilotos-modelo.csv` (uma linha por sessão, frase literal do cliente) e o roteiro em `docs/comercial/roteiros.md`.
+- Testes: `founder-plan.test.ts` (11): validação, período, conversão de valor, escape, recusa para quem não é admin sem tocar no banco, ordem auditoria → assinatura → plano, empresa inexistente e falha na auditoria sem liberar o plano.

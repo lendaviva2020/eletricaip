@@ -5,6 +5,13 @@ import { requireSupabaseAuth, requireActiveSession } from "@/integrations/supaba
 import { LAUNCH_OFFER, planCharge, type BillingInterval } from "@/lib/plans";
 import { STRIPE_PRICE_ENV } from "@/lib/billing/stripe-plan";
 import { dbError } from "@/lib/security/db-error";
+import {
+  FOUNDER_AUDIT_ACTION,
+  FounderGrantMetadataSchema,
+  FounderPlanInputSchema,
+  escapeIlike,
+  planFounderGrant,
+} from "@/lib/billing/founder-plan";
 // NOTE: do NOT import `supabaseAdmin` at module scope — the getter throws if
 // SUPABASE_SERVICE_ROLE_KEY is absent, which would break every handler in this
 // file (including ones that don't need admin). Load it lazily inside handlers.
@@ -250,6 +257,114 @@ export const changePlanManual = createServerFn({ method: "POST" })
     if (auditError) throw dbError("changePlanManual", auditError);
 
     return { tenant_id: profile.tenant_id, plan: data.plan };
+  });
+
+/**
+ * Busca empresas pelo nome para o administrador da plataforma registrar um
+ * pagamento de fundador (P1-5). Service role, no máximo 20 resultados, sem
+ * dados pessoais (só id, nome, plano e status).
+ */
+export const searchTenantsForAdmin = createServerFn({ method: "POST" })
+  .middleware([requireActiveSession])
+  .inputValidator((input) => z.object({ query: z.string().trim().min(2).max(80) }).parse(input))
+  .handler(async ({ data, context }) => {
+    const { userId, claims } = context;
+    if (!(await isPlatformAdminUser({ userId, claims, supabase: context.supabase })))
+      throw new Error("forbidden");
+    const supabaseAdmin = await loadAdmin();
+    const { data: rows, error } = await supabaseAdmin
+      .from("tenants")
+      .select("id, name, plan, subscription_status")
+      .ilike("name", `%${escapeIlike(data.query)}%`)
+      .order("name", { ascending: true })
+      .limit(20);
+    if (error) throw dbError("searchTenantsForAdmin", error);
+    return (rows ?? []).map((r) => ({
+      id: r.id,
+      name: r.name,
+      plan: r.plan ?? "free",
+      subscriptionStatus: r.subscription_status ?? null,
+    }));
+  });
+
+/**
+ * Registra um pagamento manual de fundador e libera o plano de QUALQUER
+ * empresa (fase de pilotos — P1-5). Só administrador da plataforma.
+ *
+ * Ordem: auditoria primeiro (se falhar, nada muda), depois o período em
+ * `subscriptions` (usado pelo vencimento automático) e por fim o plano da
+ * empresa. Uma falha depois da auditoria deixa o registro do pagamento e o
+ * erro volta ao administrador — reenviar cria um novo registro, o que é
+ * seguro (cada pagamento é uma assinatura própria).
+ */
+export const grantFounderPlan = createServerFn({ method: "POST" })
+  .middleware([requireActiveSession])
+  .inputValidator((input) => FounderPlanInputSchema.parse(input))
+  .handler(async ({ data, context }) => {
+    const { userId, claims } = context;
+    if (!(await isPlatformAdminUser({ userId, claims, supabase: context.supabase })))
+      throw new Error("forbidden");
+    const supabaseAdmin = await loadAdmin();
+
+    const { data: tenant, error: tenantError } = await supabaseAdmin
+      .from("tenants")
+      .select("id, name, plan")
+      .eq("id", data.tenantId)
+      .maybeSingle();
+    if (tenantError) throw dbError("grantFounderPlan", tenantError);
+    if (!tenant) throw new Error("tenant_not_found");
+
+    const grant = planFounderGrant({
+      input: data,
+      adminUserId: userId,
+      tenant: { name: tenant.name, plan: tenant.plan },
+      grantId: crypto.randomUUID(),
+      now: new Date(),
+    });
+
+    const { error: auditError } = await supabaseAdmin
+      .from("subscription_audit_log")
+      .insert(grant.auditRow);
+    if (auditError) throw dbError("grantFounderPlan", auditError);
+
+    const { error: subError } = await supabaseAdmin
+      .from("subscriptions")
+      .insert(grant.subscriptionRow);
+    if (subError) throw dbError("grantFounderPlan", subError);
+
+    const { error: updateError } = await supabaseAdmin
+      .from("tenants")
+      .update(grant.tenantUpdate)
+      .eq("id", data.tenantId);
+    if (updateError) throw dbError("grantFounderPlan", updateError);
+
+    return {
+      tenantId: data.tenantId,
+      plan: data.plan,
+      periodEnd: grant.periodEnd.toISOString(),
+      subscriptionId: grant.subscriptionId,
+    };
+  });
+
+/** Últimos pagamentos de fundador registrados (para conferência do admin). */
+export const listFounderGrants = createServerFn({ method: "GET" })
+  .middleware([requireActiveSession])
+  .handler(async ({ context }) => {
+    const { userId, claims } = context;
+    if (!(await isPlatformAdminUser({ userId, claims, supabase: context.supabase })))
+      throw new Error("forbidden");
+    const supabaseAdmin = await loadAdmin();
+    const { data: rows, error } = await supabaseAdmin
+      .from("subscription_audit_log")
+      .select("id, created_at, metadata")
+      .eq("action", FOUNDER_AUDIT_ACTION)
+      .order("created_at", { ascending: false })
+      .limit(20);
+    if (error) throw dbError("listFounderGrants", error);
+    return (rows ?? []).flatMap((r) => {
+      const parsed = FounderGrantMetadataSchema.safeParse(r.metadata);
+      return parsed.success ? [{ id: r.id, createdAt: r.created_at, ...parsed.data }] : [];
+    });
   });
 
 /** Returns whether the current user is a platform admin. */

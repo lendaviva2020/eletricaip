@@ -48,6 +48,7 @@ import {
   getIsPlatformAdmin,
 } from "@/lib/billing.functions";
 import { Button } from "@/components/ui/button";
+import { FounderPlanCard } from "@/components/billing/founder-plan-card";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   EXTRA_USER_PRICE,
@@ -710,6 +711,7 @@ function BillingPage() {
                   </div>
                 </div>
               )}
+              {isPlatformAdmin && <FounderPlanCard />}
             </section>
 
             {/* ─── Grid: Histórico + Métodos + IA Usage ─── */}

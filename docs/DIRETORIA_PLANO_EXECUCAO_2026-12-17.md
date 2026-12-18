@@ -321,6 +321,7 @@ Esforço em horas do fundador com Claude Code. **P = pequeno (≤ 4 h), M = méd
 - **Testes:** os de P0-4.
 - **Riscos:** cobrança manual fora do sistema. Registrar sempre no audit log.
 - **Esforço:** P.
+- **Estado (18/12/2026):** feito no branch. O administrador da plataforma registra, em Configurações → Faturamento, o pagamento recebido fora do app e libera o plano de **qualquer** empresa (o `changePlanManual` só mudava a própria empresa e não guardava o pagamento). Ficam gravados o log de auditoria (`founder_manual_payment`, com valor, forma, referência, meses e empresa) e o período em `subscriptions`. Planilha de feedback: `docs/comercial/feedback-pilotos-modelo.csv`. `plan_limits` não mudou. O vencimento automático do plano depende da correção BILL-01 (migration, depois de P0-1).
 
 ### P2 — Melhorias importantes (após 3 pilotos)
 

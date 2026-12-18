@@ -52,3 +52,9 @@ prometa funcionalidade.
 - Quantas das 10 conversas citaram a mesma dor? (≥ 5 = sinal forte)
 - Alguém pediu para usar já? Marque `interesse_piloto = sim` e agende a próxima conversa.
 - Atualize o plano de 30 dias com o que ouviu antes de escrever qualquer código novo.
+
+## Registro de pagamento e feedback dos pilotos (P1-5)
+
+1. Receba o pagamento fora do app (Pix, boleto, transferência ou link do Stripe/Mercado Pago).
+2. No app, abra **Configurações → Faturamento → Pagamento de fundador**. Busque a empresa pelo nome e informe o plano, os meses, a forma, o valor recebido e a referência (id do Pix, nº do boleto ou link). Cortesia só com valor zero. O registro vai para o log de auditoria e o plano vence ao fim do período.
+3. Anote cada sessão com o piloto em `feedback-pilotos-modelo.csv`, com uma linha por sessão. Use a frase literal do cliente, sem resumir. A decisão de mudar preços e `plan_limits` sai dessas linhas, não de impressão.
