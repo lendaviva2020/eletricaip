@@ -84,7 +84,6 @@ export const en: TranslationCatalog = {
       "Open an existing project or create a new one to begin working in the industrial workspace.",
     loadingProject: "Loading project...",
     loadingCanvas: "Loading canvas...",
-    sync60Hz: "Sync · 60Hz",
     collapseLeft: "Collapse left panel",
     expandLeft: "Expand left panel",
     collapseRight: "Collapse right panel",
@@ -1674,6 +1673,307 @@ export const en: TranslationCatalog = {
       listEmpty: "None.",
       refsNote:
         "Usual alarm-management references per operating console (ISA-18.2 / EEMUA 191). They guide rationalization, not as certification.",
+    },
+  },
+  tutorial: {
+    ui: {
+      open: "Tutorial",
+      openHint: "Step-by-step tutorial for this editor",
+      ok: "OK, next",
+      back: "Back",
+      skip: "Exit tutorial",
+      finish: "Finish",
+      stepOf: "Step {n} of {total}",
+      done: "Done! You already did this step.",
+      tryIt: "Do it now in your project and click OK.",
+      notVisible:
+        "This item is not visible right now (small screen or closed panel). Follow the instruction and click OK.",
+    },
+    unifilar: {
+      welcome: {
+        title: "Let's build your single-line diagram",
+        body: "The project starts empty: you create everything. In each step, do the action shown and click OK. You can exit at any time and reopen it with the Tutorial button.",
+      },
+      library: {
+        title: "1. Component library",
+        body: "Here are the IEC 60617 symbols: transformer, breaker, contactor, overload relay, motor, busbar, SPD and more.\nDo it: drag a Transformer onto the drawing (on a phone, tap the item).",
+      },
+      kits: {
+        title: "2. Motor starter kits",
+        body: "In the same library, kits drop the complete, already wired feeder: direct-on-line, star-delta or reversing.\nDo it: drop a direct-on-line starter. Suggested values stay UNCONFIRMED until you check them.",
+      },
+      connect: {
+        title: "3. Connect the equipment",
+        body: "Drag from a port (dot on the symbol edge) to the next equipment's port.\nDo it: connect the transformer to the main breaker and the breaker to the busbar.",
+      },
+      properties: {
+        title: "4. Fill in the nameplate data",
+        body: "Select a device and fill in its data in the right panel: power, current, curve, breaking capacity.\nThe system never invents data: anything missing shows as pending.",
+      },
+      calculations: {
+        title: "5. Diagnostics and NBR 5410 calculations",
+        body: "The bottom panel holds diagnostics, the cable table (size, length, voltage drop), short circuit, selectivity and the bill of materials.\nDo it: open NBR 5410 Calculations, enter the lengths and click Size cables.",
+      },
+      sheets: {
+        title: "6. Sheets and title block",
+        body: "Organize the drawing in A4 to A1 sheets with frame and title block (company, project, engineer of record).\nDo it: create a sheet or open the title block with the gear.",
+      },
+      simulate: {
+        title: "7. Simulate",
+        body: "Start the simulation to see current flowing and test opening breakers and contactors.\nIt is simulation only: nothing is sent to real equipment.",
+      },
+      ai: {
+        title: "8. AI assistant",
+        body: "Ask for help in plain language: fix pending items, size cables or explain a standard. Anything the AI changes can be undone.",
+      },
+      export: {
+        title: "9. Export",
+        body: "Generate the sheets PDF (frame, title block and short circuit per busbar), the DXF or the project dossier from the Export menu.",
+      },
+      done: {
+        title: "Ready to work",
+        body: "The project saves by itself. The Ladder and block editors use this single-line as their base. Reopen this tutorial with the Tutorial button whenever you want.",
+      },
+    },
+    multifilar: {
+      welcome: {
+        title: "How the multi-line works",
+        body: "The multi-line is generated from your single-line: each phase becomes a conductor with NBR 5410 colors and terminal strips appear at the panel ↔ field boundary.",
+      },
+      fromUnifilar: {
+        title: "1. Start with the single-line",
+        body: "Draw and connect the equipment in the Single-line tab. The multi-line follows every change.",
+      },
+      conductors: {
+        title: "2. Check the conductors",
+        body: "Check phases, neutral (light blue) and PE (green-yellow) of each circuit. Motor reversing shows the L1↔L3 mark.",
+      },
+      edit: {
+        title: "3. Adjust a cable",
+        body: "Select a cable and check its size and length in the right panel. What you change here goes back to the single-line.",
+      },
+      terminals: {
+        title: "4. Diagnostics and documentation",
+        body: "The bottom panel holds diagnostics and calculations. Terminal strips, cable list and cross-reference come out in the project dossier.",
+      },
+      done: {
+        title: "Ready",
+        body: "Reopen this tutorial with the Tutorial button whenever you want.",
+      },
+    },
+    ladder: {
+      welcome: {
+        title: "Let's program in Ladder",
+        body: "Here you write the control logic (IEC 61131-3) from scratch. Do each step and click OK.",
+      },
+      sync: {
+        title: "1. Follow the single-line",
+        body: "With this switch on, each single-line motor generates starter rungs with seal-in, overload relay and emergency stop (NC contacts, safe against broken wires). If you edit a generated rung, it becomes yours and is not overwritten.",
+      },
+      addRung: {
+        title: "2. Create a rung",
+        body: "Do it: click Add rung to start an empty rung.",
+      },
+      instructions: {
+        title: "3. Instructions",
+        body: "The side panel has NO contact, NC contact, coil, set/reset, timers (TON, TOF, TP) and counter (CTU).\nDo it: place a contact and a coil on the rung.",
+      },
+      address: {
+        title: "4. Name the operands",
+        body: "Select the element and enter the tag. Use the single-line names (e.g. K1 for the contactor coil, F1_OK for the overload relay).",
+      },
+      crossRef: {
+        title: "5. Variables and cross-reference",
+        body: "Check variables and warnings in the bottom panel: coil used twice, contact nobody writes, SET without RESET.",
+      },
+      test: {
+        title: "6. Test in simulation",
+        body: "Force inputs, watch the logic conduct and test the emergency stop. Simulation only: nothing goes to the field.",
+      },
+      done: {
+        title: "Ready",
+        body: "Reopen this tutorial with the Tutorial button whenever you want.",
+      },
+    },
+    compactStudio: {
+      welcome: {
+        title: "Let's use FB Electric Studio",
+        body: "Program in function blocks (FBD) or ladder (LAD) on the same program, with simulation and documentation.",
+      },
+      fromUnifilar: {
+        title: "1. Generate from the single-line",
+        body: "Creates the motors page from your single-line (seal-in, overload and emergency stop). If you edit the logic, it becomes yours.",
+      },
+      logic: {
+        title: "2. Logic page",
+        body: "This is the program drawing area, organized in pages. You can switch between FBD and LAD.",
+      },
+      library: {
+        title: "3. Block library",
+        body: "Over 300 blocks: logic (AND, OR), timers, counters, comparators, PID and more, with search.\nDo it: choose a category and place a block on the page.",
+      },
+      connect: {
+        title: "4. Connect the blocks",
+        body: "Drag from a block output to another block input. PLC inputs and outputs become I/O symbols.",
+      },
+      hardware: {
+        title: "5. Hardware and I/O",
+        body: "Choose the controller and modules and assign each symbol to an input or output.",
+      },
+      simulator: {
+        title: "6. Simulate",
+        body: "Run cycle by cycle and see the value on each connection. Simulation only.",
+      },
+      st: {
+        title: "7. Structured text",
+        body: "See the ST code generated for the page or the whole program; copy it or download the .st file.",
+      },
+      done: {
+        title: "Ready",
+        body: "Reopen this tutorial with the Tutorial button whenever you want.",
+      },
+    },
+    studio: {
+      welcome: {
+        title: "Let's use the IEC Studio",
+        body: "Multi-language IEC 61131-3 programming (ST and SFC) with compilation and simulation. The project starts empty.",
+      },
+      explorer: {
+        title: "1. Project explorer",
+        body: "Create your program units here (programs, functions and blocks).\nDo it: create the first one and open it.",
+      },
+      code: {
+        title: "2. Write the code",
+        body: "Declare the variables and write the logic. Errors show up as you type.",
+      },
+      build: {
+        title: "3. Compile",
+        body: "Compile to check the program before simulating.",
+      },
+      devices: {
+        title: "4. Rack and I/O",
+        body: "Build the project's controller and input/output modules.",
+      },
+      hmi: {
+        title: "5. Operator panel",
+        body: "Shows the tags you created and lets you force values to test the logic in simulation.",
+      },
+      safety: {
+        title: "6. Safety",
+        body: "Advisory panel (NR-12 / ISO 13849-1). It does not replace the physical emergency circuit.",
+      },
+      done: {
+        title: "Ready",
+        body: "Reopen this tutorial with the Tutorial button whenever you want.",
+      },
+    },
+    plc: {
+      welcome: {
+        title: "Let's configure the PLC",
+        body: "Define the hardware, variables and program blocks. The PLC starts with no vendor and no variables.",
+      },
+      hardware: {
+        title: "1. Hardware",
+        body: "Choose the CPU and add the I/O modules. Validation shows slot and power conflicts.",
+      },
+      variables: {
+        title: "2. Variables",
+        body: "Register inputs (%I), outputs (%Q) and memories (%M) with name and type.\nDo it: register the first variable.",
+      },
+      blocks: {
+        title: "3. Program blocks",
+        body: "OB1 (Main) calls your functions and blocks. Compile generates structured text from Ladder and FBD.",
+      },
+      runtime: {
+        title: "4. Runtime",
+        body: "Generate the package for the ElétricAi Runtime. Writing to real equipment is off by default and requires explicit authorization.",
+      },
+      export: {
+        title: "5. Export",
+        body: "Download the project as PLCopen XML to open it in other programming tools.",
+      },
+      done: {
+        title: "Ready",
+        body: "Reopen this tutorial with the Tutorial button whenever you want.",
+      },
+    },
+    scada: {
+      welcome: {
+        title: "Let's use the supervisory system",
+        body: 'SCADA uses the equipment from your single-line: nothing is invented. Without a data source, the screen shows "no signal".',
+      },
+      overview: {
+        title: "1. Overview",
+        body: "Shows the plant areas and deviations (alarms, faults, bad quality).",
+      },
+      motors: {
+        title: "2. MCC — Motors",
+        body: "Start and stop each single-line motor in simulation, with the calculated protections.",
+      },
+      hmi: {
+        title: "3. HMI editor",
+        body: "Draw the process screen with the equipment library, write it as code or describe it to the AI.\nDo it: place the first piece of equipment.",
+      },
+      alarms: {
+        title: "4. Alarms",
+        body: "Acknowledge alarms, shelve them with a deadline and fill in cause, consequence and operator action.",
+      },
+      trends: {
+        title: "5. Trends",
+        body: "Chart of the tags published since the screen was opened.",
+      },
+      banner: {
+        title: "6. Alarm banner",
+        body: "Always visible. Click the alarm to open the equipment that owns it.",
+      },
+      done: {
+        title: "Ready",
+        body: "Reopen this tutorial with the Tutorial button whenever you want.",
+      },
+    },
+    sim: {
+      welcome: {
+        title: "Let's use the simulation",
+        body: "Tag charts, test scenarios, single-line → ladder bridge and electrical studies, all from your project.",
+      },
+      charts: {
+        title: "1. Charts",
+        body: "They show speed, current, level and valve from tags with those names. Without a tag, the chart has no signal.",
+      },
+      scenarios: {
+        title: "2. Test scenarios",
+        body: "Use your single-line motors to test start, overload and emergency stop. With no motors in the single-line, draw them first.",
+      },
+      bridge: {
+        title: "3. Single-line → ladder bridge",
+        body: "Analyzes the single-line and generates control logic to import into Ladder.",
+      },
+      studies: {
+        title: "4. Electrical studies",
+        body: "Short circuit (IEC 60909), selectivity, breaking capacity and arc flash with the data you provide.",
+      },
+      done: {
+        title: "Ready",
+        body: "Reopen this tutorial with the Tutorial button whenever you want.",
+      },
+    },
+    alarms: {
+      welcome: {
+        title: "Alarm list",
+        body: "Single list of the project's alarms, following ISA-18.2.",
+      },
+      list: {
+        title: "1. Active alarms",
+        body: "Acknowledge each alarm. Acknowledging does not clear the condition: the alarm only leaves when the cause returns to normal.",
+      },
+      origin: {
+        title: "2. Where they come from",
+        body: "Alarms come from your project's supervisory system and simulation. With nothing configured, the list stays empty.",
+      },
+      done: {
+        title: "Ready",
+        body: "Reopen this tutorial with the Tutorial button whenever you want.",
+      },
     },
   },
 };

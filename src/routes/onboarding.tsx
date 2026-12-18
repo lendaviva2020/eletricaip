@@ -2,7 +2,7 @@ import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 import { Plus, CircleNotch, FolderOpen, ArrowRight, Sparkle } from "@phosphor-icons/react";
 import { BrandBolt } from "@/components/brand-bolt";
-import { markTourPending } from "@/components/onboarding-tour";
+import { markTourPending } from "@/lib/tutorials/tutorial-store";
 import { useAuth } from "@/hooks/use-auth";
 import {
   listMyProjects,

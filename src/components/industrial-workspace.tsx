@@ -25,7 +25,7 @@ import { useEditorStore } from "@/lib/editor/store";
 import { shouldAutoCollapsePanels } from "@/lib/editor/tablet-layout";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { EditorAiConfigBanner } from "@/components/editor-ai-config-banner";
-import { OnboardingTour } from "@/components/onboarding-tour";
+import { EditorTutorial } from "@/components/editor-tutorial";
 import { EngineeringDossierModal } from "@/components/dossier/engineering-dossier-modal";
 import { UniversalImportModal } from "@/components/importer/universal-import-modal";
 
@@ -171,7 +171,10 @@ export function IndustrialWorkspace({ projectId = null }: { projectId?: string |
 
       {/* Gaveta esquerda em mobile/tablet (< 1024px) */}
       {!leftCollapsed && mode !== "scada" && hasLeftSidebar(mode) && (
-        <div className="lg:hidden flex absolute left-0 inset-y-0 z-40 max-w-[85vw] border-r border-border bg-panel h-full overflow-hidden">
+        <div
+          data-tour="left-panel"
+          className="lg:hidden flex absolute left-0 inset-y-0 z-40 max-w-[85vw] border-r border-border bg-panel h-full overflow-hidden"
+        >
           <LeftSidebarHost mode={mode} />
           <button
             onClick={toggleLeftPanel}
@@ -190,6 +193,7 @@ export function IndustrialWorkspace({ projectId = null }: { projectId?: string |
           onClick={toggleLeftPanel}
           className="flex absolute left-0 top-1/2 -translate-y-1/2 z-30 h-12 w-4 [@media(pointer:coarse)]:h-16 [@media(pointer:coarse)]:w-6 bg-panel border border-border border-l-0 rounded-r-sm items-center justify-center hover:bg-accent text-muted-foreground hover:text-foreground cursor-pointer transition-colors touch-manipulation"
           title="Expandir biblioteca de componentes"
+          data-tour="left-panel-handle"
           aria-label="Expandir painel esquerdo"
         >
           <CaretRight className="h-3.5 w-3.5" />
@@ -222,7 +226,10 @@ export function IndustrialWorkspace({ projectId = null }: { projectId?: string |
               groupResizeBehavior="preserve-pixel-size"
               className="hidden lg:flex relative h-full min-h-0 min-w-0 overflow-hidden"
             >
-              <div className="flex relative w-full h-full min-h-0 min-w-0 overflow-hidden">
+              <div
+                data-tour="left-panel"
+                className="flex relative w-full h-full min-h-0 min-w-0 overflow-hidden"
+              >
                 <LeftSidebarHost mode={mode} />
                 <button
                   onClick={toggleLeftPanel}
@@ -265,7 +272,10 @@ export function IndustrialWorkspace({ projectId = null }: { projectId?: string |
                 setImporterOpen(true);
               }}
             />
-            <div className="flex-1 min-h-0 min-w-0 relative bg-background overflow-hidden h-full w-full flex flex-col">
+            <div
+              data-tour="canvas"
+              className="flex-1 min-h-0 min-w-0 relative bg-background overflow-hidden h-full w-full flex flex-col"
+            >
               {/* ErrorBoundary keyed por `mode`: isola crashes (ex.: React #185)
                   ao canvas ativo e cria um boundary fresco ao trocar de aba. */}
               <ErrorBoundary key={mode}>
@@ -316,7 +326,10 @@ export function IndustrialWorkspace({ projectId = null }: { projectId?: string |
               groupResizeBehavior="preserve-pixel-size"
               className="hidden lg:flex relative h-full min-h-0 min-w-0 overflow-hidden"
             >
-              <div className="flex relative w-full h-full min-h-0 min-w-0 overflow-hidden">
+              <div
+                data-tour="right-panel"
+                className="flex relative w-full h-full min-h-0 min-w-0 overflow-hidden"
+              >
                 <button
                   onClick={toggleRightPanel}
                   className="flex absolute left-0 top-1/2 -translate-y-1/2 z-20 h-10 w-3 bg-panel border border-border border-l-0 rounded-r-sm items-center justify-center hover:bg-accent text-muted-foreground hover:text-foreground cursor-pointer transition-colors"
@@ -334,7 +347,10 @@ export function IndustrialWorkspace({ projectId = null }: { projectId?: string |
 
       {/* Gaveta direita em mobile/tablet (< 1024px) */}
       {!rightCollapsed && mode !== "scada" && mode !== "studio" && mode !== "compactStudio" && (
-        <div className="lg:hidden flex absolute right-0 inset-y-0 z-40 max-w-[85vw] border-l border-border bg-panel h-full overflow-hidden">
+        <div
+          data-tour="right-panel"
+          className="lg:hidden flex absolute right-0 inset-y-0 z-40 max-w-[85vw] border-l border-border bg-panel h-full overflow-hidden"
+        >
           <button
             onClick={toggleRightPanel}
             className="flex absolute -left-3 top-1/2 -translate-y-1/2 z-20 h-10 w-3 [@media(pointer:coarse)]:h-16 [@media(pointer:coarse)]:w-7 [@media(pointer:coarse)]:-left-7 bg-panel border border-border border-r-0 rounded-l-sm items-center justify-center hover:bg-accent text-muted-foreground hover:text-foreground cursor-pointer transition-colors touch-manipulation"
@@ -353,13 +369,14 @@ export function IndustrialWorkspace({ projectId = null }: { projectId?: string |
           onClick={toggleRightPanel}
           className="flex absolute right-0 top-1/2 -translate-y-1/2 z-30 h-12 w-4 [@media(pointer:coarse)]:h-16 [@media(pointer:coarse)]:w-6 bg-panel border border-border border-r-0 rounded-l-sm items-center justify-center hover:bg-accent text-muted-foreground hover:text-foreground cursor-pointer transition-colors touch-manipulation"
           title="Expandir painel de propriedades e IA"
+          data-tour="right-panel-handle"
           aria-label="Expandir painel direito"
         >
           <CaretLeft className="h-3.5 w-3.5" />
         </button>
       )}
 
-      <OnboardingTour />
+      <EditorTutorial />
 
       {/* Modal de Conflito de Versão Concorrente */}
       <Dialog
@@ -495,7 +512,10 @@ function SaveBadge({
   const focusMode = useEditorStore((s) => s.focusMode);
   if (!projectId || focusMode) return null;
   return (
-    <div className="h-10 md:h-7 px-3 flex items-center justify-between gap-2 text-[11px] text-muted-foreground border-b border-border bg-panel/40 overflow-x-auto scrollbar-none">
+    <div
+      data-testid="save-badge"
+      className="h-10 md:h-7 px-3 flex items-center justify-between gap-2 text-[11px] text-muted-foreground border-b border-border bg-panel/40 overflow-x-auto scrollbar-none"
+    >
       <div className="flex items-center gap-1.5 text-[10px] shrink-0">
         {loading ? (
           <>

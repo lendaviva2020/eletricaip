@@ -241,7 +241,11 @@ export function SimCanvas() {
                   : "border border-border bg-card/40 text-muted-foreground hover:bg-accent"
               }`}
             >
-              {tab === "all" ? "Todos" : tab === "speed" ? "Motor" : "Tanque"}
+              {tab === "all"
+                ? "Todos"
+                : tab === "speed"
+                  ? "Velocidade e corrente"
+                  : "Nível e válvula"}
             </button>
           ))}
         </div>
@@ -325,7 +329,7 @@ export function SimCanvas() {
 
         {(activeTab === "all" || activeTab === "tank") && (
           <>
-            {/* 3. Nível do Tanque Plot */}
+            {/* 3. Nível (tag com NIVEL/LEVEL) */}
             <ChartCard
               label="Nível Hidrostático (%)"
               color="oklch(0.72 0.16 250)" // Azul
@@ -347,7 +351,7 @@ export function SimCanvas() {
 
       <BottomStrip
         items={[
-          ["Taxa de Scan", "50 ms"],
+          ["Atualização do gráfico", "150 ms"],
           ["Visualização", paused ? "Pausada" : "Tempo Real"],
           ["Amostras", `${dataPoints.length} pts`],
           ["Sinal", isLive ? "Com dados" : "Sem sinal"],
@@ -355,17 +359,17 @@ export function SimCanvas() {
       />
 
       {/* TEST SCENARIOS */}
-      <div className="mt-4">
+      <div className="mt-4" data-tour="sim-scenarios">
         <TestScenariosPanel />
       </div>
 
       {/* PONTE UNIFILAR → LADDER */}
-      <div className="mt-4">
+      <div className="mt-4" data-tour="sim-bridge">
         <UnifilarLadderBridgePanel />
       </div>
 
       {/* ESTUDOS ELÉTRICOS DE POTÊNCIA */}
-      <div className="mt-4">
+      <div className="mt-4" data-tour="sim-studies">
         <ElectricalStudyPanel />
       </div>
     </div>

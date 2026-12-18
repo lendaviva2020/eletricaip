@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { MODES, type WorkspaceMode } from "@/lib/workspace-data";
 import { cn } from "@/lib/utils";
 import {
-  Pulse,
+  GraduationCap,
   CaretLeft,
   CaretRight,
   SquaresFour,
@@ -16,6 +16,7 @@ import { useEditorStore } from "@/lib/editor/store";
 import { useDiagramStore } from "@/lib/diagram/store";
 import { useI18n } from "@/lib/i18n";
 import { isModeInScope, useProductScope } from "@/lib/product-scope";
+import { openEditorTutorial } from "@/lib/tutorials/tutorial-store";
 
 type ModeCategoryId = "electrical" | "control" | "supervision";
 
@@ -507,10 +508,17 @@ export function ModeTabs() {
           )}
         </button>
 
-        <div className="hidden sm:flex items-center gap-1.5 pl-2 text-[11px] text-muted-foreground shrink-0 border-l border-border">
-          <Pulse className="h-3 w-3 text-success" />
-          <span className="font-mono whitespace-nowrap">{t("workspace.sync60Hz")}</span>
-        </div>
+        <button
+          type="button"
+          data-testid="tutorial-button"
+          data-tour="tutorial-button"
+          onClick={() => openEditorTutorial(mode)}
+          title={t("tutorial.ui.openHint")}
+          className="h-6 px-2 rounded text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap text-muted-foreground hover:text-foreground hover:bg-accent/50 [@media(pointer:coarse)]:h-9"
+        >
+          <GraduationCap className="h-3.5 w-3.5 shrink-0" />
+          <span className="hidden sm:inline">{t("tutorial.ui.open")}</span>
+        </button>
       </div>
     </div>
   );

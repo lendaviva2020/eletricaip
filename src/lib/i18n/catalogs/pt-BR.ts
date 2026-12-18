@@ -83,7 +83,6 @@ export const ptBR = {
       "Abra um projeto existente ou crie um novo para começar a trabalhar no workspace industrial.",
     loadingProject: "Carregando projeto...",
     loadingCanvas: "Carregando canvas...",
-    sync60Hz: "Sync · 60Hz",
     collapseLeft: "Recolher painel esquerdo",
     expandLeft: "Expandir painel esquerdo",
     collapseRight: "Recolher painel direito",
@@ -1686,6 +1685,307 @@ export const ptBR = {
       listEmpty: "Nenhum.",
       refsNote:
         "Referências usuais de gestão de alarmes por console de operação (ISA-18.2 / EEMUA 191). Servem para orientar a racionalização, não como certificação.",
+    },
+  },
+  tutorial: {
+    ui: {
+      open: "Tutorial",
+      openHint: "Tutorial passo a passo deste editor",
+      ok: "OK, próximo",
+      back: "Voltar",
+      skip: "Sair do tutorial",
+      finish: "Concluir",
+      stepOf: "Passo {n} de {total}",
+      done: "Feito! Você já fez este passo.",
+      tryIt: "Faça agora no seu projeto e clique em OK.",
+      notVisible:
+        "Este item não está visível agora (tela pequena ou painel fechado). Siga a instrução e clique em OK.",
+    },
+    unifilar: {
+      welcome: {
+        title: "Vamos montar seu diagrama unifilar",
+        body: "O projeto começa vazio: você cria tudo. Em cada passo, faça a ação indicada e clique em OK. Você pode sair a qualquer momento e reabrir pelo botão Tutorial.",
+      },
+      library: {
+        title: "1. Biblioteca de componentes",
+        body: "Aqui estão os símbolos IEC 60617: transformador, disjuntor, contator, relé térmico, motor, barramento, DPS e outros.\nFaça: arraste um Transformador para o desenho (no celular, toque no item).",
+      },
+      kits: {
+        title: "2. Kits de partida de motor",
+        body: "Na mesma biblioteca, os kits soltam o ramal completo e já ligado: partida direta, estrela-triângulo ou reversão.\nFaça: solte uma partida direta. Os valores sugeridos ficam como NÃO CONFIRMADOS até você conferir.",
+      },
+      connect: {
+        title: "3. Ligue os equipamentos",
+        body: "Arraste de uma porta (ponto na borda do símbolo) até a porta do próximo equipamento.\nFaça: ligue o transformador ao disjuntor geral e o disjuntor ao barramento.",
+      },
+      properties: {
+        title: "4. Preencha os dados de placa",
+        body: "Selecione um equipamento e preencha os dados no painel da direita: potência, corrente, curva, capacidade de interrupção.\nO sistema nunca inventa dado: o que faltar aparece como pendência.",
+      },
+      calculations: {
+        title: "5. Diagnóstico e cálculos NBR 5410",
+        body: "No painel de baixo ficam o diagnóstico, a tabela de cabos (seção, comprimento, queda de tensão), curto-circuito, seletividade e a lista de materiais.\nFaça: abra Cálculos NBR 5410, informe os comprimentos e clique em Dimensionar cabos.",
+      },
+      sheets: {
+        title: "6. Folhas e carimbo",
+        body: "Organize o desenho em folhas A4 a A1, com moldura e carimbo (empresa, projeto, responsável técnico).\nFaça: crie uma folha ou abra o carimbo pela engrenagem.",
+      },
+      simulate: {
+        title: "7. Simule",
+        body: "Inicie a simulação para ver a corrente circulando e testar a abertura de disjuntores e contatores.\nÉ só simulação: nada é enviado a equipamento real.",
+      },
+      ai: {
+        title: "8. Assistente de IA",
+        body: "Peça ajuda em linguagem natural: corrigir pendências, dimensionar cabos ou explicar uma norma. Tudo o que a IA alterar pode ser desfeito.",
+      },
+      export: {
+        title: "9. Exporte",
+        body: "Gere o PDF das folhas (com moldura, carimbo e curto-circuito por barramento), o DXF ou o dossiê do projeto pelo menu Exportar.",
+      },
+      done: {
+        title: "Pronto para trabalhar",
+        body: "O projeto é salvo sozinho. Os editores de Ladder e de blocos usam este unifilar como base. Reabra este tutorial pelo botão Tutorial quando quiser.",
+      },
+    },
+    multifilar: {
+      welcome: {
+        title: "Como funciona o multifilar",
+        body: "O multifilar é gerado a partir do seu unifilar: cada fase vira um condutor com as cores da NBR 5410 e as réguas de bornes surgem na fronteira painel ↔ campo.",
+      },
+      fromUnifilar: {
+        title: "1. Comece pelo unifilar",
+        body: "Desenhe e ligue os equipamentos na aba Unifilar. O multifilar acompanha sozinho cada mudança.",
+      },
+      conductors: {
+        title: "2. Confira os condutores",
+        body: "Confira fases, neutro (azul-claro) e PE (verde-amarelo) de cada circuito. Na reversão de motor aparece a marca L1↔L3.",
+      },
+      edit: {
+        title: "3. Ajuste um cabo",
+        body: "Selecione um cabo e confira seção e comprimento no painel da direita. O que você muda aqui volta para o unifilar.",
+      },
+      terminals: {
+        title: "4. Diagnóstico e documentação",
+        body: "No painel de baixo ficam o diagnóstico e os cálculos. A régua de bornes, a lista de cabos e a referência cruzada saem no dossiê do projeto.",
+      },
+      done: {
+        title: "Pronto",
+        body: "Reabra este tutorial pelo botão Tutorial quando quiser.",
+      },
+    },
+    ladder: {
+      welcome: {
+        title: "Vamos programar em Ladder",
+        body: "Aqui você escreve a lógica de comando (IEC 61131-3) do zero. Faça cada passo e clique em OK.",
+      },
+      sync: {
+        title: "1. Acompanhar o unifilar",
+        body: "Com esta chave ligada, cada motor do unifilar gera as redes de partida com selo, relé térmico e emergência (contatos NF, seguros contra fio rompido). Se você editar uma rede gerada, ela passa a ser sua e não é sobrescrita.",
+      },
+      addRung: {
+        title: "2. Crie uma rede",
+        body: "Faça: clique em Adicionar rede para começar uma rede vazia.",
+      },
+      instructions: {
+        title: "3. Instruções",
+        body: "Na lateral estão contato NA, contato NF, bobina, set/reset, temporizadores (TON, TOF, TP) e contador (CTU).\nFaça: coloque um contato e uma bobina na rede.",
+      },
+      address: {
+        title: "4. Dê nome aos operandos",
+        body: "Selecione o elemento e informe a tag. Use os nomes do unifilar (ex.: K1 para a bobina do contator, F1_OK para o térmico).",
+      },
+      crossRef: {
+        title: "5. Variáveis e referência cruzada",
+        body: "Confira no painel de baixo as variáveis e os avisos: bobina usada duas vezes, contato sem quem o escreva, SET sem RESET.",
+      },
+      test: {
+        title: "6. Teste na simulação",
+        body: "Force entradas, veja a lógica conduzir e teste a parada de emergência. É só simulação: nada sai para o campo.",
+      },
+      done: {
+        title: "Pronto",
+        body: "Reabra este tutorial pelo botão Tutorial quando quiser.",
+      },
+    },
+    compactStudio: {
+      welcome: {
+        title: "Vamos usar o FB Electric Studio",
+        body: "Programe em blocos funcionais (FBD) ou em ladder (LAD) sobre o mesmo programa, com simulação e documentação.",
+      },
+      fromUnifilar: {
+        title: "1. Gerar do unifilar",
+        body: "Cria a página de motores a partir do seu unifilar (selo, térmico e emergência). Se você editar a lógica, ela passa a ser sua.",
+      },
+      logic: {
+        title: "2. Página de lógica",
+        body: "Esta é a área de desenho do programa, organizada em páginas. Você pode alternar entre FBD e LAD.",
+      },
+      library: {
+        title: "3. Biblioteca de blocos",
+        body: "Mais de 300 blocos: lógicos (AND, OR), temporizadores, contadores, comparadores, PID e outros, com busca.\nFaça: escolha a categoria e coloque um bloco na página.",
+      },
+      connect: {
+        title: "4. Ligue os blocos",
+        body: "Arraste da saída de um bloco até a entrada de outro. Entradas e saídas do CLP viram símbolos de E/S.",
+      },
+      hardware: {
+        title: "5. Hardware e E/S",
+        body: "Escolha o controlador e os módulos e associe cada símbolo a uma entrada ou saída.",
+      },
+      simulator: {
+        title: "6. Simule",
+        body: "Execute ciclo a ciclo e veja o valor de cada ligação. Só simulação.",
+      },
+      st: {
+        title: "7. Texto estruturado",
+        body: "Veja o código ST gerado da página ou do programa inteiro; copie ou baixe o arquivo .st.",
+      },
+      done: {
+        title: "Pronto",
+        body: "Reabra este tutorial pelo botão Tutorial quando quiser.",
+      },
+    },
+    studio: {
+      welcome: {
+        title: "Vamos usar o Studio IEC",
+        body: "Programação multilinguagem IEC 61131-3 (ST e SFC) com compilação e simulação. O projeto começa vazio.",
+      },
+      explorer: {
+        title: "1. Explorador do projeto",
+        body: "Crie aqui suas unidades de programa (programas, funções e blocos).\nFaça: crie a primeira e abra-a.",
+      },
+      code: {
+        title: "2. Escreva o código",
+        body: "Declare as variáveis e escreva a lógica. Os erros aparecem enquanto você digita.",
+      },
+      build: {
+        title: "3. Compile",
+        body: "Compile para conferir o programa antes de simular.",
+      },
+      devices: {
+        title: "4. Rack e E/S",
+        body: "Monte o controlador e os módulos de entrada e saída do projeto.",
+      },
+      hmi: {
+        title: "5. Painel de operação",
+        body: "Mostra as tags que você criou e permite forçar valores para testar a lógica na simulação.",
+      },
+      safety: {
+        title: "6. Segurança",
+        body: "Painel consultivo (NR-12 / ISO 13849-1). Não substitui o circuito físico de emergência.",
+      },
+      done: {
+        title: "Pronto",
+        body: "Reabra este tutorial pelo botão Tutorial quando quiser.",
+      },
+    },
+    plc: {
+      welcome: {
+        title: "Vamos configurar o CLP",
+        body: "Defina o hardware, as variáveis e os blocos de programa. O CLP começa sem fabricante e sem variáveis.",
+      },
+      hardware: {
+        title: "1. Hardware",
+        body: "Escolha a CPU e adicione os módulos de E/S. A validação mostra conflitos de slot e de alimentação.",
+      },
+      variables: {
+        title: "2. Variáveis",
+        body: "Cadastre entradas (%I), saídas (%Q) e memórias (%M) com nome e tipo.\nFaça: cadastre a primeira variável.",
+      },
+      blocks: {
+        title: "3. Blocos de programa",
+        body: "O OB1 (Main) chama suas funções e blocos. Compilar gera texto estruturado a partir do Ladder e do FBD.",
+      },
+      runtime: {
+        title: "4. Runtime",
+        body: "Gere o pacote para o ElétricAi Runtime. A escrita em equipamento real fica desligada por padrão e exige autorização explícita.",
+      },
+      export: {
+        title: "5. Exporte",
+        body: "Baixe o projeto em PLCopen XML para abrir em outras ferramentas de programação.",
+      },
+      done: {
+        title: "Pronto",
+        body: "Reabra este tutorial pelo botão Tutorial quando quiser.",
+      },
+    },
+    scada: {
+      welcome: {
+        title: "Vamos usar o supervisório",
+        body: 'O SCADA usa os equipamentos do seu unifilar: nada é inventado. Sem fonte de dado, a tela mostra "sem sinal".',
+      },
+      overview: {
+        title: "1. Visão geral",
+        body: "Mostra as áreas da planta e os desvios (alarmes, falhas, qualidade ruim).",
+      },
+      motors: {
+        title: "2. CCM — Motores",
+        body: "Comande a partida e a parada de cada motor do unifilar em simulação, com as proteções calculadas.",
+      },
+      hmi: {
+        title: "3. Editor HMI",
+        body: "Desenhe a tela de processo com a biblioteca de equipamentos, escreva em código ou descreva para a IA.\nFaça: coloque o primeiro equipamento.",
+      },
+      alarms: {
+        title: "4. Alarmes",
+        body: "Reconheça alarmes, coloque em prateleira com prazo e preencha causa, consequência e ação do operador.",
+      },
+      trends: {
+        title: "5. Tendências",
+        body: "Gráfico das tags publicadas desde a abertura da tela.",
+      },
+      banner: {
+        title: "6. Faixa de alarmes",
+        body: "Fica sempre visível. Clique no alarme para abrir o equipamento dono dele.",
+      },
+      done: {
+        title: "Pronto",
+        body: "Reabra este tutorial pelo botão Tutorial quando quiser.",
+      },
+    },
+    sim: {
+      welcome: {
+        title: "Vamos usar a simulação",
+        body: "Gráficos das tags, cenários de teste, ponte unifilar → ladder e estudos elétricos, tudo a partir do seu projeto.",
+      },
+      charts: {
+        title: "1. Gráficos",
+        body: "Mostram velocidade, corrente, nível e válvula das tags com esses nomes. Sem tag, o gráfico fica sem sinal.",
+      },
+      scenarios: {
+        title: "2. Cenários de teste",
+        body: "Use os motores do seu unifilar para testar partida, sobrecarga e emergência. Sem motores no unifilar, desenhe-os primeiro.",
+      },
+      bridge: {
+        title: "3. Ponte unifilar → ladder",
+        body: "Analisa o unifilar e gera a lógica de comando para importar no Ladder.",
+      },
+      studies: {
+        title: "4. Estudos elétricos",
+        body: "Curto-circuito (IEC 60909), seletividade, capacidade de interrupção e arco elétrico com os dados que você informar.",
+      },
+      done: {
+        title: "Pronto",
+        body: "Reabra este tutorial pelo botão Tutorial quando quiser.",
+      },
+    },
+    alarms: {
+      welcome: {
+        title: "Lista de alarmes",
+        body: "Lista única dos alarmes do projeto, conforme a ISA-18.2.",
+      },
+      list: {
+        title: "1. Alarmes ativos",
+        body: "Reconheça cada alarme. Reconhecer não apaga a condição: o alarme só sai quando a causa normaliza.",
+      },
+      origin: {
+        title: "2. De onde vêm",
+        body: "Os alarmes vêm do supervisório e da simulação do seu projeto. Sem nada configurado, a lista fica vazia.",
+      },
+      done: {
+        title: "Pronto",
+        body: "Reabra este tutorial pelo botão Tutorial quando quiser.",
+      },
     },
   },
 } as const;

@@ -404,6 +404,7 @@ export function CompactStudioWorkspace({ projectId: _projectId }: CompactStudioW
             return (
               <Button
                 key={tab.id}
+                data-tour={`fb-tab-${tab.id}`}
                 role="tab"
                 aria-selected={active}
                 size="sm"

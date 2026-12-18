@@ -355,6 +355,7 @@ export function PlcCanvas() {
         ].map((tab) => (
           <button
             key={tab.id}
+            data-tour={`plc-tab-${tab.id}`}
             onClick={() => setActiveTab(tab.id)}
             className={`flex shrink-0 items-center gap-1.5 px-3 py-2 text-[10px] font-mono uppercase tracking-wider cursor-pointer border-b-2 transition-colors ${
               activeTab === tab.id
@@ -368,6 +369,7 @@ export function PlcCanvas() {
         ))}
         <button
           onClick={() => downloadPlcOpenXml(project)}
+          data-tour="plc-export"
           title="Exportar projeto PLCopen XML (.plcproj)"
           className="ml-auto mb-1 flex shrink-0 items-center gap-1.5 px-2.5 py-1 rounded border border-border bg-card/60 text-[10px] font-mono uppercase tracking-wider hover:bg-accent text-muted-foreground hover:text-foreground cursor-pointer"
         >

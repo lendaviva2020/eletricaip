@@ -655,6 +655,7 @@ export function CanvasAiChat() {
     return (
       <button
         onClick={() => setOpen(true)}
+        data-tour="ai-chat"
         className="absolute bottom-6 right-6 z-20 h-10 w-10 rounded-md border border-border bg-primary text-primary-foreground grid place-items-center shadow-md hover:bg-primary/90 transition-colors cursor-pointer"
         aria-label="Abrir IA no canvas"
       >

@@ -87,6 +87,7 @@ export const EngineeringStudio: React.FC<EngineeringStudioProps> = ({ projectId 
           <button
             type="button"
             onClick={() => setExplorerOpen((v) => !v)}
+            data-tour="studio-explorer-toggle"
             className="md:hidden h-9 w-9 shrink-0 grid place-items-center rounded border border-zinc-700 bg-zinc-800 text-zinc-200"
             aria-label={
               explorerOpen ? "Fechar explorador do projeto" : "Abrir explorador do projeto"
@@ -140,6 +141,7 @@ export const EngineeringStudio: React.FC<EngineeringStudioProps> = ({ projectId 
 
           <button
             onClick={handleBuild}
+            data-tour="studio-build"
             disabled={isCompiling}
             className="flex items-center gap-1.5 px-3.5 py-1.5 rounded text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white transition-colors shadow-sm disabled:opacity-50"
           >
@@ -174,6 +176,7 @@ export const EngineeringStudio: React.FC<EngineeringStudioProps> = ({ projectId 
         {/* Painel Esquerdo: Explorador do Projeto Canônico (gaveta no celular) */}
         <div
           className={`${explorerOpen ? "flex" : "hidden"} md:flex absolute md:static inset-y-0 left-0 z-30 w-[min(18rem,85%)] md:w-60 lg:w-72 border-r border-zinc-800 bg-[#121215] flex-col shrink-0 shadow-2xl md:shadow-none`}
+          data-tour="studio-explorer"
         >
           <ProjectExplorer />
         </div>
@@ -203,6 +206,7 @@ export const EngineeringStudio: React.FC<EngineeringStudioProps> = ({ projectId 
 
             <button
               onClick={() => setActiveTab("DEVICE_TREE")}
+              data-tour="studio-tab-devices"
               className={`flex items-center gap-1.5 px-3 py-1 rounded text-xs font-medium transition-colors ${
                 activeTab === "DEVICE_TREE"
                   ? "bg-[#18181b] text-indigo-300 border-t-2 border-indigo-500"
@@ -215,6 +219,7 @@ export const EngineeringStudio: React.FC<EngineeringStudioProps> = ({ projectId 
 
             <button
               onClick={() => setActiveTab("HMI_VIEW")}
+              data-tour="studio-tab-hmi"
               className={`flex items-center gap-1.5 px-3 py-1 rounded text-xs font-medium transition-colors ${
                 activeTab === "HMI_VIEW"
                   ? "bg-[#18181b] text-indigo-300 border-t-2 border-indigo-500"
@@ -227,6 +232,7 @@ export const EngineeringStudio: React.FC<EngineeringStudioProps> = ({ projectId 
 
             <button
               onClick={() => setActiveTab("SAFETY_ADVISOR")}
+              data-tour="studio-tab-safety"
               className={`flex items-center gap-1.5 px-3 py-1 rounded text-xs font-medium transition-colors ${
                 activeTab === "SAFETY_ADVISOR"
                   ? "bg-[#18181b] text-indigo-300 border-t-2 border-indigo-500"
@@ -239,6 +245,7 @@ export const EngineeringStudio: React.FC<EngineeringStudioProps> = ({ projectId 
 
             <button
               onClick={() => setActiveTab("MOTION_CONTROLLER")}
+              data-tour="studio-tab-motion"
               className={`flex items-center gap-1.5 px-3 py-1 rounded text-xs font-medium transition-colors ${
                 activeTab === "MOTION_CONTROLLER"
                   ? "bg-[#18181b] text-indigo-300 border-t-2 border-indigo-500"
