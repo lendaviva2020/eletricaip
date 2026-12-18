@@ -33,3 +33,69 @@ export function nodeDisplayLabel(n: Pick<DiagramNode, "label" | "params">): stri
   if (label.startsWith(`${tag} `) || label.startsWith(`${tag}-`)) return label;
   return `${tag} ${label}`;
 }
+
+/** Quebra o rótulo em linhas curtas (ramais vizinhos ficam a ~100 px). */
+export function wrapLabel(text: string, maxChars = 18, maxLines = 3): string[] {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  const lines: string[] = [];
+  let cur = "";
+  for (const w of words) {
+    const next = cur ? `${cur} ${w}` : w;
+    if (next.length <= maxChars || !cur) cur = next;
+    else {
+      lines.push(cur);
+      cur = w;
+    }
+  }
+  if (cur) lines.push(cur);
+  if (lines.length > maxLines) {
+    const kept = lines.slice(0, maxLines);
+    kept[maxLines - 1] = `${kept[maxLines - 1].slice(0, maxChars - 1)}…`;
+    return kept;
+  }
+  return lines;
+}
+
+/** Linhas do rótulo no canvas: a tag sozinha na 1ª linha e a descrição quebrada abaixo. */
+export function nodeLabelLines(n: Pick<DiagramNode, "label" | "params">): string[] {
+  const [first, ...rest] = nodeDisplayLabel(n).split(/\s+/);
+  return [first ?? "", ...wrapLabel(rest.join(" "))].filter((l) => l.length > 0);
+}
+
+/**
+ * Nível de detalhe do rótulo pelo zoom. Uma linha longa de 11,5 px vira um
+ * borrão sobreposto aos ramais vizinhos quando o diagrama inteiro cabe na tela
+ * (o caso normal no celular).
+ */
+export type LabelDetail = "full" | "tag" | "hidden";
+
+/** Abaixo disso só a tag; abaixo de `LABEL_HIDE_SCALE`, nada. */
+export const LABEL_FULL_SCALE = 0.75;
+export const LABEL_HIDE_SCALE = 0.3;
+
+export function labelDetailForScale(scale: number): LabelDetail {
+  if (!Number.isFinite(scale) || scale >= LABEL_FULL_SCALE) return "full";
+  if (scale >= LABEL_HIDE_SCALE) return "tag";
+  return "hidden";
+}
+
+/**
+ * Fator de escala do texto (no mundo) para a tag continuar legível na tela
+ * quando o zoom diminui: mantém ~8,6 px na tela, limitado a 2×.
+ */
+export function labelScaleForZoom(scale: number): number {
+  if (!Number.isFinite(scale) || scale <= 0 || scale >= LABEL_FULL_SCALE) return 1;
+  return Math.min(2, LABEL_FULL_SCALE / scale);
+}
+
+/**
+ * Posição local do rótulo para ele ficar sempre ABAIXO do símbolo na tela,
+ * na horizontal, mesmo com o equipamento girado (o rótulo é filho do
+ * container girado; aplicamos a rotação inversa).
+ */
+export function uprightLabelOffset(rotationDeg: number, dy: number): { x: number; y: number } {
+  const t = (-(rotationDeg || 0) * Math.PI) / 180;
+  const x = -dy * Math.sin(t);
+  const y = dy * Math.cos(t);
+  return { x: Math.abs(x) < 1e-9 ? 0 : x, y: Math.abs(y) < 1e-9 ? 0 : y };
+}

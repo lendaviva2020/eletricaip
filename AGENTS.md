@@ -1856,3 +1856,18 @@ O banco real está desligado; os itens de banco/CI da Fase 1 (G-3 testes de RLS 
 - **Alvos de toque**: barra de status do SCADA (44 px no celular), dispensar aviso da IA, botões de IA externa, interruptores (`Switch`, área de toque estendida por pseudo-elemento), links das páginas legais, voltar em Equipe e links do Painel.
 - Teste-guarda: `canvas-responsive-guards.test.ts` (Monaco pelo carregador local, CLP sem dado inventado, Studio IEC sem `h-screen w-screen`).
 - **Fora do escopo desta rodada**: a IA e o banco não respondem neste ambiente, porque o proxy bloqueia o Supabase. Por isso, o aviso "IA temporariamente indisponível" nas capturas é do ambiente, não do app. A conta demo real em produção depende do login com o banco novo.
+
+### Rótulos do unifilar por nível de zoom (2026-12-18, 51ª rodada)
+
+- **Problema**: no celular, o diagrama enquadrado fica com zoom de ~0,3–0,5. Cada equipamento tinha um rótulo de uma linha só ("K2 Inversor RT-201 …") em 11,5 px no mundo, e os rótulos viravam borrões sobrepostos aos ramais vizinhos. Com o equipamento girado, o rótulo girava junto.
+- **Nível de detalhe** (`render/node-label.ts`, puro):
+  - `labelDetailForScale`: com zoom ≥ 0,75, rótulo completo, com a tag na 1ª linha e a descrição em até 3 linhas curtas (`nodeLabelLines`, mesmo `wrapLabel` da exportação SVG/PDF, agora com fonte única).
+  - Entre 0,3 e 0,75, só a tag, ampliada para continuar legível (`labelScaleForZoom`: ~8,6 px na tela, até 2×).
+  - Abaixo de 0,3, rótulo oculto.
+  - O equipamento selecionado sempre mostra o rótulo completo.
+- **Canvas** (`render/stage.ts`):
+  - O rótulo ganhou contorno na cor do fundo (legível sobre condutores) e fica sempre na horizontal e abaixo do símbolo na tela (`uprightLabelOffset`, rotação inversa).
+  - O nível é recalculado no ticker só quando a escala muda, o que cobre pinça, roda, enquadrar e botões de zoom.
+- A exportação SVG/PDF não mudou.
+- Verificado no Pixel 7 emulado com o projeto de demonstração: enquadrado, só as tags e sem sobreposição; com zoom, o rótulo completo. Nenhum erro.
+- Testes: `node-label-lod.test.ts`.

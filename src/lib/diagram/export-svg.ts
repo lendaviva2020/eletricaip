@@ -9,7 +9,7 @@ import {
 } from "@/lib/diagram/render/wire-router";
 import { SYMBOL_SIZE } from "@/lib/diagram/render/symbols";
 import { symbolSvgPaths } from "@/lib/diagram/render/symbol-svg";
-import { nodeDisplayLabel } from "@/lib/diagram/render/node-label";
+import { nodeDisplayLabel, wrapLabel } from "@/lib/diagram/render/node-label";
 import { unconfirmedKeysOf } from "@/lib/diagram/unconfirmed-params";
 import {
   DEFAULT_PAGE_ID,
@@ -54,27 +54,7 @@ function busbarRating(node: DiagramNode, label: string): string {
   return parts.length > 0 ? ` · ${parts.join(" / ")}` : "";
 }
 
-/** Quebra o rótulo em linhas curtas (prancha impressa: ramais vizinhos a ~100 px). */
-export function wrapLabel(text: string, maxChars = 18, maxLines = 3): string[] {
-  const words = text.trim().split(/\s+/).filter(Boolean);
-  const lines: string[] = [];
-  let cur = "";
-  for (const w of words) {
-    const next = cur ? `${cur} ${w}` : w;
-    if (next.length <= maxChars || !cur) cur = next;
-    else {
-      lines.push(cur);
-      cur = w;
-    }
-  }
-  if (cur) lines.push(cur);
-  if (lines.length > maxLines) {
-    const kept = lines.slice(0, maxLines);
-    kept[maxLines - 1] = `${kept[maxLines - 1].slice(0, maxChars - 1)}…`;
-    return kept;
-  }
-  return lines;
-}
+export { wrapLabel };
 
 /** Rótulo do equipamento: tag em destaque e descrição em linhas curtas (barramento: acima da barra). */
 function labelSvg(node: DiagramNode): string {

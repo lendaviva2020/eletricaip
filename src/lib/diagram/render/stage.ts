@@ -7,7 +7,13 @@
 // seleção e exclusão de condutores/arestas, simulação elétrica com
 // coloração por estado real (energizado, desenergizado, falha) e fundo cinza técnico.
 
-import { nodeDisplayLabel } from "./node-label";
+import {
+  labelDetailForScale,
+  labelScaleForZoom,
+  nodeLabelLines,
+  uprightLabelOffset,
+  type LabelDetail,
+} from "./node-label";
 import type { BadgeLevel, NetworkBadge } from "./network-overlay";
 import {
   TITLE_BLOCK_COLS,
@@ -176,10 +182,17 @@ export function fitCenter(
   return { x, y };
 }
 
+/** Distância do centro do símbolo ao topo do rótulo (px do mundo). */
+const LABEL_OFFSET_Y = 24;
+
 interface NodeView {
   container: Container;
   symbol: Graphics;
   label: Text;
+  /** Rótulo completo (linhas) e só a tag — trocados pelo nível de detalhe do zoom. */
+  fullText: string;
+  tagText: string;
+  rotationDeg: number;
   selection: Graphics;
   deviceStatusBadge?: Graphics;
   portsLayer: Container;
@@ -242,6 +255,7 @@ export class DiagramStage {
   private edges = new Map<string, EdgeView>();
   private events: StageEvents = {};
   private selectedNodeIds = new Set<string>();
+  private labelScaleSeen = Number.NaN;
   private selectedEdgeIds = new Set<string>();
   private lastEnergization: CircuitEnergizationState | null = null;
   private lastDoc: DiagramDoc | null = null;
@@ -346,7 +360,10 @@ export class DiagramStage {
     this.resultsLayer.eventMode = "none";
     this.flowLayer.eventMode = "none";
     this.reducedMotion = prefersReducedMotion();
-    this.flowTicker = (t: Ticker) => this.drawFlow(t.lastTime);
+    this.flowTicker = (t: Ticker) => {
+      this.syncLabelDetail();
+      this.drawFlow(t.lastTime);
+    };
     this.app.ticker.add(this.flowTicker);
 
     this.drawGrid();
@@ -982,17 +999,21 @@ export class DiagramStage {
       const selection = new Graphics();
       const symbol = drawSymbol(n.params.kind);
       const label = new Text({
-        text: nodeDisplayLabel(n),
+        text: "",
         style: {
           fill: CANVAS_PALETTE.label,
           fontSize: 11.5,
           fontFamily: "system-ui, -apple-system, sans-serif",
           fontWeight: "600",
+          align: "center",
+          lineHeight: 13,
+          // Contorno na cor do fundo: o texto fica legível sobre condutores.
+          stroke: { color: CANVAS_PALETTE.background, width: 3, join: "round" },
         },
         resolution: 2,
       });
       label.anchor.set(0.5, 0);
-      label.position.set(0, 24);
+      label.position.set(0, LABEL_OFFSET_Y);
 
       const deviceStatusBadge = new Graphics();
       const portsLayer = new Container();
@@ -1010,6 +1031,9 @@ export class DiagramStage {
         container,
         symbol,
         label,
+        fullText: "",
+        tagText: "",
+        rotationDeg: 0,
         selection,
         deviceStatusBadge,
         portsLayer,
@@ -1021,7 +1045,11 @@ export class DiagramStage {
 
     view.container.position.set(n.position.x, n.position.y);
     view.container.rotation = ((n.rotation ?? 0) * Math.PI) / 180;
-    view.label.text = nodeDisplayLabel(n);
+    const lines = nodeLabelLines(n);
+    view.fullText = lines.join("\n");
+    view.tagText = lines[0] ?? "";
+    view.rotationDeg = n.rotation ?? 0;
+    this.applyLabelDetail(view, n.id);
 
     // Indicador visual de estado de dispositivo de manobra (aberto/fechado)
     if (view.deviceStatusBadge) {
@@ -1529,6 +1557,33 @@ export class DiagramStage {
   }
 
   // ============== pointer pipeline ==============
+
+  /**
+   * Ajusta todos os rótulos quando o zoom muda (roda no ticker; custo O(1)
+   * enquanto a escala não muda). Cobre pinça, roda, "enquadrar" e zoom por botão.
+   */
+  private syncLabelDetail(): void {
+    const scale = this.viewport.scaled;
+    if (scale === this.labelScaleSeen) return;
+    this.labelScaleSeen = scale;
+    for (const [id, view] of this.nodes) this.applyLabelDetail(view, id);
+  }
+
+  /** Nível de detalhe do rótulo: completo, só a tag (ampliada) ou oculto. Selecionado: sempre completo. */
+  private applyLabelDetail(view: NodeView, nodeId: string): void {
+    const scale = this.viewport?.scaled ?? 1;
+    const detail: LabelDetail = this.selectedNodeIds.has(nodeId)
+      ? "full"
+      : labelDetailForScale(scale);
+    const text = detail === "full" ? view.fullText : view.tagText;
+    if (view.label.text !== text) view.label.text = text;
+    view.label.visible = detail !== "hidden" && text.length > 0;
+    const k = detail === "full" ? 1 : labelScaleForZoom(scale);
+    view.label.scale.set(k);
+    view.label.rotation = (-(view.rotationDeg || 0) * Math.PI) / 180;
+    const off = uprightLabelOffset(view.rotationDeg, LABEL_OFFSET_Y);
+    view.label.position.set(off.x, off.y);
+  }
 
   private attachNodeEvents(container: Container, id: string) {
     container.on("pointerdown", (e: FederatedPointerEvent) => {
