@@ -20,7 +20,11 @@ import { CanvasAiChat } from "@/components/canvas-ai-chat";
 import { useProjectPersistence } from "@/lib/use-project-persistence";
 import { useUnifilarLadderSync } from "@/hooks/use-unifilar-ladder-sync";
 import { isBreakerComponent, type VoltaiComponentType } from "@/lib/palette/component-catalog";
-import { LeftSidebarHost, hasLeftSidebar } from "@/components/editor/left-sidebar-host";
+import {
+  LeftSidebarHost,
+  hasRightPanel,
+  showsLeftPanel,
+} from "@/components/editor/left-sidebar-host";
 import { useEditorStore } from "@/lib/editor/store";
 import { shouldAutoCollapsePanels } from "@/lib/editor/tablet-layout";
 import { ErrorBoundary } from "@/components/error-boundary";
@@ -80,6 +84,10 @@ export function IndustrialWorkspace({ projectId = null }: { projectId?: string |
   const toggleRightPanel = useEditorStore((s) => s.toggleRightPanel);
   const setDragValidation = useEditorStore((s) => s.setDragValidation);
   const setValidateComponent = useEditorStore((s) => s.setValidateComponent);
+  // Só abre painel/fundo escuro onde o modo tem painel: antes, no celular, a
+  // alça do lado sem painel mostrava só o fundo preto sobre o canvas.
+  const showLeft = showsLeftPanel(mode);
+  const showRight = hasRightPanel(mode);
 
   const validateDraggedBreaker = useCallback(
     (componentType: VoltaiComponentType): boolean => {
@@ -161,7 +169,7 @@ export function IndustrialWorkspace({ projectId = null }: { projectId?: string |
   return (
     <div className="flex-1 flex min-h-0 min-w-0 h-full w-full relative overflow-hidden">
       {/* Backdrop para gavetas móveis/tablet (< 1024px) quando algum painel lateral estiver aberto */}
-      {(!leftCollapsed || !rightCollapsed) && (
+      {((showLeft && !leftCollapsed) || (showRight && !rightCollapsed)) && (
         <div
           onClick={() => setPanelsCollapsed(true, true)}
           className="lg:hidden absolute inset-0 z-30 bg-black/50"
@@ -170,7 +178,7 @@ export function IndustrialWorkspace({ projectId = null }: { projectId?: string |
       )}
 
       {/* Gaveta esquerda em mobile/tablet (< 1024px) */}
-      {!leftCollapsed && mode !== "scada" && hasLeftSidebar(mode) && (
+      {!leftCollapsed && showLeft && (
         <div
           data-tour="left-panel"
           className="lg:hidden flex absolute left-0 inset-y-0 z-40 max-w-[85vw] border-r border-border bg-panel h-full overflow-hidden"
@@ -188,7 +196,7 @@ export function IndustrialWorkspace({ projectId = null }: { projectId?: string |
       )}
 
       {/* Alça para expandir o painel esquerdo quando recolhido */}
-      {leftCollapsed && mode !== "scada" && hasLeftSidebar(mode) && (
+      {leftCollapsed && showLeft && (
         <button
           onClick={toggleLeftPanel}
           className="flex absolute left-0 top-1/2 -translate-y-1/2 z-30 h-12 w-4 [@media(pointer:coarse)]:h-16 [@media(pointer:coarse)]:w-6 bg-panel border border-border border-l-0 rounded-r-sm items-center justify-center hover:bg-accent text-muted-foreground hover:text-foreground cursor-pointer transition-colors touch-manipulation"
@@ -216,7 +224,7 @@ export function IndustrialWorkspace({ projectId = null }: { projectId?: string |
         orientation="horizontal"
         className="flex-1 min-h-0 min-w-0 h-full w-full"
       >
-        {!leftCollapsed && mode !== "scada" && hasLeftSidebar(mode) && (
+        {!leftCollapsed && showLeft && (
           <>
             <ResizablePanel
               id="workspace-left-panel"
@@ -307,7 +315,7 @@ export function IndustrialWorkspace({ projectId = null }: { projectId?: string |
                 <CanvasAiChat />
               </ErrorBoundary>
             </div>
-            {mode !== "scada" && mode !== "studio" && mode !== "compactStudio" && (
+            {showRight && (
               <ErrorBoundary fallback={null}>
                 <UnifiedBottomDock />
               </ErrorBoundary>
@@ -315,7 +323,7 @@ export function IndustrialWorkspace({ projectId = null }: { projectId?: string |
           </div>
         </ResizablePanel>
 
-        {!rightCollapsed && mode !== "scada" && mode !== "studio" && mode !== "compactStudio" && (
+        {!rightCollapsed && showRight && (
           <>
             <ResizableHandle withHandle className="hidden lg:flex" />
             <ResizablePanel
@@ -346,7 +354,7 @@ export function IndustrialWorkspace({ projectId = null }: { projectId?: string |
       </ResizablePanelGroup>
 
       {/* Gaveta direita em mobile/tablet (< 1024px) */}
-      {!rightCollapsed && mode !== "scada" && mode !== "studio" && mode !== "compactStudio" && (
+      {!rightCollapsed && showRight && (
         <div
           data-tour="right-panel"
           className="lg:hidden flex absolute right-0 inset-y-0 z-40 max-w-[85vw] border-l border-border bg-panel h-full overflow-hidden"
@@ -364,7 +372,7 @@ export function IndustrialWorkspace({ projectId = null }: { projectId?: string |
       )}
 
       {/* Alça para expandir o painel direito quando recolhido */}
-      {rightCollapsed && mode !== "scada" && (
+      {rightCollapsed && showRight && (
         <button
           onClick={toggleRightPanel}
           className="flex absolute right-0 top-1/2 -translate-y-1/2 z-30 h-12 w-4 [@media(pointer:coarse)]:h-16 [@media(pointer:coarse)]:w-6 bg-panel border border-border border-r-0 rounded-l-sm items-center justify-center hover:bg-accent text-muted-foreground hover:text-foreground cursor-pointer transition-colors touch-manipulation"

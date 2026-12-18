@@ -20,6 +20,19 @@ export function hasLeftSidebar(mode: WorkspaceMode): boolean {
   ].includes(mode);
 }
 
+/**
+ * Modos que usam o painel direito do workspace (propriedades/IA/normas).
+ * SCADA, Studio IEC e FB Electric Studio têm painéis próprios dentro do editor.
+ */
+export function hasRightPanel(mode: WorkspaceMode): boolean {
+  return mode !== "scada" && mode !== "studio" && mode !== "compactStudio";
+}
+
+/** Painel esquerdo do workspace visível neste modo (SCADA tem navegação própria). */
+export function showsLeftPanel(mode: WorkspaceMode): boolean {
+  return mode !== "scada" && hasLeftSidebar(mode);
+}
+
 interface Props {
   mode: WorkspaceMode;
 }
