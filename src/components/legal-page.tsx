@@ -45,7 +45,7 @@ export function LegalPage({
           </Link>
           <Link
             to="/"
-            className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
+            className="inline-flex min-h-9 items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
           >
             <ArrowLeft className="h-4 w-4" /> Voltar
           </Link>
@@ -54,12 +54,18 @@ export function LegalPage({
       <main className="max-w-3xl mx-auto px-6 py-10">
         <h1 className="text-3xl font-semibold tracking-tight">{title}</h1>
         <p className="mt-2 text-sm text-muted-foreground">{subtitle}</p>
-        <div className="mt-6 flex items-center gap-3 text-xs text-muted-foreground">
-          <Link to="/privacidade" className="hover:text-foreground hover:underline">
+        <div className="mt-4 flex items-center gap-3 text-xs text-muted-foreground">
+          <Link
+            to="/privacidade"
+            className="inline-flex min-h-9 items-center hover:text-foreground hover:underline"
+          >
             Privacidade
           </Link>
           <span aria-hidden>·</span>
-          <Link to="/termos" className="hover:text-foreground hover:underline">
+          <Link
+            to="/termos"
+            className="inline-flex min-h-9 items-center hover:text-foreground hover:underline"
+          >
             Termos
           </Link>
         </div>

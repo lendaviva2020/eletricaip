@@ -69,13 +69,13 @@ export function ScadaOsStatusBar() {
 
   return (
     <footer
-      className="h-8 shrink-0 bg-[#070A0E] border-t border-[#1E293B] px-2 sm:px-3 flex items-center gap-2 text-[11px] font-mono text-[#A7B0BB] select-none z-30"
+      className="h-11 md:h-8 shrink-0 bg-[#070A0E] border-t border-[#1E293B] px-2 sm:px-3 flex items-center gap-2 text-[11px] font-mono text-[#A7B0BB] select-none z-30"
       data-testid="scada-os-status-bar"
     >
       <button
         onClick={() => setActiveView("alarms")}
         className={cn(
-          "flex items-center gap-1.5 px-2 py-0.5 rounded border shrink-0",
+          "flex items-center gap-1.5 px-2 py-1.5 md:py-0.5 rounded border shrink-0",
           unack > 0
             ? "border-red-500/60 bg-red-500/15 text-red-200 font-bold"
             : active.length > 0
@@ -99,7 +99,7 @@ export function ScadaOsStatusBar() {
         onClick={openTop}
         disabled={!top}
         className={cn(
-          "flex-1 min-w-0 text-left truncate px-1 rounded",
+          "flex-1 min-w-0 self-stretch text-left truncate px-1 rounded",
           top ? "hover:bg-zinc-900 text-zinc-200" : "text-zinc-500",
           top?.state === "UNACK" && "text-red-200",
         )}

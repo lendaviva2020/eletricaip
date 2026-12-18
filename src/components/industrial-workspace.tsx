@@ -495,7 +495,7 @@ function SaveBadge({
   const focusMode = useEditorStore((s) => s.focusMode);
   if (!projectId || focusMode) return null;
   return (
-    <div className="h-7 px-3 flex items-center justify-between gap-2 text-[11px] text-muted-foreground border-b border-border bg-panel/40 overflow-x-auto scrollbar-none">
+    <div className="h-10 md:h-7 px-3 flex items-center justify-between gap-2 text-[11px] text-muted-foreground border-b border-border bg-panel/40 overflow-x-auto scrollbar-none">
       <div className="flex items-center gap-1.5 text-[10px] shrink-0">
         {loading ? (
           <>
@@ -521,7 +521,7 @@ function SaveBadge({
       <div className="flex items-center gap-1.5 shrink-0">
         <button
           onClick={onOpenPrompt}
-          className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-semibold bg-blue-500/10 text-blue-600 dark:text-blue-400 hover:bg-blue-500/20 border border-blue-500/20 transition-all cursor-pointer shadow-xs whitespace-nowrap"
+          className="inline-flex items-center gap-1.5 px-2 py-1.5 md:py-0.5 rounded text-[11px] font-semibold bg-blue-500/10 text-blue-600 dark:text-blue-400 hover:bg-blue-500/20 border border-blue-500/20 transition-all cursor-pointer shadow-xs whitespace-nowrap"
           title="Copiar prompt padronizado para ChatGPT, Claude ou DeepSeek (0 créditos)"
         >
           <Robot className="h-3.5 w-3.5" />
@@ -531,7 +531,7 @@ function SaveBadge({
 
         <button
           onClick={onOpenImporter}
-          className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 border border-emerald-500/20 transition-all cursor-pointer shadow-xs whitespace-nowrap"
+          className="inline-flex items-center gap-1.5 px-2 py-1.5 md:py-0.5 rounded text-[11px] font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 border border-emerald-500/20 transition-all cursor-pointer shadow-xs whitespace-nowrap"
           title="Importar projetos criados por IAs externas sem consumir créditos"
         >
           <DownloadSimple className="h-3.5 w-3.5" />
@@ -541,7 +541,7 @@ function SaveBadge({
 
         <button
           onClick={onOpenDossier}
-          className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-semibold bg-primary/10 text-primary hover:bg-primary/20 border border-primary/20 transition-all cursor-pointer shadow-xs whitespace-nowrap"
+          className="inline-flex items-center gap-1.5 px-2 py-1.5 md:py-0.5 rounded text-[11px] font-semibold bg-primary/10 text-primary hover:bg-primary/20 border border-primary/20 transition-all cursor-pointer shadow-xs whitespace-nowrap"
           title="Gerar Dossiê Técnico de Engenharia a partir do Canvas"
         >
           <FileText className="h-3.5 w-3.5" />

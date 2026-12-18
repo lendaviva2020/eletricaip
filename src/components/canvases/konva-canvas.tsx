@@ -224,6 +224,7 @@ export function KonvaCanvas({ variant }: { variant: Variant }) {
       </Stage>
 
       <BottomStrip
+        variant="overlay"
         items={
           variant === "scada"
             ? [

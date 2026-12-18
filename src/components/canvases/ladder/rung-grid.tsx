@@ -1210,512 +1210,526 @@ export function RungGrid() {
       {/* ─────────────────────────────────────────────────────────────────────────────
           2. ÁREA CENTRAL DO DIAGRAMA (TRILHO ESQUERDO, REDES, FIOS E TRILHO DIREITO)
          ───────────────────────────────────────────────────────────────────────────── */}
-      <div className="flex-1 overflow-auto relative p-6 industrial-grid scrollbar-thin">
-        <div
-          className="mx-auto max-w-5xl transition-transform duration-75 origin-top"
-          style={{ transform: `scale(${zoom / 100})` }}
-        >
-          <LadderUnifilarSyncBar rungs={rungs} />
-          {rungs.length === 0 && (
-            <div
-              className="mx-auto max-w-xl rounded-lg border border-dashed border-border bg-card/60 p-6 text-center text-sm"
-              data-testid="ladder-empty-state"
-            >
-              <p className="font-semibold text-foreground">
-                Este projeto ainda não tem lógica Ladder.
-              </p>
-              <p className="mt-1 text-xs text-muted-foreground">{t("ladderSync.emptyHint")}</p>
-              <div className="mt-4 flex flex-wrap justify-center gap-2">
-                <Button size="sm" onClick={addRung} data-testid="ladder-empty-add">
-                  <Plus className="h-3.5 w-3.5" /> Nova rede
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={loadReferenceExample}
-                  data-testid="ladder-load-example"
-                >
-                  Carregar exemplo (demonstração)
-                </Button>
+      <div className="relative flex-1 min-h-0 flex flex-col">
+        <div className="flex-1 min-h-0 overflow-auto relative p-3 pb-20 md:p-6 md:pb-20 industrial-grid scrollbar-thin">
+          <div
+            className="mx-auto max-w-5xl transition-transform duration-75 origin-top"
+            style={{ transform: `scale(${zoom / 100})` }}
+          >
+            <LadderUnifilarSyncBar rungs={rungs} />
+            {rungs.length === 0 && (
+              <div
+                className="mx-auto max-w-xl rounded-lg border border-dashed border-border bg-card/60 p-6 text-center text-sm"
+                data-testid="ladder-empty-state"
+              >
+                <p className="font-semibold text-foreground">
+                  Este projeto ainda não tem lógica Ladder.
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground">{t("ladderSync.emptyHint")}</p>
+                <div className="mt-4 flex flex-wrap justify-center gap-2">
+                  <Button size="sm" onClick={addRung} data-testid="ladder-empty-add">
+                    <Plus className="h-3.5 w-3.5" /> Nova rede
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={loadReferenceExample}
+                    data-testid="ladder-load-example"
+                  >
+                    Carregar exemplo (demonstração)
+                  </Button>
+                </div>
               </div>
-            </div>
-          )}
-          {rungs.map((rung, rungIndex) => {
-            const topology = ensureRungTopology(rung);
-            const isSel = selected === rung.id;
-            const res = scanState[rung.id];
-            const powered = res?.poweredOut ?? rung.poweredOut ?? false;
-            const rungNum = String(rungIndex + 1).padStart(4, "0");
-            const isEditingComment = editingCommentRungId === rung.id;
+            )}
+            {rungs.map((rung, rungIndex) => {
+              const topology = ensureRungTopology(rung);
+              const isSel = selected === rung.id;
+              const res = scanState[rung.id];
+              const powered = res?.poweredOut ?? rung.poweredOut ?? false;
+              const rungNum = String(rungIndex + 1).padStart(4, "0");
+              const isEditingComment = editingCommentRungId === rung.id;
 
-            return (
-              <div key={rung.id} className="mb-6" data-rung-index={rungIndex + 1}>
-                <div
-                  onClick={() => {
-                    select(rung.id);
-                    setSelectedTarget({ rungId: rung.id, elementId: undefined });
-                  }}
-                  className={`rounded-md border transition-all bg-card shadow-sm ${
-                    isSel
-                      ? "border-primary/80 ring-1 ring-primary/40 shadow-glow"
-                      : "border-border/60 hover:border-border"
-                  }`}
-                >
-                  {/* Cabeçalho da Rede com Edição de Comentário */}
-                  <div className="flex flex-wrap items-center justify-between gap-y-1 px-3 py-1.5 border-b border-border/40 bg-muted/20">
-                    <div className="flex min-w-[16rem] items-center gap-2 flex-1 mr-4">
-                      <span className="font-mono text-[11px] font-bold px-1.5 py-0.5 rounded bg-muted/80 text-foreground border border-border/40">
-                        RUNG {rungNum}
-                      </span>
-                      {rung.source?.kind === "unifilar" && (
-                        <span
-                          className="shrink-0 whitespace-nowrap text-[10px] px-1.5 py-0.5 rounded border border-border/60 text-muted-foreground"
-                          data-testid={`rung-origin-${rung.id}`}
-                          title={t("ladderSync.originHint")}
-                        >
-                          {isUserEditedUnifilarRung(rung)
-                            ? t("ladderSync.editedByYou")
-                            : t("ladderSync.fromUnifilar")}
+              return (
+                <div key={rung.id} className="mb-6" data-rung-index={rungIndex + 1}>
+                  <div
+                    onClick={() => {
+                      select(rung.id);
+                      setSelectedTarget({ rungId: rung.id, elementId: undefined });
+                    }}
+                    className={`rounded-md border transition-all bg-card shadow-sm ${
+                      isSel
+                        ? "border-primary/80 ring-1 ring-primary/40 shadow-glow"
+                        : "border-border/60 hover:border-border"
+                    }`}
+                  >
+                    {/* Cabeçalho da Rede com Edição de Comentário */}
+                    <div className="flex flex-wrap items-center justify-between gap-y-1 px-3 py-1.5 border-b border-border/40 bg-muted/20">
+                      <div className="flex min-w-[16rem] items-center gap-2 flex-1 mr-4">
+                        <span className="font-mono text-[11px] font-bold px-1.5 py-0.5 rounded bg-muted/80 text-foreground border border-border/40">
+                          RUNG {rungNum}
                         </span>
-                      )}
-
-                      {isEditingComment ? (
-                        <div className="flex items-center gap-1.5 flex-1 max-w-md">
-                          <Input
-                            autoFocus
-                            value={commentDraft}
-                            onChange={(e) => setCommentDraft(e.target.value)}
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter") saveComment(rung.id);
-                              if (e.key === "Escape") setEditingCommentRungId(null);
-                            }}
-                            className="h-6 text-xs font-mono"
-                            placeholder="Comentário da rede..."
-                          />
-                          <Button
-                            size="sm"
-                            className="h-6 px-2 text-xs"
-                            onClick={() => saveComment(rung.id)}
+                        {rung.source?.kind === "unifilar" && (
+                          <span
+                            className="shrink-0 whitespace-nowrap text-[10px] px-1.5 py-0.5 rounded border border-border/60 text-muted-foreground"
+                            data-testid={`rung-origin-${rung.id}`}
+                            title={t("ladderSync.originHint")}
                           >
-                            Salvar
-                          </Button>
-                        </div>
-                      ) : (
-                        <div
-                          className="flex min-w-0 flex-1 items-center gap-1.5 cursor-pointer group"
-                          onClick={() => startEditingComment(rung)}
-                          title={rung.comment || rung.label}
-                        >
-                          <span className="truncate text-xs font-semibold text-foreground/90 font-mono">
-                            {rung.comment || rung.label}
+                            {isUserEditedUnifilarRung(rung)
+                              ? t("ladderSync.editedByYou")
+                              : t("ladderSync.fromUnifilar")}
                           </span>
-                          <PencilSimple className="h-3 w-3 text-muted-foreground/60 opacity-0 group-hover:opacity-100 hover:text-foreground transition-opacity" />
-                        </div>
-                      )}
+                        )}
 
-                      {powered && (
-                        <span className="font-mono text-[9px] px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-400 font-bold border border-emerald-500/30">
-                          ENERGIZADO
-                        </span>
-                      )}
-                    </div>
+                        {isEditingComment ? (
+                          <div className="flex items-center gap-1.5 flex-1 max-w-md">
+                            <Input
+                              autoFocus
+                              value={commentDraft}
+                              onChange={(e) => setCommentDraft(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") saveComment(rung.id);
+                                if (e.key === "Escape") setEditingCommentRungId(null);
+                              }}
+                              className="h-6 text-xs font-mono"
+                              placeholder="Comentário da rede..."
+                            />
+                            <Button
+                              size="sm"
+                              className="h-6 px-2 text-xs"
+                              onClick={() => saveComment(rung.id)}
+                            >
+                              Salvar
+                            </Button>
+                          </div>
+                        ) : (
+                          <div
+                            className="flex min-w-0 flex-1 items-center gap-1.5 cursor-pointer group"
+                            onClick={() => startEditingComment(rung)}
+                            title={rung.comment || rung.label}
+                          >
+                            <span className="truncate text-xs font-semibold text-foreground/90 font-mono">
+                              {rung.comment || rung.label}
+                            </span>
+                            <PencilSimple className="h-3 w-3 text-muted-foreground/60 opacity-0 group-hover:opacity-100 hover:text-foreground transition-opacity" />
+                          </div>
+                        )}
 
-                    {/* Botões de Ação na Rede */}
-                    <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
-                      <button
-                        onClick={() => {
-                          setInsertionPoint({
-                            rungId: rung.id,
-                            index: topology.rootBranch.items.length,
-                          });
-                          insertInstructionAtCursor(rung.id, "XIC");
-                        }}
-                        className="px-2 py-0.5 rounded text-[10px] bg-primary/10 text-primary border border-primary/20 hover:bg-primary/20 transition-colors font-medium flex items-center gap-1 cursor-pointer"
-                        title="Inserir contato na posição de foco"
-                      >
-                        <Plus className="h-3 w-3" /> {t("editors.predictableInsert")}
-                      </button>
-                      <button
-                        onClick={() => addParallelBranchToRung(rung.id)}
-                        className="px-2 py-0.5 rounded text-[10px] bg-muted/60 text-muted-foreground border border-border hover:text-foreground transition-colors font-medium flex items-center gap-1 cursor-pointer"
-                        title="Criar derivação paralela"
-                      >
-                        <GitFork className="h-3 w-3" /> + inserir ramo paralelo
-                      </button>
-                      <button
-                        onClick={() => duplicateRung(rung.id)}
-                        className="p-1 rounded text-muted-foreground hover:text-foreground"
-                        title="Duplicar Rede"
-                      >
-                        <Copy className="h-3 w-3" />
-                      </button>
-                      <button
-                        onClick={() => moveRung(rung.id, -1)}
-                        disabled={rungIndex === 0}
-                        className="p-1 rounded text-muted-foreground hover:text-foreground disabled:opacity-20"
-                        title="Mover para cima"
-                      >
-                        <ArrowUp className="h-3 w-3" />
-                      </button>
-                      <button
-                        onClick={() => moveRung(rung.id, 1)}
-                        disabled={rungIndex === rungs.length - 1}
-                        className="p-1 rounded text-muted-foreground hover:text-foreground disabled:opacity-20"
-                        title="Mover para baixo"
-                      >
-                        <ArrowDown className="h-3 w-3" />
-                      </button>
-                      <button
-                        onClick={() => removeRung(rung.id)}
-                        className="p-1 rounded text-muted-foreground hover:text-destructive"
-                        title="Excluir Rede"
-                      >
-                        <X className="h-3 w-3" />
-                      </button>
-                    </div>
-                  </div>
+                        {powered && (
+                          <span className="font-mono text-[9px] px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-400 font-bold border border-emerald-500/30">
+                            ENERGIZADO
+                          </span>
+                        )}
+                      </div>
 
-                  {/* Circuito Elétrico da Rede (Trilho Esquerdo -> Fios -> Células/Ramos -> Trilho Direito) */}
-                  <div className="flex items-stretch px-4 py-5 min-h-[100px] overflow-x-auto">
-                    {/* Trilho de Força Esquerdo (Energia Positiva) */}
-                    <div className="flex flex-col items-center justify-between shrink-0 mr-3">
+                      {/* Botões de Ação na Rede */}
                       <div
-                        className={`w-2.5 rounded-full flex-1 transition-all ${
-                          running
-                            ? "bg-emerald-400 shadow-[0_0_14px_rgba(16,185,129,0.9)]"
-                            : "bg-slate-700"
-                        }`}
-                        title="Trilho de Potência Esquerdo (L+ / 24VDC)"
-                      />
-                      <span className="font-mono text-[10px] font-bold text-muted-foreground/70 mt-1">
-                        {rungNum}
-                      </span>
-                    </div>
-
-                    {/* Corpo dos Condutores e Elementos Lógicos */}
-                    <div className="flex-1 flex items-center justify-between gap-4 px-2 relative min-w-[500px]">
-                      {/* Caminho Lógico de Entrada (Série e Ramos Paralelos) */}
-                      <div className="flex items-center gap-2 flex-wrap">
-                        {/* Fio de conexão inicial vindo do trilho esquerdo */}
-                        <div
-                          className={`h-1 w-6 shrink-0 rounded-full transition-colors ${
-                            running
-                              ? "bg-emerald-400 shadow-[0_0_8px_rgba(16,185,129,0.7)]"
-                              : "bg-slate-600"
-                          }`}
-                        />
-
-                        {/* Renderização dos Itens da Topologia */}
-                        {topology.rootBranch.items.map((item, itemIdx) => {
-                          const isCursorHere =
-                            insertionPoint?.rungId === rung.id && insertionPoint?.index === itemIdx;
-
-                          return (
-                            <div key={item.id || itemIdx} className="flex items-center gap-2">
-                              {/* Slot de Inserção / Cursor */}
-                              <div
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setInsertionPoint({ rungId: rung.id, index: itemIdx });
-                                  toast.info(
-                                    `Cursor de inserção posicionado antes do item ${itemIdx + 1}`,
-                                  );
-                                }}
-                                title="Clique para posicionar o cursor de inserção aqui"
-                                className={`flex items-center justify-center cursor-pointer transition-all ${
-                                  isCursorHere
-                                    ? "w-2.5 h-12 bg-primary/80 rounded animate-pulse shadow-[0_0_10px_rgba(59,130,246,0.9)]"
-                                    : "w-1 h-8 bg-transparent hover:bg-primary/40 rounded opacity-0 hover:opacity-100"
-                                }`}
-                              />
-
-                              {item.type === "instruction" && item.instruction ? (
-                                /* Instrução em Série */
-                                <div className="flex items-center gap-2">
-                                  <LadderCellView
-                                    cell={item.instruction}
-                                    rungId={rung.id}
-                                    isOutputCol={false}
-                                    energized={Boolean(item.instruction.energized)}
-                                    diagnostic={res?.diagnostics?.[`inst:${item.instruction.id}`]}
-                                    onDelete={() =>
-                                      item.instruction?.id &&
-                                      deleteElement(rung.id, item.instruction.id)
-                                    }
-                                    onChange={(n) => {
-                                      const targetInst = item.instruction;
-                                      if (!targetInst) return;
-                                      targetInst.kind = n.kind;
-                                      targetInst.operand = n.operand;
-                                      targetInst.preset = n.preset;
-                                      targetInst.params = n.params;
-                                      applyRungsWithHistory((prev) =>
-                                        prev.map((r) =>
-                                          r.id === rung.id ? { ...r, topology } : r,
-                                        ),
-                                      );
-                                    }}
-                                  />
-                                  {/* Fio condutor pós-instrução */}
-                                  <div
-                                    className={`h-1 w-5 shrink-0 rounded-full transition-colors ${
-                                      item.instruction.energized
-                                        ? "bg-emerald-400 shadow-[0_0_8px_rgba(16,185,129,0.7)]"
-                                        : "bg-slate-600"
-                                    }`}
-                                  />
-                                </div>
-                              ) : item.type === "parallel" && item.branches ? (
-                                /* Ramo Paralelo (Garfo com derivações verticais e horizontais) */
-                                <div className="flex items-center my-1 relative bg-card/20 p-1.5 rounded-lg border border-border/30">
-                                  {/* Conector Vertical Esquerdo do Ramo */}
-                                  <div className="flex flex-col justify-around py-1 space-y-3 relative">
-                                    {item.branches.map((br, bIdx) => {
-                                      const brEnergized = br.items.some(
-                                        (bi) =>
-                                          bi.type === "instruction" && bi.instruction?.energized,
-                                      );
-                                      return (
-                                        <div
-                                          key={br.id || bIdx}
-                                          className="flex items-center gap-1.5 relative"
-                                        >
-                                          {/* Linha horizontal para o ramo */}
-                                          <div
-                                            className={`h-1 w-4 shrink-0 transition-colors ${
-                                              running ? "bg-emerald-400" : "bg-slate-600"
-                                            }`}
-                                          />
-                                          {/* Instruções do Ramo */}
-                                          {br.items.map((bi) =>
-                                            bi.type === "instruction" && bi.instruction ? (
-                                              <div
-                                                key={bi.instruction.id}
-                                                className="flex items-center gap-1.5"
-                                              >
-                                                <LadderCellView
-                                                  cell={bi.instruction}
-                                                  rungId={rung.id}
-                                                  isOutputCol={false}
-                                                  energized={Boolean(bi.instruction.energized)}
-                                                  diagnostic={
-                                                    res?.diagnostics?.[`inst:${bi.instruction.id}`]
-                                                  }
-                                                  onDelete={() =>
-                                                    bi.instruction?.id &&
-                                                    deleteElement(rung.id, bi.instruction.id)
-                                                  }
-                                                  onChange={(n) => {
-                                                    const subInst = bi.instruction;
-                                                    if (!subInst) return;
-                                                    subInst.kind = n.kind;
-                                                    subInst.operand = n.operand;
-                                                    subInst.preset = n.preset;
-                                                    subInst.params = n.params;
-                                                    applyRungsWithHistory((prev) =>
-                                                      prev.map((r) =>
-                                                        r.id === rung.id ? { ...r, topology } : r,
-                                                      ),
-                                                    );
-                                                  }}
-                                                />
-                                              </div>
-                                            ) : null,
-                                          )}
-                                          {/* Linha horizontal após as instruções do ramo */}
-                                          <div
-                                            className={`h-1 w-4 shrink-0 transition-colors ${
-                                              brEnergized ? "bg-emerald-400" : "bg-slate-600"
-                                            }`}
-                                          />
-                                        </div>
-                                      );
-                                    })}
-                                  </div>
-
-                                  {/* Linha de saída do bloco paralelo */}
-                                  <div
-                                    className={`h-1 w-5 shrink-0 rounded-full transition-colors ml-1 ${
-                                      item.branches.some((b) =>
-                                        b.items.some(
-                                          (bi) =>
-                                            bi.type === "instruction" && bi.instruction?.energized,
-                                        ),
-                                      )
-                                        ? "bg-emerald-400 shadow-[0_0_8px_rgba(16,185,129,0.7)]"
-                                        : "bg-slate-600"
-                                    }`}
-                                  />
-                                </div>
-                              ) : null}
-                            </div>
-                          );
-                        })}
-
-                        {/* Cursor no final da linha série */}
-                        <div
-                          onClick={(e) => {
-                            e.stopPropagation();
+                        className="flex flex-wrap items-center gap-1"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <button
+                          onClick={() => {
                             setInsertionPoint({
                               rungId: rung.id,
                               index: topology.rootBranch.items.length,
                             });
-                            toast.info("Cursor posicionado no fim da linha de contatos");
+                            insertInstructionAtCursor(rung.id, "XIC");
                           }}
-                          title="Clique para posicionar cursor no fim da rede"
-                          className={`flex items-center justify-center cursor-pointer transition-all ${
-                            insertionPoint?.rungId === rung.id &&
-                            insertionPoint?.index === topology.rootBranch.items.length
-                              ? "w-2.5 h-12 bg-primary/80 rounded animate-pulse shadow-[0_0_10px_rgba(59,130,246,0.9)]"
-                              : "w-1 h-8 bg-transparent hover:bg-primary/40 rounded opacity-0 hover:opacity-100"
+                          className="px-2 py-1.5 md:py-0.5 rounded text-[10px] bg-primary/10 text-primary border border-primary/20 hover:bg-primary/20 transition-colors font-medium flex items-center gap-1 cursor-pointer"
+                          title="Inserir contato na posição de foco"
+                        >
+                          <Plus className="h-3 w-3" /> {t("editors.predictableInsert")}
+                        </button>
+                        <button
+                          onClick={() => addParallelBranchToRung(rung.id)}
+                          className="px-2 py-1.5 md:py-0.5 rounded text-[10px] bg-muted/60 text-muted-foreground border border-border hover:text-foreground transition-colors font-medium flex items-center gap-1 cursor-pointer"
+                          title="Criar derivação paralela"
+                        >
+                          <GitFork className="h-3 w-3" /> + inserir ramo paralelo
+                        </button>
+                        <button
+                          onClick={() => duplicateRung(rung.id)}
+                          className="flex h-8 w-8 md:h-6 md:w-6 items-center justify-center rounded text-muted-foreground hover:text-foreground"
+                          aria-label="Duplicar rede"
+                          title="Duplicar Rede"
+                        >
+                          <Copy className="h-3 w-3" />
+                        </button>
+                        <button
+                          onClick={() => moveRung(rung.id, -1)}
+                          disabled={rungIndex === 0}
+                          className="flex h-8 w-8 md:h-6 md:w-6 items-center justify-center rounded text-muted-foreground hover:text-foreground disabled:opacity-20"
+                          aria-label="Mover rede para cima"
+                          title="Mover para cima"
+                        >
+                          <ArrowUp className="h-3 w-3" />
+                        </button>
+                        <button
+                          onClick={() => moveRung(rung.id, 1)}
+                          disabled={rungIndex === rungs.length - 1}
+                          className="flex h-8 w-8 md:h-6 md:w-6 items-center justify-center rounded text-muted-foreground hover:text-foreground disabled:opacity-20"
+                          aria-label="Mover rede para baixo"
+                          title="Mover para baixo"
+                        >
+                          <ArrowDown className="h-3 w-3" />
+                        </button>
+                        <button
+                          onClick={() => removeRung(rung.id)}
+                          className="flex h-8 w-8 md:h-6 md:w-6 items-center justify-center rounded text-muted-foreground hover:text-destructive"
+                          aria-label="Excluir rede"
+                          title="Excluir Rede"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Circuito Elétrico da Rede (Trilho Esquerdo -> Fios -> Células/Ramos -> Trilho Direito) */}
+                    <div className="flex items-stretch px-4 py-5 min-h-[100px] overflow-x-auto">
+                      {/* Trilho de Força Esquerdo (Energia Positiva) */}
+                      <div className="flex flex-col items-center justify-between shrink-0 mr-3">
+                        <div
+                          className={`w-2.5 rounded-full flex-1 transition-all ${
+                            running
+                              ? "bg-emerald-400 shadow-[0_0_14px_rgba(16,185,129,0.9)]"
+                              : "bg-slate-700"
                           }`}
+                          title="Trilho de Potência Esquerdo (L+ / 24VDC)"
+                        />
+                        <span className="font-mono text-[10px] font-bold text-muted-foreground/70 mt-1">
+                          {rungNum}
+                        </span>
+                      </div>
+
+                      {/* Corpo dos Condutores e Elementos Lógicos */}
+                      <div className="flex-1 flex items-center justify-between gap-4 px-2 relative min-w-[500px]">
+                        {/* Caminho Lógico de Entrada (Série e Ramos Paralelos) */}
+                        <div className="flex items-center gap-2 flex-wrap">
+                          {/* Fio de conexão inicial vindo do trilho esquerdo */}
+                          <div
+                            className={`h-1 w-6 shrink-0 rounded-full transition-colors ${
+                              running
+                                ? "bg-emerald-400 shadow-[0_0_8px_rgba(16,185,129,0.7)]"
+                                : "bg-slate-600"
+                            }`}
+                          />
+
+                          {/* Renderização dos Itens da Topologia */}
+                          {topology.rootBranch.items.map((item, itemIdx) => {
+                            const isCursorHere =
+                              insertionPoint?.rungId === rung.id &&
+                              insertionPoint?.index === itemIdx;
+
+                            return (
+                              <div key={item.id || itemIdx} className="flex items-center gap-2">
+                                {/* Slot de Inserção / Cursor */}
+                                <div
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setInsertionPoint({ rungId: rung.id, index: itemIdx });
+                                    toast.info(
+                                      `Cursor de inserção posicionado antes do item ${itemIdx + 1}`,
+                                    );
+                                  }}
+                                  title="Clique para posicionar o cursor de inserção aqui"
+                                  className={`flex items-center justify-center cursor-pointer transition-all ${
+                                    isCursorHere
+                                      ? "w-2.5 h-12 bg-primary/80 rounded animate-pulse shadow-[0_0_10px_rgba(59,130,246,0.9)]"
+                                      : "w-1 h-8 bg-transparent hover:bg-primary/40 rounded opacity-0 hover:opacity-100"
+                                  }`}
+                                />
+
+                                {item.type === "instruction" && item.instruction ? (
+                                  /* Instrução em Série */
+                                  <div className="flex items-center gap-2">
+                                    <LadderCellView
+                                      cell={item.instruction}
+                                      rungId={rung.id}
+                                      isOutputCol={false}
+                                      energized={Boolean(item.instruction.energized)}
+                                      diagnostic={res?.diagnostics?.[`inst:${item.instruction.id}`]}
+                                      onDelete={() =>
+                                        item.instruction?.id &&
+                                        deleteElement(rung.id, item.instruction.id)
+                                      }
+                                      onChange={(n) => {
+                                        const targetInst = item.instruction;
+                                        if (!targetInst) return;
+                                        targetInst.kind = n.kind;
+                                        targetInst.operand = n.operand;
+                                        targetInst.preset = n.preset;
+                                        targetInst.params = n.params;
+                                        applyRungsWithHistory((prev) =>
+                                          prev.map((r) =>
+                                            r.id === rung.id ? { ...r, topology } : r,
+                                          ),
+                                        );
+                                      }}
+                                    />
+                                    {/* Fio condutor pós-instrução */}
+                                    <div
+                                      className={`h-1 w-5 shrink-0 rounded-full transition-colors ${
+                                        item.instruction.energized
+                                          ? "bg-emerald-400 shadow-[0_0_8px_rgba(16,185,129,0.7)]"
+                                          : "bg-slate-600"
+                                      }`}
+                                    />
+                                  </div>
+                                ) : item.type === "parallel" && item.branches ? (
+                                  /* Ramo Paralelo (Garfo com derivações verticais e horizontais) */
+                                  <div className="flex items-center my-1 relative bg-card/20 p-1.5 rounded-lg border border-border/30">
+                                    {/* Conector Vertical Esquerdo do Ramo */}
+                                    <div className="flex flex-col justify-around py-1 space-y-3 relative">
+                                      {item.branches.map((br, bIdx) => {
+                                        const brEnergized = br.items.some(
+                                          (bi) =>
+                                            bi.type === "instruction" && bi.instruction?.energized,
+                                        );
+                                        return (
+                                          <div
+                                            key={br.id || bIdx}
+                                            className="flex items-center gap-1.5 relative"
+                                          >
+                                            {/* Linha horizontal para o ramo */}
+                                            <div
+                                              className={`h-1 w-4 shrink-0 transition-colors ${
+                                                running ? "bg-emerald-400" : "bg-slate-600"
+                                              }`}
+                                            />
+                                            {/* Instruções do Ramo */}
+                                            {br.items.map((bi) =>
+                                              bi.type === "instruction" && bi.instruction ? (
+                                                <div
+                                                  key={bi.instruction.id}
+                                                  className="flex items-center gap-1.5"
+                                                >
+                                                  <LadderCellView
+                                                    cell={bi.instruction}
+                                                    rungId={rung.id}
+                                                    isOutputCol={false}
+                                                    energized={Boolean(bi.instruction.energized)}
+                                                    diagnostic={
+                                                      res?.diagnostics?.[
+                                                        `inst:${bi.instruction.id}`
+                                                      ]
+                                                    }
+                                                    onDelete={() =>
+                                                      bi.instruction?.id &&
+                                                      deleteElement(rung.id, bi.instruction.id)
+                                                    }
+                                                    onChange={(n) => {
+                                                      const subInst = bi.instruction;
+                                                      if (!subInst) return;
+                                                      subInst.kind = n.kind;
+                                                      subInst.operand = n.operand;
+                                                      subInst.preset = n.preset;
+                                                      subInst.params = n.params;
+                                                      applyRungsWithHistory((prev) =>
+                                                        prev.map((r) =>
+                                                          r.id === rung.id ? { ...r, topology } : r,
+                                                        ),
+                                                      );
+                                                    }}
+                                                  />
+                                                </div>
+                                              ) : null,
+                                            )}
+                                            {/* Linha horizontal após as instruções do ramo */}
+                                            <div
+                                              className={`h-1 w-4 shrink-0 transition-colors ${
+                                                brEnergized ? "bg-emerald-400" : "bg-slate-600"
+                                              }`}
+                                            />
+                                          </div>
+                                        );
+                                      })}
+                                    </div>
+
+                                    {/* Linha de saída do bloco paralelo */}
+                                    <div
+                                      className={`h-1 w-5 shrink-0 rounded-full transition-colors ml-1 ${
+                                        item.branches.some((b) =>
+                                          b.items.some(
+                                            (bi) =>
+                                              bi.type === "instruction" &&
+                                              bi.instruction?.energized,
+                                          ),
+                                        )
+                                          ? "bg-emerald-400 shadow-[0_0_8px_rgba(16,185,129,0.7)]"
+                                          : "bg-slate-600"
+                                      }`}
+                                    />
+                                  </div>
+                                ) : null}
+                              </div>
+                            );
+                          })}
+
+                          {/* Cursor no final da linha série */}
+                          <div
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setInsertionPoint({
+                                rungId: rung.id,
+                                index: topology.rootBranch.items.length,
+                              });
+                              toast.info("Cursor posicionado no fim da linha de contatos");
+                            }}
+                            title="Clique para posicionar cursor no fim da rede"
+                            className={`flex items-center justify-center cursor-pointer transition-all ${
+                              insertionPoint?.rungId === rung.id &&
+                              insertionPoint?.index === topology.rootBranch.items.length
+                                ? "w-2.5 h-12 bg-primary/80 rounded animate-pulse shadow-[0_0_10px_rgba(59,130,246,0.9)]"
+                                : "w-1 h-8 bg-transparent hover:bg-primary/40 rounded opacity-0 hover:opacity-100"
+                            }`}
+                          />
+                        </div>
+
+                        {/* Bobinas de Saída na Direita (empilhadas em paralelo) */}
+                        <div className="flex flex-col items-center gap-2.5 ml-auto shrink-0 pl-6 border-l border-border/20">
+                          {topology.outputs.map((out, outIdx) => {
+                            const isEnergized = powered;
+                            return (
+                              <div key={out.id || outIdx} className="flex items-center gap-2">
+                                <div
+                                  className={`h-1 w-5 shrink-0 transition-colors ${
+                                    isEnergized
+                                      ? "bg-emerald-400 shadow-[0_0_8px_rgba(16,185,129,0.7)]"
+                                      : "bg-slate-600"
+                                  }`}
+                                />
+                                <LadderCellView
+                                  cell={{
+                                    id: out.id,
+                                    kind: out.kind,
+                                    operand: out.operand,
+                                    preset: out.preset,
+                                    params: out.params,
+                                    energized: isEnergized,
+                                  }}
+                                  rungId={rung.id}
+                                  isOutputCol={true}
+                                  energized={isEnergized}
+                                  diagnostic={res?.diagnostics?.[`out:${out.id}`]}
+                                  onDelete={() => out.id && deleteElement(rung.id, out.id)}
+                                  onChange={(n) => {
+                                    topology.outputs[outIdx] = {
+                                      id: out.id,
+                                      kind: n.kind,
+                                      operand: n.operand,
+                                      preset: n.preset,
+                                      params: n.params,
+                                    };
+                                    applyRungsWithHistory((prev) =>
+                                      prev.map((r) => (r.id === rung.id ? { ...r, topology } : r)),
+                                    );
+                                  }}
+                                />
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* Trilho de Força Direito (Neutro / 0VDC) */}
+                      <div className="flex flex-col items-center justify-between shrink-0 ml-3">
+                        <div
+                          className={`w-2.5 rounded-full flex-1 transition-all ${
+                            running
+                              ? "bg-cyan-500 shadow-[0_0_12px_rgba(6,182,212,0.9)]"
+                              : "bg-slate-700"
+                          }`}
+                          title="Trilho de Potência Direito (N / 0VDC)"
                         />
                       </div>
-
-                      {/* Bobinas de Saída na Direita (empilhadas em paralelo) */}
-                      <div className="flex flex-col items-center gap-2.5 ml-auto shrink-0 pl-6 border-l border-border/20">
-                        {topology.outputs.map((out, outIdx) => {
-                          const isEnergized = powered;
-                          return (
-                            <div key={out.id || outIdx} className="flex items-center gap-2">
-                              <div
-                                className={`h-1 w-5 shrink-0 transition-colors ${
-                                  isEnergized
-                                    ? "bg-emerald-400 shadow-[0_0_8px_rgba(16,185,129,0.7)]"
-                                    : "bg-slate-600"
-                                }`}
-                              />
-                              <LadderCellView
-                                cell={{
-                                  id: out.id,
-                                  kind: out.kind,
-                                  operand: out.operand,
-                                  preset: out.preset,
-                                  params: out.params,
-                                  energized: isEnergized,
-                                }}
-                                rungId={rung.id}
-                                isOutputCol={true}
-                                energized={isEnergized}
-                                diagnostic={res?.diagnostics?.[`out:${out.id}`]}
-                                onDelete={() => out.id && deleteElement(rung.id, out.id)}
-                                onChange={(n) => {
-                                  topology.outputs[outIdx] = {
-                                    id: out.id,
-                                    kind: n.kind,
-                                    operand: n.operand,
-                                    preset: n.preset,
-                                    params: n.params,
-                                  };
-                                  applyRungsWithHistory((prev) =>
-                                    prev.map((r) => (r.id === rung.id ? { ...r, topology } : r)),
-                                  );
-                                }}
-                              />
-                            </div>
-                          );
-                        })}
-                      </div>
                     </div>
 
-                    {/* Trilho de Força Direito (Neutro / 0VDC) */}
-                    <div className="flex flex-col items-center justify-between shrink-0 ml-3">
-                      <div
-                        className={`w-2.5 rounded-full flex-1 transition-all ${
-                          running
-                            ? "bg-cyan-500 shadow-[0_0_12px_rgba(6,182,212,0.9)]"
-                            : "bg-slate-700"
-                        }`}
-                        title="Trilho de Potência Direito (N / 0VDC)"
-                      />
+                    {/* Barra Inferior de Operações da Rede */}
+                    <div className="flex items-center justify-between px-4 py-1.5 border-t border-border/30 bg-muted/10">
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          onClick={() => {
+                            setInsertionPoint({
+                              rungId: rung.id,
+                              index: topology.rootBranch.items.length,
+                            });
+                            insertInstructionAtCursor(rung.id, "XIC");
+                          }}
+                          className="px-2.5 py-1 rounded text-[11px] bg-primary/10 text-primary border border-primary/20 hover:bg-primary/20 transition-colors font-medium flex items-center gap-1 cursor-pointer"
+                          title="Inserir novo contato no ponto de foco"
+                        >
+                          <Plus className="h-3.5 w-3.5" /> {t("editors.predictableInsert")}
+                        </button>
+                        <button
+                          onClick={() => addParallelBranchToRung(rung.id)}
+                          className="px-2.5 py-1 rounded text-[11px] bg-muted/60 text-muted-foreground border border-border/60 hover:text-foreground transition-colors font-medium flex items-center gap-1 cursor-pointer"
+                          title="Criar derivação paralela (selo / OR)"
+                        >
+                          <GitFork className="h-3.5 w-3.5" /> + inserir ramo paralelo
+                        </button>
+                        <button
+                          onClick={() => addBranchLevel(rung.id)}
+                          className="px-2 py-1 rounded text-[10px] text-muted-foreground hover:text-foreground border border-border/40 hover:bg-muted/30 transition-colors font-medium flex items-center gap-1 cursor-pointer"
+                          title="Adicionar novo nível ao ramo paralelo"
+                        >
+                          <Rows className="h-3 w-3" /> + nível de ramo
+                        </button>
+                      </div>
+
+                      {/* Controles de Movimentação do Elemento Selecionado */}
+                      {selectedTarget?.elementId && selectedTarget.rungId === rung.id && (
+                        <div className="flex items-center gap-1 text-[10px] font-mono bg-muted/40 px-2 py-0.5 rounded border border-border/40">
+                          <span className="text-muted-foreground">Elemento:</span>
+                          <span className="text-primary font-bold">
+                            {selectedTarget.operand || selectedTarget.kind}
+                          </span>
+                          <button
+                            onClick={() => moveElement(rung.id, selectedTarget.elementId!, "left")}
+                            className="p-1 hover:text-foreground text-muted-foreground"
+                            title="Mover elemento para esquerda"
+                          >
+                            <ArrowLeft className="h-3 w-3" />
+                          </button>
+                          <button
+                            onClick={() => moveElement(rung.id, selectedTarget.elementId!, "right")}
+                            className="p-1 hover:text-foreground text-muted-foreground"
+                            title="Mover elemento para direita"
+                          >
+                            <ArrowRight className="h-3 w-3" />
+                          </button>
+                          <button
+                            onClick={() => deleteElement(rung.id, selectedTarget.elementId!)}
+                            className="p-1 hover:text-destructive text-muted-foreground"
+                            title="Excluir elemento selecionado (Del)"
+                          >
+                            <Trash className="h-3 w-3" />
+                          </button>
+                        </div>
+                      )}
                     </div>
                   </div>
 
-                  {/* Barra Inferior de Operações da Rede */}
-                  <div className="flex items-center justify-between px-4 py-1.5 border-t border-border/30 bg-muted/10">
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        onClick={() => {
-                          setInsertionPoint({
-                            rungId: rung.id,
-                            index: topology.rootBranch.items.length,
-                          });
-                          insertInstructionAtCursor(rung.id, "XIC");
-                        }}
-                        className="px-2.5 py-1 rounded text-[11px] bg-primary/10 text-primary border border-primary/20 hover:bg-primary/20 transition-colors font-medium flex items-center gap-1 cursor-pointer"
-                        title="Inserir novo contato no ponto de foco"
-                      >
-                        <Plus className="h-3.5 w-3.5" /> {t("editors.predictableInsert")}
-                      </button>
-                      <button
-                        onClick={() => addParallelBranchToRung(rung.id)}
-                        className="px-2.5 py-1 rounded text-[11px] bg-muted/60 text-muted-foreground border border-border/60 hover:text-foreground transition-colors font-medium flex items-center gap-1 cursor-pointer"
-                        title="Criar derivação paralela (selo / OR)"
-                      >
-                        <GitFork className="h-3.5 w-3.5" /> + inserir ramo paralelo
-                      </button>
-                      <button
-                        onClick={() => addBranchLevel(rung.id)}
-                        className="px-2 py-1 rounded text-[10px] text-muted-foreground hover:text-foreground border border-border/40 hover:bg-muted/30 transition-colors font-medium flex items-center gap-1 cursor-pointer"
-                        title="Adicionar novo nível ao ramo paralelo"
-                      >
-                        <Rows className="h-3 w-3" /> + nível de ramo
-                      </button>
-                    </div>
-
-                    {/* Controles de Movimentação do Elemento Selecionado */}
-                    {selectedTarget?.elementId && selectedTarget.rungId === rung.id && (
-                      <div className="flex items-center gap-1 text-[10px] font-mono bg-muted/40 px-2 py-0.5 rounded border border-border/40">
-                        <span className="text-muted-foreground">Elemento:</span>
-                        <span className="text-primary font-bold">
-                          {selectedTarget.operand || selectedTarget.kind}
-                        </span>
-                        <button
-                          onClick={() => moveElement(rung.id, selectedTarget.elementId!, "left")}
-                          className="p-1 hover:text-foreground text-muted-foreground"
-                          title="Mover elemento para esquerda"
-                        >
-                          <ArrowLeft className="h-3 w-3" />
-                        </button>
-                        <button
-                          onClick={() => moveElement(rung.id, selectedTarget.elementId!, "right")}
-                          className="p-1 hover:text-foreground text-muted-foreground"
-                          title="Mover elemento para direita"
-                        >
-                          <ArrowRight className="h-3 w-3" />
-                        </button>
-                        <button
-                          onClick={() => deleteElement(rung.id, selectedTarget.elementId!)}
-                          className="p-1 hover:text-destructive text-muted-foreground"
-                          title="Excluir elemento selecionado (Del)"
-                        >
-                          <Trash className="h-3 w-3" />
-                        </button>
-                      </div>
-                    )}
+                  {/* Botão de Inserção de Nova Rede entre Redes */}
+                  <div className="flex items-center justify-center my-2">
+                    <button
+                      onClick={() => insertRungAt(rungIndex + 1)}
+                      className="h-6 px-3 rounded-full bg-muted/60 hover:bg-primary hover:text-white border border-border/60 text-muted-foreground text-[10px] font-medium flex items-center gap-1 transition-all cursor-pointer shadow-xs"
+                      title="Inserir Nova Rede Aqui"
+                    >
+                      <Plus className="h-3 w-3" /> Nova Rede ({rungIndex + 2})
+                    </button>
                   </div>
                 </div>
-
-                {/* Botão de Inserção de Nova Rede entre Redes */}
-                <div className="flex items-center justify-center my-2">
-                  <button
-                    onClick={() => insertRungAt(rungIndex + 1)}
-                    className="h-6 px-3 rounded-full bg-muted/60 hover:bg-primary hover:text-white border border-border/60 text-muted-foreground text-[10px] font-medium flex items-center gap-1 transition-all cursor-pointer shadow-xs"
-                    title="Inserir Nova Rede Aqui"
-                  >
-                    <Plus className="h-3 w-3" /> Nova Rede ({rungIndex + 2})
-                  </button>
-                </div>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
-
-        {/* Controles Flutuantes de Zoom e Pan no Canto Inferior Direito */}
-        <div className="absolute bottom-4 right-4 flex items-center gap-1 bg-card border border-border p-1 rounded-md shadow-md z-20">
+        {/* Zoom fora da área rolável (não rola junto nem cobre a rede) e à esquerda,
+            longe do botão flutuante da IA. */}
+        <div className="absolute bottom-3 left-3 flex items-center gap-1 bg-card border border-border p-1 rounded-md shadow-md z-20">
           <button
             onClick={() => setZoom((z) => Math.max(50, z - 10))}
-            className="p-1 rounded text-muted-foreground hover:text-foreground"
+            className="flex h-8 w-8 md:h-6 md:w-6 items-center justify-center rounded text-muted-foreground hover:text-foreground"
+            aria-label="Reduzir zoom"
             title="Reduzir Zoom"
           >
             <MagnifyingGlassMinus className="h-3.5 w-3.5" />
@@ -1723,7 +1737,8 @@ export function RungGrid() {
           <span className="font-mono text-[11px] px-1 text-foreground font-semibold">{zoom}%</span>
           <button
             onClick={() => setZoom((z) => Math.min(150, z + 10))}
-            className="p-1 rounded text-muted-foreground hover:text-foreground"
+            className="flex h-8 w-8 md:h-6 md:w-6 items-center justify-center rounded text-muted-foreground hover:text-foreground"
+            aria-label="Aumentar zoom"
             title="Aumentar Zoom"
           >
             <MagnifyingGlassPlus className="h-3.5 w-3.5" />
@@ -1731,8 +1746,9 @@ export function RungGrid() {
           <div className="w-px h-3.5 bg-border mx-0.5" />
           <button
             onClick={() => setZoom(100)}
-            className="p-1 rounded text-muted-foreground hover:text-foreground"
-            title="Ajustar Pan"
+            className="flex h-8 w-8 md:h-6 md:w-6 items-center justify-center rounded text-muted-foreground hover:text-foreground"
+            aria-label="Zoom 100%"
+            title="Zoom 100%"
           >
             <Hand className="h-3.5 w-3.5" />
           </button>

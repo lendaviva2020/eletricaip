@@ -58,6 +58,12 @@ export const EngineeringStudio: React.FC<EngineeringStudioProps> = ({ projectId 
     "SIMULATION",
   );
   const [isDockCollapsed, setIsDockCollapsed] = useState(false);
+  const [explorerOpen, setExplorerOpen] = useState(false);
+
+  // No celular o explorador é uma gaveta: fecha ao escolher o que editar.
+  React.useEffect(() => {
+    setExplorerOpen(false);
+  }, [activePouId, activeTab]);
   const [integrityReport, setIntegrityReport] = useState<any>(null);
 
   const handleBuild = () => {
@@ -76,20 +82,32 @@ export const EngineeringStudio: React.FC<EngineeringStudioProps> = ({ projectId 
   const currentPou = project.pous.find((p) => p.id === activePouId);
 
   return (
-    <div className="flex flex-col h-screen w-screen bg-[#101013] text-zinc-100 overflow-hidden font-sans select-none">
+    <div className="flex flex-col h-full w-full min-h-0 min-w-0 bg-[#101013] text-zinc-100 overflow-hidden font-sans select-none">
       {/* 1. BARRA SUPERIOR DE ENGENHARIA INDUSTRIAL */}
-      <header className="h-12 border-b border-zinc-800 bg-[#141417] px-4 flex items-center justify-between z-20">
-        <div className="flex items-center gap-3">
-          <div className="w-7 h-7 rounded bg-indigo-600 flex items-center justify-center shadow-md shadow-indigo-600/30">
+      <header className="min-h-12 shrink-0 border-b border-zinc-800 bg-[#141417] px-2 sm:px-4 py-1.5 flex flex-wrap items-center justify-between gap-2 z-20">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+          <button
+            type="button"
+            onClick={() => setExplorerOpen((v) => !v)}
+            className="md:hidden h-9 w-9 shrink-0 grid place-items-center rounded border border-zinc-700 bg-zinc-800 text-zinc-200"
+            aria-label={
+              explorerOpen ? "Fechar explorador do projeto" : "Abrir explorador do projeto"
+            }
+            aria-expanded={explorerOpen}
+          >
+            <TreeStructure className="w-4 h-4" />
+          </button>
+          <div className="hidden sm:flex w-7 h-7 shrink-0 rounded bg-indigo-600 items-center justify-center shadow-md shadow-indigo-600/30">
             <Hammer className="w-4 h-4 text-white" weight="bold" />
           </div>
-          <div className="flex flex-col">
-            <span className="font-bold text-xs tracking-wide text-zinc-100 flex items-center gap-1.5">
-              ELÉTRICAI INDUSTRIAL OS <span className="text-zinc-500 font-normal">|</span> STUDIO
-              IEC 61131-3
+          <div className="flex flex-col min-w-0">
+            <span className="font-bold text-xs tracking-wide text-zinc-100 flex items-center gap-1.5 whitespace-nowrap">
+              <span className="hidden lg:inline">ELÉTRICAI INDUSTRIAL OS</span>
+              <span className="hidden lg:inline text-zinc-500 font-normal">|</span> STUDIO IEC
+              61131-3
             </span>
-            <span className="text-[10px] text-zinc-400 font-mono flex items-center gap-2">
-              <span>
+            <span className="text-[10px] text-zinc-400 font-mono flex items-center gap-2 min-w-0">
+              <span className="truncate">
                 Projeto: {project.name} (v{project.activeVersion})
               </span>
               {isDirty && (
@@ -102,7 +120,7 @@ export const EngineeringStudio: React.FC<EngineeringStudioProps> = ({ projectId 
         </div>
 
         {/* Ações Centrais de Engenharia */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
           <button
             onClick={() => saveProject()}
             disabled={persistenceState === "saving"}
@@ -117,7 +135,9 @@ export const EngineeringStudio: React.FC<EngineeringStudioProps> = ({ projectId 
               className={`w-4 h-4 ${isDirty ? "text-amber-400" : "text-emerald-400"}`}
               weight="bold"
             />
-            {persistenceState === "saving" ? "Salvando..." : isDirty ? "Salvar *" : "Salvo"}
+            <span className="whitespace-nowrap">
+              {persistenceState === "saving" ? "Salvando..." : isDirty ? "Salvar *" : "Salvo"}
+            </span>
           </button>
 
           <button
@@ -125,8 +145,8 @@ export const EngineeringStudio: React.FC<EngineeringStudioProps> = ({ projectId 
             className="flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium bg-zinc-800 hover:bg-zinc-700 text-zinc-200 transition-colors border border-zinc-700"
             title="Recarregar Estação Exemplo Completa (Tanque, Bomba, E-STOP, SFC, ST, IHM)"
           >
-            <FolderOpen className="w-4 h-4 text-cyan-400" />
-            Carregar Estação Exemplo
+            <FolderOpen className="w-4 h-4 text-cyan-400 shrink-0" />
+            <span className="hidden sm:inline whitespace-nowrap">Carregar exemplo</span>
           </button>
 
           <button
@@ -139,38 +159,40 @@ export const EngineeringStudio: React.FC<EngineeringStudioProps> = ({ projectId 
             ) : (
               <Hammer className="w-4 h-4" />
             )}
-            Build All (Compilar IEC)
+            <span className="whitespace-nowrap">Compilar</span>
           </button>
 
           <button
             onClick={handleCheckIntegrity}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium bg-zinc-800 hover:bg-zinc-700 text-zinc-200 transition-colors border border-zinc-700"
           >
-            <CheckCircle className="w-4 h-4 text-emerald-400" />
-            Validar Integridade
+            <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0" />
+            <span className="hidden sm:inline whitespace-nowrap">Validar integridade</span>
           </button>
         </div>
 
         {/* Trava Incondicional de Segurança */}
-        <div className="flex items-center gap-3">
+        <div className="hidden xl:flex items-center gap-3">
           <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-950/60 text-rose-300 border border-rose-800 text-[11px] font-mono font-semibold">
             <span className="w-2 h-2 rounded-full bg-rose-500" />
-            <span>PHYSICAL CONTROL LOCK: ACTIVE</span>
+            <span>SEM ESCRITA EM CAMPO</span>
           </div>
         </div>
       </header>
 
       {/* 2. CORPO PRINCIPAL COM EXPLORADOR + ÁREA DE EDIÇÃO */}
-      <div className="flex-1 flex overflow-hidden">
-        {/* Painel Esquerdo: Explorador do Projeto Canônico */}
-        <div className="w-72 border-r border-zinc-800 bg-[#121215] flex flex-col shrink-0">
+      <div className="flex-1 min-h-0 flex overflow-hidden relative">
+        {/* Painel Esquerdo: Explorador do Projeto Canônico (gaveta no celular) */}
+        <div
+          className={`${explorerOpen ? "flex" : "hidden"} md:flex absolute md:static inset-y-0 left-0 z-30 w-[min(18rem,85%)] md:w-60 lg:w-72 border-r border-zinc-800 bg-[#121215] flex-col shrink-0 shadow-2xl md:shadow-none`}
+        >
           <ProjectExplorer />
         </div>
 
         {/* Área Central de Documentos / Editores */}
-        <div className="flex-1 flex flex-col bg-[#18181b] overflow-hidden">
+        <div className="flex-1 min-w-0 flex flex-col bg-[#18181b] overflow-hidden">
           {/* Barra de Abas de Navegação */}
-          <div className="h-9 border-b border-zinc-800 bg-[#141417] flex items-center px-2 gap-1 overflow-x-auto">
+          <div className="h-10 shrink-0 border-b border-zinc-800 bg-[#141417] flex items-center px-2 gap-1 overflow-x-auto [&>button]:shrink-0 [&>button]:whitespace-nowrap [&>button]:min-h-8">
             {activePouId && currentPou && (
               <button
                 onClick={() =>
@@ -240,7 +262,12 @@ export const EngineeringStudio: React.FC<EngineeringStudioProps> = ({ projectId 
           </div>
 
           {/* Conteúdo da Aba Ativa */}
-          <div className="flex-1 overflow-hidden relative">
+          <div className="flex-1 min-h-0 overflow-hidden relative">
+            {(activeTab === "ST_EDITOR" || activeTab === "SFC_EDITOR") && !currentPou && (
+              <div className="h-full flex items-center justify-center p-6 text-center text-zinc-500 text-sm">
+                Selecione um programa (POU) no explorador do projeto para editar.
+              </div>
+            )}
             {activeTab === "ST_EDITOR" && activePouId && <StEditor pouId={activePouId} />}
             {activeTab === "SFC_EDITOR" && activePouId && <SfcEditor pouId={activePouId} />}
             {activeTab === "DEVICE_TREE" && <DeviceTreeView />}
@@ -257,12 +284,12 @@ export const EngineeringStudio: React.FC<EngineeringStudioProps> = ({ projectId 
           {/* 3. DOCK INFERIOR (Simulação, Diagnósticos, Integridade) */}
           <div
             className={`border-t border-zinc-800 bg-[#121215] flex flex-col transition-all duration-200 ${
-              isDockCollapsed ? "h-8" : "h-64"
+              isDockCollapsed ? "h-8" : "h-[min(16rem,40%)]"
             }`}
           >
             {/* Barra de Abas do Dock */}
-            <div className="h-8 border-b border-zinc-800 bg-[#0e0e11] px-3 flex items-center justify-between text-xs font-mono">
-              <div className="flex items-center gap-2">
+            <div className="h-8 shrink-0 border-b border-zinc-800 bg-[#0e0e11] px-2 sm:px-3 flex items-center justify-between gap-2 text-xs font-mono">
+              <div className="flex items-center gap-2 min-w-0 overflow-x-auto [&>button]:shrink-0 [&>button]:whitespace-nowrap">
                 <button
                   onClick={() => {
                     setBottomDockTab("SIMULATION");

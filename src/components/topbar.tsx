@@ -92,11 +92,11 @@ export function Topbar() {
             onFocus={() => window.dispatchEvent(new CustomEvent("eletricai-open-command-palette"))}
             onClick={() => window.dispatchEvent(new CustomEvent("eletricai-open-command-palette"))}
             readOnly
-            className="w-full min-w-0 h-7 pl-8 pr-14 rounded-md bg-background border border-input text-xs cursor-pointer
+            className="w-full min-w-0 h-7 pl-8 pr-2 lg:pr-14 rounded-md bg-background border border-input text-xs cursor-pointer
                        outline-none focus-visible:ring-2 focus-visible:ring-ring
                        placeholder:text-muted-foreground"
           />
-          <kbd className="hidden sm:block absolute right-1.5 top-1/2 -translate-y-1/2 text-[10px] font-mono px-1.5 py-0.5 rounded-sm bg-muted text-muted-foreground border border-border pointer-events-none">
+          <kbd className="hidden lg:block absolute right-1.5 top-1/2 -translate-y-1/2 text-[10px] font-mono px-1.5 py-0.5 rounded-sm bg-muted text-muted-foreground border border-border pointer-events-none">
             Ctrl K
           </kbd>
         </div>

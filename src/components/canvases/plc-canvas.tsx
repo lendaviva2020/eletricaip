@@ -335,7 +335,8 @@ export function PlcCanvas() {
           PLC Editor
         </span>
         <span>
-          {project.vendor.toUpperCase()} · {project.rack.modules.length} módulos
+          {project.vendor === "generic" ? "Fabricante não definido" : project.vendor.toUpperCase()}{" "}
+          · {project.rack.modules.length} módulos
         </span>
         <span>
           {totalDI} DI · {totalDO} DO · {totalAI} AI

@@ -27,8 +27,10 @@ describe("Fase B — Modelo Técnico Unificado (v3) e Separação de Runtime", (
     expect(doc.metadata.id).toBe("proj_test_v3");
     expect(doc.metadata.applicableStandards).toContain("NBR_5410");
     expect(dirty).toBe(false);
-    expect(Object.keys(doc.engineering.tags).length).toBeGreaterThanOrEqual(5);
-    expect(doc.plc.project.programBlocks.length).toBeGreaterThanOrEqual(2);
+    // Projeto novo não traz variáveis nem lógica de exemplo (dados não criados pelo usuário).
+    expect(Object.keys(doc.engineering.tags)).toHaveLength(0);
+    expect(doc.plc.project.vendor).toBe("generic");
+    expect(doc.plc.project.programBlocks.map((b) => b.name)).toEqual(["Main"]);
   });
 
   it("mantém o mesmo equipmentId canônico entre Unifilar, Multifilar e ProjectStore e preserva posições (x,y) independentes", () => {

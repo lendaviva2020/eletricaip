@@ -1841,3 +1841,18 @@ O banco real está desligado; os itens de banco/CI da Fase 1 (G-3 testes de RLS 
 - `plan_limits` NÃO mudou (decisão da diretoria: só depois das entrevistas).
 - **Feedback**: `docs/comercial/feedback-pilotos-modelo.csv` (uma linha por sessão, frase literal do cliente) e o roteiro em `docs/comercial/roteiros.md`.
 - Testes: `founder-plan.test.ts` (11): validação, período, conversão de valor, escape, recusa para quem não é admin sem tocar no banco, ordem auditoria → assinatura → plano, empresa inexistente e falha na auditoria sem liberar o plano.
+
+### Auditoria de canvas e responsividade (2026-12-18, 50ª rodada)
+
+- **Método**: Playwright no projeto de demonstração (modo dev, sem servidor) em todos os editores do workspace (unifilar, multifilar, Ladder, FB Electric Studio, Studio IEC, CLP, SCADA, Simulação, Alarmes) e em 32 rotas, em três tamanhos: 1440×900, 820×1180 e 390×844 com toque. A cada tela foram coletados erros de console/página, barreira de erro, rolagem horizontal e alvos de toque < 24 px (celular). Resultado final: 0 erros em todos os editores e tamanhos e nenhuma rolagem horizontal.
+- **Studio IEC quebrado em produção**: o editor ST importava o Monaco direto de `@monaco-editor/react`, que baixa do CDN bloqueado pela CSP (o editor não abria e havia erro "Monaco initialization"). Agora usa `LazyMonacoEditor` (carregador local, `lib/monaco/setup.ts`). O Studio usava `h-screen w-screen` dentro do workspace: passou a ocupar o espaço do editor; no celular o explorador vira gaveta com botão no cabeçalho, as abas rolam, os rótulos encurtam e há um estado vazio quando nenhuma POU está aberta.
+- **CLP com dados inventados**: todo projeto novo nascia com fabricante "Siemens", variáveis START/STOP/MOTOR_RUN e blocos FC fictícios. `createDefaultPlcProject()` agora traz fabricante genérico ("Fabricante não definido"), sem variáveis e só o OB1 "Main" vazio.
+- **Barra lateral global** passou de `md` para `lg`: em tablet (768–1023 px) os 240 px roubavam o canvas; lá vale o menu móvel.
+- **FB Electric Studio**: minimapa branco cobria metade do canvas no celular (agora só em `md+`, com cores do tema e no canto superior direito, longe do botão da IA); abas em uma linha rolável no celular; aviso de página vazia; chips do diagnóstico mais altos no toque.
+- **Alarmes**: no celular a tabela cortava a mensagem e o botão de reconhecer. Agora é uma lista de cartões (`data-testid="alarm-card"`), com ACK de 36 px.
+- **Faixa inferior dos canvas** (`BottomStrip`): por padrão fica no fluxo (`sticky`), com margem para o botão da IA. Antes era absoluta e cobria gráficos e tabelas da Simulação. O editor HMI (Konva) usa `variant="overlay"`.
+- **Unifilar**: a barra girar/excluir só aparece no celular com seleção, com botões de 36 px; a dica de atalhos ficou só no desktop (cobria o botão da IA).
+- **Ladder**: o zoom saiu da área rolável (antes rolava junto e cobria a rede), foi para a esquerda e ganhou botões de 32 px. Os botões da rede (inserir, ramo, duplicar, mover, excluir) ficam maiores no toque e quebram linha.
+- **Alvos de toque**: barra de status do SCADA (44 px no celular), dispensar aviso da IA, botões de IA externa, interruptores (`Switch`, área de toque estendida por pseudo-elemento), links das páginas legais, voltar em Equipe e links do Painel.
+- Teste-guarda: `canvas-responsive-guards.test.ts` (Monaco pelo carregador local, CLP sem dado inventado, Studio IEC sem `h-screen w-screen`).
+- **Fora do escopo desta rodada**: a IA e o banco não respondem neste ambiente, porque o proxy bloqueia o Supabase. Por isso, o aviso "IA temporariamente indisponível" nas capturas é do ambiente, não do app. A conta demo real em produção depende do login com o banco novo.

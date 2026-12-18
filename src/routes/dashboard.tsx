@@ -350,7 +350,10 @@ function Dashboard() {
                 {creditsLabel}
               </div>
             </div>
-            <Link to="/ai" className="text-xs text-primary hover:underline font-medium">
+            <Link
+              to="/ai"
+              className="inline-flex min-h-9 items-center px-1 text-xs text-primary hover:underline font-medium"
+            >
               Copiloto
             </Link>
           </div>
@@ -390,7 +393,10 @@ function Dashboard() {
             <h2 className="text-xs font-mono font-semibold uppercase tracking-wider text-muted-foreground">
               {t("pages2.recentProjects")} ({filteredProjects.length})
             </h2>
-            <Link to="/projects" className="text-xs font-medium text-primary hover:underline">
+            <Link
+              to="/projects"
+              className="inline-flex min-h-9 items-center text-xs font-medium text-primary hover:underline"
+            >
               Gerenciar todos →
             </Link>
           </div>

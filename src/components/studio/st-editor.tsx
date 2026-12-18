@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from "react";
-import Editor, { OnMount } from "@monaco-editor/react";
+import type { OnMount } from "@monaco-editor/react";
+// Editor pelo carregador local (CSP de produção bloqueia o CDN padrão do Monaco).
+import { LazyMonacoEditor as Editor } from "../canvases/lazy";
 import { useStudioStore } from "../../lib/studio/studio-store";
 import { StParser } from "../../lib/studio/iec/parser/st-parser";
 import { StSemanticAnalyzer } from "../../lib/studio/iec/parser/st-semantic";
@@ -254,7 +256,10 @@ END_PROGRAM`,
             fontFamily: "JetBrains Mono, Menlo, monospace",
             fontSize: 13,
             lineNumbers: "on",
-            minimap: { enabled: true, scale: 0.75 },
+            minimap: {
+              enabled: typeof window !== "undefined" && window.innerWidth >= 768,
+              scale: 0.75,
+            },
             scrollBeyondLastLine: false,
             automaticLayout: true,
             tabSize: 4,

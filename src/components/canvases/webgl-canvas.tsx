@@ -1533,7 +1533,7 @@ export function WebglCanvas({ sheet, projectId }: Props) {
         {/* Toolbar flutuante de apoio à direita */}
         <div
           className={`absolute bottom-16 left-3 z-10 gap-1 rounded-md border border-border/50 bg-[#101929]/95 p-1 shadow-md md:bottom-auto md:left-auto md:right-3 md:top-3 ${
-            renderFailure ? "hidden" : "flex"
+            renderFailure ? "hidden" : hasSelection ? "flex" : "hidden md:flex"
           }`}
         >
           <Button
@@ -1541,8 +1541,9 @@ export function WebglCanvas({ sheet, projectId }: Props) {
             variant="ghost"
             disabled={selectedNodeIds.length === 0}
             onClick={() => selectedNodeIds.forEach((id) => rotateNode(id, 90))}
-            className="h-7 w-7 text-white"
+            className="h-9 w-9 md:h-7 md:w-7 text-white"
             title="Rotacionar 90° (R)"
+            aria-label="Rotacionar 90°"
           >
             <ArrowClockwise className="size-3.5" />
           </Button>
@@ -1551,8 +1552,9 @@ export function WebglCanvas({ sheet, projectId }: Props) {
             variant="ghost"
             disabled={!hasSelection}
             onClick={deleteSelected}
-            className="h-7 w-7 text-destructive hover:bg-destructive/20"
+            className="h-9 w-9 md:h-7 md:w-7 text-destructive hover:bg-destructive/20"
             title="Excluir seleção (Del / Backspace)"
+            aria-label="Excluir seleção"
             data-testid="canvas-delete-selected"
           >
             <Trash className="size-3.5" />
@@ -1561,7 +1563,7 @@ export function WebglCanvas({ sheet, projectId }: Props) {
 
         {/* Legenda de atalhos rápidos industrial */}
         {/* Atalhos de teclado/mouse: inúteis no toque e cobriam o desenho no celular. */}
-        <div className="absolute bottom-3 right-3 z-10 hidden rounded-md border border-border/40 bg-[#0e1626]/95 px-3 py-1 text-[11px] font-mono text-muted-foreground shadow-sm md:block">
+        <div className="absolute bottom-3 left-3 z-10 hidden rounded-md border border-border/40 bg-[#0e1626]/95 px-3 py-1 text-[11px] font-mono text-muted-foreground shadow-sm lg:block">
           <span className="text-[#38bdf8]">{t("canvasHint.shiftDrag")}:</span>{" "}
           {t("canvasHint.marquee")} ·{" "}
           <span className="text-[#38bdf8]">{t("canvasHint.port")}:</span> {t("canvasHint.connect")}{" "}

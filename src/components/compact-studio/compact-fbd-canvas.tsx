@@ -467,7 +467,17 @@ export const CompactFbdCanvas: React.FC<CompactFbdCanvasProps> = (props) => {
       </div>
 
       {/* Virtualized Canvas (>1,000 blocks via onlyRenderVisibleElements) */}
-      <div className="flex-1 min-h-0">
+      <div className="relative flex-1 min-h-0">
+        {rfNodes.length === 0 && (
+          <div
+            className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center p-6"
+            data-testid="studio-empty-page"
+          >
+            <p className="max-w-xs text-center text-xs text-muted-foreground">
+              Página vazia. Adicione blocos pela biblioteca acima ou use “Gerar do unifilar”.
+            </p>
+          </div>
+        )}
         <ReactFlowProvider>
           <ReactFlow
             nodes={rfNodes}
@@ -482,8 +492,17 @@ export const CompactFbdCanvas: React.FC<CompactFbdCanvasProps> = (props) => {
             proOptions={{ hideAttribution: true }}
           >
             <Background gap={20} size={1} />
-            <Controls />
-            <MiniMap pannable zoomable />
+            <Controls showInteractive={false} />
+            {/* Minimapa só em telas médias+: no celular ocupava metade da área útil. */}
+            <MiniMap
+              position="top-right"
+              pannable
+              zoomable
+              className="!hidden md:!block"
+              style={{ background: "var(--card)" }}
+              nodeColor="var(--muted-foreground)"
+              maskColor="rgba(0,0,0,0.45)"
+            />
           </ReactFlow>
         </ReactFlowProvider>
       </div>

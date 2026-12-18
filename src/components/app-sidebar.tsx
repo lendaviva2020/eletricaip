@@ -72,7 +72,7 @@ export function AppSidebar() {
   return (
     <aside
       className={cn(
-        "hidden md:flex shrink-0 flex-col border-r border-border bg-sidebar transition-all duration-200 select-none",
+        "hidden lg:flex shrink-0 flex-col border-r border-border bg-sidebar transition-all duration-200 select-none",
         collapsed ? "w-14" : "w-[240px]",
       )}
       data-testid="app-sidebar"

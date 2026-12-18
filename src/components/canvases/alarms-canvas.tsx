@@ -111,7 +111,7 @@ export function AlarmsCanvas() {
   }, [alarms]);
 
   return (
-    <div className="relative h-full w-full overflow-auto p-6 pt-16 pb-20">
+    <div className="relative h-full w-full overflow-auto p-3 pt-16 pb-24 md:p-6 md:pt-16 md:pb-20">
       <FloatingLegend
         title="Alarmes · ISA-18.2"
         items={[
@@ -125,7 +125,7 @@ export function AlarmsCanvas() {
         <div className="mb-3 flex items-center gap-2">
           <button
             onClick={() => acknowledgeAll("OPERADOR")}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-primary/40 bg-primary/10 text-primary text-[11px] font-medium hover:bg-primary/20 transition-colors cursor-pointer"
+            className="flex items-center gap-1.5 px-3 py-2 md:py-1.5 rounded-md border border-primary/40 bg-primary/10 text-primary text-[11px] font-medium hover:bg-primary/20 transition-colors cursor-pointer"
           >
             <BellRinging className="h-3.5 w-3.5" />
             {t("canvases.alarms.acknowledgeAll", { count: stats.unacked })}
@@ -142,79 +142,139 @@ export function AlarmsCanvas() {
           </div>
         </div>
       ) : (
-        <div className="rounded-md border border-border glass overflow-x-auto">
-          <table className="w-full min-w-[640px] text-[12px]">
-            <thead className="text-left text-muted-foreground bg-muted/40 text-[10px] uppercase tracking-wider">
-              <tr>
-                <th className="px-3 py-2">{t("canvases.alarms.colSev")}</th>
-                <th className="px-3 py-2">{t("canvases.alarms.colTag")}</th>
-                <th className="px-3 py-2">{t("canvases.alarms.colMessage")}</th>
-                <th className="px-3 py-2">{t("canvases.alarms.colTrigger")}</th>
-                <th className="px-3 py-2">{t("canvases.alarms.colSource")}</th>
-                <th className="px-3 py-2 text-right">{t("canvases.alarms.colStatus")}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border/60">
-              {alarms.map((a) => {
-                const c = SEV_CONF[sevKey(a.priority)] ?? SEV_CONF.info;
-                const Icon = c.icon;
-                const active = a.clearedAt == null;
-                return (
-                  <tr
-                    key={`${a.id}@${a.timestamp}`}
-                    className={`hover:bg-accent/30 ${a.state === "UNACK" ? c.bg : ""}`}
-                    data-testid="alarm-row"
-                  >
-                    <td className="px-3 py-2">
-                      <div className="flex items-center gap-2">
-                        <span
-                          className={`h-1.5 w-1.5 rounded-full ${c.dot} ${active ? "energized" : ""}`}
-                        />
-                        <Icon className={`h-3.5 w-3.5 ${c.color}`} />
-                        <span className="text-[9px] font-mono text-muted-foreground">
-                          {c.label}
-                        </span>
-                      </div>
-                    </td>
-                    <td className="px-3 py-2 font-mono text-foreground">{a.tag}</td>
-                    <td className="px-3 py-2 text-muted-foreground">{a.description}</td>
-                    <td className="px-3 py-2 font-mono text-muted-foreground text-[11px]">
+        <>
+          {/* Celular: um cartão por alarme (a tabela escondia a mensagem e o ACK). */}
+          <ul className="md:hidden space-y-2" aria-label="Alarmes">
+            {alarms.map((a) => {
+              const c = SEV_CONF[sevKey(a.priority)] ?? SEV_CONF.info;
+              const Icon = c.icon;
+              const active = a.clearedAt == null;
+              return (
+                <li
+                  key={`${a.id}@${a.timestamp}`}
+                  className={`rounded-md border border-border p-3 ${a.state === "UNACK" ? c.bg : "bg-card/60"}`}
+                  data-testid="alarm-card"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span
+                        className={`h-2 w-2 shrink-0 rounded-full ${c.dot} ${active ? "energized" : ""}`}
+                      />
+                      <Icon className={`h-4 w-4 shrink-0 ${c.color}`} />
+                      <span className="font-mono text-[12px] text-foreground truncate">
+                        {a.tag}
+                      </span>
+                    </div>
+                    <span className="shrink-0 text-[10px] font-mono text-muted-foreground">
+                      {c.label}
+                    </span>
+                  </div>
+                  <p className="mt-1.5 text-[12px] text-muted-foreground break-words">
+                    {a.description}
+                  </p>
+                  <div className="mt-2 flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-mono text-muted-foreground">
                       {formatDate(new Date(a.timestamp), locale, {
                         hour: "2-digit",
                         minute: "2-digit",
                         second: "2-digit",
-                      })}
-                    </td>
-                    <td className="px-3 py-2">
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-muted/50 text-muted-foreground font-mono">
-                        {a.source ? sourceLabel(a.source) : a.category}
-                      </span>
-                    </td>
-                    <td className="px-3 py-2 text-right">
-                      {a.state === "ACK" ? (
-                        <span className="text-success font-mono text-[10px]">ACKED</span>
-                      ) : (
-                        <span className="inline-flex items-center gap-2">
-                          {!active && (
-                            <span className="text-muted-foreground text-[10px]">
-                              {t("canvases.alarms.returnedUnacked")}
-                            </span>
-                          )}
-                          <button
-                            onClick={() => acknowledgeAlarm(a.id, "OPERADOR")}
-                            className="text-[10px] font-semibold px-2 py-1 rounded bg-primary text-primary-foreground hover:opacity-90 cursor-pointer transition-opacity"
-                          >
-                            ACK
-                          </button>
+                      })}{" "}
+                      · {a.source ? sourceLabel(a.source) : a.category}
+                    </span>
+                    {a.state === "ACK" ? (
+                      <span className="text-success font-mono text-[10px]">ACKED</span>
+                    ) : (
+                      <button
+                        onClick={() => acknowledgeAlarm(a.id, "OPERADOR")}
+                        className="h-9 px-4 text-[11px] font-semibold rounded bg-primary text-primary-foreground hover:opacity-90"
+                      >
+                        ACK
+                      </button>
+                    )}
+                  </div>
+                  {!active && a.state !== "ACK" && (
+                    <p className="mt-1 text-[10px] text-muted-foreground">
+                      {t("canvases.alarms.returnedUnacked")}
+                    </p>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          <div className="hidden md:block rounded-md border border-border glass overflow-x-auto">
+            <table className="w-full min-w-[640px] text-[12px]">
+              <thead className="text-left text-muted-foreground bg-muted/40 text-[10px] uppercase tracking-wider">
+                <tr>
+                  <th className="px-3 py-2">{t("canvases.alarms.colSev")}</th>
+                  <th className="px-3 py-2">{t("canvases.alarms.colTag")}</th>
+                  <th className="px-3 py-2">{t("canvases.alarms.colMessage")}</th>
+                  <th className="px-3 py-2">{t("canvases.alarms.colTrigger")}</th>
+                  <th className="px-3 py-2">{t("canvases.alarms.colSource")}</th>
+                  <th className="px-3 py-2 text-right">{t("canvases.alarms.colStatus")}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/60">
+                {alarms.map((a) => {
+                  const c = SEV_CONF[sevKey(a.priority)] ?? SEV_CONF.info;
+                  const Icon = c.icon;
+                  const active = a.clearedAt == null;
+                  return (
+                    <tr
+                      key={`${a.id}@${a.timestamp}`}
+                      className={`hover:bg-accent/30 ${a.state === "UNACK" ? c.bg : ""}`}
+                      data-testid="alarm-row"
+                    >
+                      <td className="px-3 py-2">
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={`h-1.5 w-1.5 rounded-full ${c.dot} ${active ? "energized" : ""}`}
+                          />
+                          <Icon className={`h-3.5 w-3.5 ${c.color}`} />
+                          <span className="text-[9px] font-mono text-muted-foreground">
+                            {c.label}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="px-3 py-2 font-mono text-foreground">{a.tag}</td>
+                      <td className="px-3 py-2 text-muted-foreground">{a.description}</td>
+                      <td className="px-3 py-2 font-mono text-muted-foreground text-[11px]">
+                        {formatDate(new Date(a.timestamp), locale, {
+                          hour: "2-digit",
+                          minute: "2-digit",
+                          second: "2-digit",
+                        })}
+                      </td>
+                      <td className="px-3 py-2">
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-muted/50 text-muted-foreground font-mono">
+                          {a.source ? sourceLabel(a.source) : a.category}
                         </span>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+                      </td>
+                      <td className="px-3 py-2 text-right">
+                        {a.state === "ACK" ? (
+                          <span className="text-success font-mono text-[10px]">ACKED</span>
+                        ) : (
+                          <span className="inline-flex items-center gap-2">
+                            {!active && (
+                              <span className="text-muted-foreground text-[10px]">
+                                {t("canvases.alarms.returnedUnacked")}
+                              </span>
+                            )}
+                            <button
+                              onClick={() => acknowledgeAlarm(a.id, "OPERADOR")}
+                              className="text-[10px] font-semibold px-2 py-1 rounded bg-primary text-primary-foreground hover:opacity-90 cursor-pointer transition-opacity"
+                            >
+                              ACK
+                            </button>
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
 
       <BottomStrip

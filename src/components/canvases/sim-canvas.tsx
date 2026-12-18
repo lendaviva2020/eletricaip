@@ -233,7 +233,7 @@ export function SimCanvas() {
   const isLive = useProjectStore((s) => s.runtime.connected);
 
   return (
-    <div className="relative h-full w-full overflow-auto p-6 pt-16 pb-20 bg-[--canvas-bg]">
+    <div className="relative h-full w-full overflow-auto p-3 pt-16 pb-6 md:p-6 md:pt-16 bg-[--canvas-bg]">
       <FloatingLegend
         title="Osciloscópio & Telemetria"
         items={[

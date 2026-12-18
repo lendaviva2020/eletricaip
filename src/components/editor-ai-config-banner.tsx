@@ -57,7 +57,7 @@ export function EditorAiConfigBanner() {
       <span className="flex-1 truncate">{MESSAGES[status]}</span>
       <button
         onClick={() => setDismissed(true)}
-        className="h-5 w-5 grid place-items-center rounded hover:bg-warning/20 cursor-pointer"
+        className="h-8 w-8 md:h-5 md:w-5 -my-1.5 md:my-0 grid place-items-center rounded hover:bg-warning/20 cursor-pointer"
         aria-label="Dispensar aviso"
       >
         <X className="h-3 w-3" />

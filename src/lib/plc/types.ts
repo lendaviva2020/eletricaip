@@ -205,53 +205,17 @@ export const ADDRESS_TYPES: PlcVariable["type"][] = [
   "STRING",
 ];
 
+/**
+ * Projeto de CLP novo: vazio. Fabricante "genérico" até o usuário escolher e
+ * nenhuma variável ou lógica de exemplo — antes nascia "Siemens" com START/STOP,
+ * MOTOR_RUN e um FC de motor que o usuário não criou (e o autosave gravava).
+ * Só o OB1 vazio, ponto de entrada do ciclo.
+ */
 export function createDefaultPlcProject(): PlcProject {
   return {
-    vendor: "siemens",
+    vendor: "generic",
     rack: { id: "rack-1", label: "Rack Principal", modules: [] },
-    variables: [
-      {
-        id: "var-1",
-        name: "START",
-        address: "%I0.0",
-        type: "BOOL",
-        comment: "Botão liga",
-        retentive: false,
-      },
-      {
-        id: "var-2",
-        name: "STOP",
-        address: "%I0.1",
-        type: "BOOL",
-        comment: "Botão desliga",
-        retentive: false,
-      },
-      {
-        id: "var-3",
-        name: "MOTOR_RUN",
-        address: "%Q0.0",
-        type: "BOOL",
-        comment: "Comando motor",
-        retentive: false,
-      },
-      {
-        id: "var-4",
-        name: "ALARM",
-        address: "%Q0.1",
-        type: "BOOL",
-        comment: "Sinal alarme",
-        retentive: false,
-      },
-      {
-        id: "var-5",
-        name: "SPEED_SP",
-        address: "%MW0",
-        type: "INT",
-        comment: "Setpoint velocidade",
-        retentive: true,
-        initialValue: 1200,
-      },
-    ],
+    variables: [],
     programBlocks: [
       {
         id: "pb-1",
@@ -261,27 +225,6 @@ export function createDefaultPlcProject(): PlcProject {
         language: "ladder",
         code: "",
         comment: "Ciclo principal",
-      },
-      {
-        id: "pb-2",
-        name: "MotorCtrl",
-        type: "FC",
-        number: 1,
-        language: "st",
-        code: `// Controle do motor
-IF START AND NOT STOP THEN
-  MOTOR_RUN := TRUE;
-ELSE
-  MOTOR_RUN := FALSE;
-END_IF;
-
-// Alarme de sobrecarga
-IF MOTOR_RUN AND CURRENT > 18.0 THEN
-  ALARM := TRUE;
-ELSE
-  ALARM := FALSE;
-END_IF;`,
-        comment: "Lógica de acionamento do motor",
       },
     ],
     cycleTimeMs: 10,

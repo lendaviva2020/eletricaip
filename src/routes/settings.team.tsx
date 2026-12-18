@@ -259,13 +259,13 @@ function TeamPage() {
   return (
     <div className="flex-1 flex flex-col">
       {/* ─── Header ─── */}
-      <header className="h-12 shrink-0 border-b border-border bg-panel flex items-center px-6 z-20">
+      <header className="h-12 shrink-0 border-b border-border bg-panel flex items-center px-3 md:px-6 z-20">
         <div className="flex items-center gap-3 flex-1 min-w-0">
           <button
             type="button"
             aria-label="Voltar para configurações"
             onClick={() => navigate({ to: "/settings" })}
-            className="flex items-center justify-center h-8 w-8 rounded-md border border-border hover:bg-muted/40 transition-colors"
+            className="flex shrink-0 items-center justify-center h-8 w-8 rounded-md border border-border hover:bg-muted/40 transition-colors"
           >
             <ArrowLeft className="h-4 w-4 text-muted-foreground" />
           </button>

@@ -220,7 +220,7 @@ function AuthGate() {
       {!isFocusWorkspace && (
         <Suspense
           fallback={
-            <div className="w-[240px] hidden md:block border-r border-border bg-sidebar shrink-0" />
+            <div className="w-[240px] hidden lg:block border-r border-border bg-sidebar shrink-0" />
           }
         >
           <LazyAppSidebar />

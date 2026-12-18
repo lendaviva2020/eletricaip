@@ -365,9 +365,11 @@ export function CompactStudioWorkspace({ projectId: _projectId }: CompactStudioW
     >
       {/* Top IDE Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 border-b border-border bg-card">
-        <div className="flex items-center gap-2">
-          <span className="text-xs font-bold tracking-tight text-primary">{PRODUCT_NAME}</span>
-          <span className="text-[11px] font-mono text-muted-foreground">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="text-xs font-bold tracking-tight text-primary whitespace-nowrap">
+            {PRODUCT_NAME}
+          </span>
+          <span className="hidden sm:inline text-[11px] font-mono text-muted-foreground">
             {model.hardware.basePartCode}
           </span>
           <Button
@@ -383,7 +385,11 @@ export function CompactStudioWorkspace({ projectId: _projectId }: CompactStudioW
           </Button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label={PRODUCT_NAME}>
+        <div
+          className="order-last md:order-none w-full md:w-auto flex flex-nowrap md:flex-wrap items-center gap-1 overflow-x-auto scrollbar-none"
+          role="tablist"
+          aria-label={PRODUCT_NAME}
+        >
           {[
             { id: "logic" as const, label: t("editors.tabLogic"), icon: Circuitry },
             { id: "st" as const, label: "ST", icon: FileCode },
@@ -403,7 +409,7 @@ export function CompactStudioWorkspace({ projectId: _projectId }: CompactStudioW
                 size="sm"
                 variant={active ? "default" : "ghost"}
                 onClick={() => setActiveTab(tab.id)}
-                className="h-7 text-xs gap-1.5"
+                className="h-8 md:h-7 text-xs gap-1.5 shrink-0 whitespace-nowrap"
               >
                 <Icon className="h-3.5 w-3.5" />
                 {tab.label}
@@ -722,7 +728,7 @@ export function CompactStudioWorkspace({ projectId: _projectId }: CompactStudioW
                       setActiveTab("logic");
                     }
                   }}
-                  className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-destructive/10 text-destructive hover:bg-destructive/20 whitespace-nowrap"
+                  className="text-[11px] font-mono px-1.5 py-1.5 md:py-0.5 rounded bg-destructive/10 text-destructive hover:bg-destructive/20 whitespace-nowrap"
                 >
                   [{d.code}] {d.message}
                 </button>
