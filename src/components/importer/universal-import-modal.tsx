@@ -62,85 +62,6 @@ export interface UniversalImportModalProps {
   projectId?: string | null;
 }
 
-const SAMPLE_CANVAS_BUNDLE = `{
-  "format": "eletricai.canvas-bundle",
-  "schemaVersion": "1.0.0",
-  "project": {
-    "name": "Partida Direta de Bomba 7.5kW com CLP",
-    "diagramType": "unifilar",
-    "units": "metric",
-    "standards": ["NBR 5410", "NR-10", "NR-12"]
-  },
-  "nodes": [
-    {
-      "id": "DJ-GERAL",
-      "type": "breaker",
-      "label": "Disjuntor Geral 63A",
-      "position": { "x": 200, "y": 80 },
-      "properties": { "tag": "QGBT-DJ01", "In": 63, "poles": 3, "curve": "C" }
-    },
-    {
-      "id": "BARRA-01",
-      "type": "busbar",
-      "label": "Barramento Principal 380V",
-      "position": { "x": 200, "y": 200 },
-      "properties": { "voltage_V": 380 }
-    },
-    {
-      "id": "DJ-MOTOR",
-      "type": "breaker",
-      "label": "Disjuntor-Motor 20A",
-      "position": { "x": 200, "y": 320 },
-      "properties": { "tag": "QM1", "In": 20, "poles": 3 }
-    },
-    {
-      "id": "K1",
-      "type": "contactor",
-      "label": "Contator Tripolar 18A",
-      "position": { "x": 200, "y": 440 },
-      "properties": { "tag": "K1", "In": 18, "poles": 3 }
-    },
-    {
-      "id": "M1",
-      "type": "motor",
-      "label": "Bomba de Recalque 7.5kW",
-      "position": { "x": 200, "y": 580 },
-      "properties": { "tag": "M1", "power_kW": 7.5, "voltage_V": 380, "in_A": 15.2 }
-    },
-    {
-      "id": "EMERGENCIA",
-      "type": "estop",
-      "label": "Botão de Emergência Painel",
-      "position": { "x": 450, "y": 320 },
-      "properties": { "tag": "BT-ESTOP" }
-    }
-  ],
-  "edges": [
-    { "id": "e1", "source": "DJ-GERAL", "target": "BARRA-01", "kind": "power", "circuitConfig": "3F+N+PE" },
-    { "id": "e2", "source": "BARRA-01", "target": "DJ-MOTOR", "kind": "power", "circuitConfig": "3F+PE" },
-    { "id": "e3", "source": "DJ-MOTOR", "target": "K1", "kind": "power", "circuitConfig": "3F" },
-    { "id": "e4", "source": "K1", "target": "M1", "kind": "power", "circuitConfig": "3F+PE" }
-  ],
-  "ladder": {
-    "rungs": [
-      {
-        "id": "rung_0",
-        "comment": "Rung 0: Lógica de Segurança e Partida da Bomba",
-        "output": { "kind": "OTE", "operand": "K1_MOTOR" },
-        "branches": [
-          [
-            { "kind": "XIC", "operand": "E_STOP_OK" },
-            { "kind": "XIC", "operand": "BT_START" }
-          ],
-          [
-            { "kind": "XIC", "operand": "K1_MOTOR" }
-          ]
-        ]
-      }
-    ]
-  }
-}`;
-
 export function UniversalImportModal({
   open,
   onOpenChange,
@@ -232,11 +153,6 @@ export function UniversalImportModal({
     };
     reader.readAsText(file);
     e.target.value = "";
-  };
-
-  const handleLoadSample = () => {
-    setRawInput(SAMPLE_CANVAS_BUNDLE);
-    handleValidate(SAMPLE_CANVAS_BUNDLE);
   };
 
   const handleExecuteImport = () => {
@@ -418,16 +334,6 @@ export function UniversalImportModal({
                   Cole o código gerado pela IA externa (JSON, YAML, CSV ou PLCopen XML):
                 </Label>
                 <div className="flex items-center gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="h-7 text-xs"
-                    onClick={handleLoadSample}
-                  >
-                    <FileCode className="h-3.5 w-3.5 mr-1" />
-                    Carregar Exemplo
-                  </Button>
                   <Button
                     type="button"
                     variant="outline"

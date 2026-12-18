@@ -78,7 +78,7 @@ function PropsPanel() {
     return <RightPropertyPanel />;
   }
 
-  // Legacy demo path for SCADA / generic project nodes
+  // Nós do editor HMI (Konva) e demais nós genéricos do projeto
   return <LegacyProjectNodeProps />;
 }
 

@@ -684,7 +684,7 @@ export const LADDER_ELEMENTS: LadderElement[] = [
     true,
   ),
 
-  // ── Blocos de Fabricantes (Siemens / Rockwell) ─────────────────────────
+  // ── Blocos de fabricantes (PID compacto e afins) ───────────────────────
   element(
     "PID_COMPACT",
     "Blocos de Fabricantes",

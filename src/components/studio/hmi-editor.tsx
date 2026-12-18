@@ -1,221 +1,168 @@
 import React from "react";
 import { useStudioStore } from "../../lib/studio/studio-store";
-import {
-  Drop,
-  Gauge,
-  WarningCircle,
-  ShieldCheck,
-  ArrowsClockwise,
-  Power,
-  Sliders,
-} from "@phosphor-icons/react";
+import { Sliders, Tag as TagIcon } from "@phosphor-icons/react";
+import type { Tag } from "../../lib/studio/canonical/types";
 
 interface HmiEditorProps {
   pageId?: string;
 }
 
-export const HmiEditor: React.FC<HmiEditorProps> = ({ pageId }) => {
+type TagValue = boolean | number | string | null | undefined;
+
+const NUMERIC_TYPES = new Set([
+  "SINT",
+  "INT",
+  "DINT",
+  "LINT",
+  "USINT",
+  "UINT",
+  "UDINT",
+  "ULINT",
+  "REAL",
+  "LREAL",
+  "BYTE",
+  "WORD",
+  "DWORD",
+]);
+
+/** Formata o valor publicado de uma tag; sem leitura → "—" (nunca um valor presumido). */
+export function formatHmiTagValue(value: TagValue, unit: string): string {
+  if (value === undefined || value === null || value === "") return "—";
+  if (typeof value === "boolean") return value ? "1 (ligado)" : "0 (desligado)";
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) return "—";
+    const text = Number.isInteger(value) ? String(value) : value.toFixed(2);
+    return unit ? `${text} ${unit}` : text;
+  }
+  return unit ? `${String(value)} ${unit}` : String(value);
+}
+
+/**
+ * Painel de operação do Studio IEC. Mostra SOMENTE as tags criadas no projeto,
+ * com o valor da simulação; o forçamento vale só para o simulador local.
+ * Nenhum equipamento, tanque ou valor é inventado.
+ */
+export const HmiEditor: React.FC<HmiEditorProps> = () => {
   const { project, scheduler, isSimulating, forceVariable, unforceVariable, forcedVariables } =
     useStudioStore();
 
   const hmiPage = project.hmiPages[0];
+  const tags: Tag[] = project.tags;
 
-  // Obter valores simulados atuais
-  const getTagValue = (tagName: string, defaultVal: any) => {
-    if (forcedVariables[tagName] !== undefined) return forcedVariables[tagName];
-    if (scheduler?.globalVariables[tagName] !== undefined)
-      return scheduler.globalVariables[tagName];
-    const tag = project.tags.find((t) => t.name === tagName);
-    return tag ? tag.currentValue : defaultVal;
-  };
-
-  const tankLevel = Number(getTagValue("Tanque_Nivel_Percent", 65.0));
-  const pumpRunning = Boolean(getTagValue("Bomba_01_Run", false));
-  const pumpSpeed = Number(getTagValue("Bomba_01_SpeedRPM", 0));
-  const eStopHealthy = Boolean(getTagValue("E_STOP_Circuito_01", true));
-
-  // Toggle do botão de emergência simulado
-  const handleToggleEStop = () => {
-    if (forcedVariables["E_STOP_Circuito_01"] !== undefined) {
-      unforceVariable("E_STOP_Circuito_01");
-    } else {
-      forceVariable("E_STOP_Circuito_01", !eStopHealthy);
-    }
-  };
-
-  // Forçar nível do tanque
-  const handleLevelSlider = (val: number) => {
-    forceVariable("Tanque_Nivel_Percent", val);
+  const readValue = (tag: Tag): TagValue => {
+    if (forcedVariables[tag.name] !== undefined) return forcedVariables[tag.name] as TagValue;
+    const live = scheduler?.globalVariables[tag.name];
+    if (live !== undefined) return live as TagValue;
+    return tag.currentValue as TagValue;
   };
 
   return (
-    <div className="flex flex-col h-full bg-[#141417] text-zinc-200">
-      {/* Barra de Topo da IHM */}
-      <div className="flex items-center justify-between px-4 py-2.5 bg-[#101013] border-b border-zinc-800">
-        <div className="flex items-center gap-3">
-          <Sliders className="w-5 h-5 text-indigo-400" />
-          <span className="font-semibold text-sm text-zinc-100">
-            {hmiPage?.name || "HMI_Estacao_Principal"}
+    <div className="flex flex-col h-full bg-[#141417] text-zinc-200" data-testid="studio-hmi">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 bg-[#101013] border-b border-zinc-800">
+        <div className="flex items-center gap-3 min-w-0">
+          <Sliders className="w-5 h-5 text-indigo-400 shrink-0" />
+          <span className="font-semibold text-sm text-zinc-100 truncate">
+            {hmiPage?.name || "Tela de operação"}
           </span>
           <span className="text-xs px-2 py-0.5 rounded bg-zinc-800 text-zinc-400 font-mono">
-            Modo Runtime Integrado
+            {isSimulating ? "Simulação em execução" : "Simulação parada"}
           </span>
         </div>
-
-        <div className="flex items-center gap-2">
-          {!eStopHealthy && (
-            <span className="flex items-center gap-1.5 px-3 py-1 rounded bg-rose-950/60 border border-rose-600 text-rose-300 text-xs font-mono font-bold animate-pulse">
-              <WarningCircle className="w-4 h-4" /> CIRCUITO DE EMERGÊNCIA ATUADO
-            </span>
-          )}
-        </div>
+        <span className="text-[11px] text-amber-300/90">
+          Forçar valor vale só para a simulação local.
+        </span>
       </div>
 
-      {/* Painel Sinótico da Estação Industrial */}
-      <div className="flex-1 overflow-auto p-6 flex flex-col items-center justify-center bg-[#0d0d10] gap-8">
-        <div className="w-full max-w-4xl grid grid-cols-1 md:grid-cols-3 gap-6">
-          {/* Card 1: Reservatório / Tanque com Nível */}
-          <div className="bg-[#18181b] p-5 rounded-xl border border-zinc-800 flex flex-col items-center relative shadow-md">
-            <div className="flex items-center justify-between w-full pb-3 border-b border-zinc-800">
-              <div className="flex items-center gap-2">
-                <Drop className="w-5 h-5 text-cyan-400" />
-                <span className="text-xs font-bold uppercase tracking-wider text-zinc-300">
-                  Tanque TK-101
-                </span>
-              </div>
-              <span className="text-xs font-mono px-2 py-0.5 rounded bg-zinc-800 text-cyan-300 font-bold">
-                {tankLevel.toFixed(1)} %
-              </span>
-            </div>
-
-            {/* Visual do Tanque Vertical */}
-            <div className="w-28 h-56 border-2 border-zinc-600 rounded-lg relative my-5 overflow-hidden bg-zinc-950 flex flex-col justify-end">
-              {/* Linha de Limite Alto 85% */}
-              <div
-                className="absolute w-full border-b border-dashed border-rose-500/80 z-10"
-                style={{ bottom: "85%" }}
-                title="Limite Alto: 85%"
-              />
-              {/* Linha de Limite Baixo 40% */}
-              <div
-                className="absolute w-full border-b border-dashed border-amber-500/80 z-10"
-                style={{ bottom: "40%" }}
-                title="Limite Baixo: 40%"
-              />
-
-              {/* Coluna de Líquido */}
-              <div
-                className="w-full bg-gradient-to-t from-cyan-600 to-cyan-400 transition-all duration-300 relative"
-                style={{ height: `${Math.min(100, Math.max(0, tankLevel))}%` }}
-              >
-                <div className="absolute top-0 w-full h-1 bg-cyan-200/50 animate-pulse" />
-              </div>
-            </div>
-
-            {/* Slider de Forcing de Nível para Teste do Operador */}
-            <div className="w-full flex flex-col gap-1 text-[11px] font-mono text-zinc-400">
-              <div className="flex justify-between">
-                <span>Simular Nível:</span>
-                <span>{tankLevel.toFixed(0)}%</span>
-              </div>
-              <input
-                type="range"
-                min="0"
-                max="100"
-                value={tankLevel}
-                onChange={(e) => handleLevelSlider(Number(e.target.value))}
-                className="w-full accent-cyan-500 cursor-pointer"
-              />
-            </div>
+      <div className="flex-1 overflow-auto p-4 md:p-6 bg-[#0d0d10]">
+        {tags.length === 0 ? (
+          <div
+            className="mx-auto max-w-md mt-10 text-center text-sm text-zinc-400 flex flex-col items-center gap-3"
+            data-testid="studio-hmi-empty"
+          >
+            <TagIcon className="w-8 h-8 text-zinc-600" />
+            <p className="font-semibold text-zinc-200">Nenhuma tag no projeto ainda</p>
+            <p>
+              Crie as variáveis da sua lógica (no editor ST ou no explorador do projeto). Cada tag
+              criada aparece aqui para você acompanhar e testar na simulação.
+            </p>
           </div>
-
-          {/* Card 2: Bomba Centrífuga PMP-01 */}
-          <div className="bg-[#18181b] p-5 rounded-xl border border-zinc-800 flex flex-col items-center justify-between shadow-md">
-            <div className="flex items-center justify-between w-full pb-3 border-b border-zinc-800">
-              <div className="flex items-center gap-2">
-                <ArrowsClockwise className="w-5 h-5 text-indigo-400" />
-                <span className="text-xs font-bold uppercase tracking-wider text-zinc-300">
-                  Bomba PMP-01
-                </span>
-              </div>
-              <span
-                className={`text-xs font-mono px-2 py-0.5 rounded font-bold ${
-                  pumpRunning
-                    ? "bg-emerald-950 text-emerald-400 border border-emerald-800"
-                    : "bg-zinc-800 text-zinc-400"
-                }`}
-              >
-                {pumpRunning ? "EM OPERAÇÃO" : "PARADA"}
-              </span>
-            </div>
-
-            {/* Animação do Rotor da Bomba */}
-            <div className="my-6 relative flex items-center justify-center">
-              <div
-                className={`w-32 h-32 rounded-full border-4 flex items-center justify-center transition-all ${
-                  pumpRunning
-                    ? "border-emerald-500 bg-emerald-950/20 shadow-lg shadow-emerald-500/20"
-                    : "border-zinc-700 bg-zinc-900"
-                }`}
-              >
-                <ArrowsClockwise
-                  className={`w-16 h-16 ${
-                    pumpRunning ? "text-emerald-400 animate-spin" : "text-zinc-600"
-                  }`}
-                  style={{ animationDuration: pumpRunning ? "1s" : "0s" }}
-                />
-              </div>
-            </div>
-
-            <div className="w-full flex items-center justify-between p-3 rounded-lg bg-zinc-900/60 border border-zinc-800 font-mono text-xs">
-              <span className="text-zinc-400">Velocidade:</span>
-              <span className="font-bold text-zinc-100">{pumpRunning ? "1750 RPM" : "0 RPM"}</span>
-            </div>
+        ) : (
+          <div className="grid gap-3 grid-cols-1 sm:grid-cols-2 xl:grid-cols-3">
+            {tags.map((tag) => {
+              const value = readValue(tag);
+              const forced = forcedVariables[tag.name] !== undefined;
+              const isBool = tag.dataType === "BOOL";
+              const isNumeric = NUMERIC_TYPES.has(tag.dataType);
+              return (
+                <div
+                  key={tag.id}
+                  className="rounded-lg border border-zinc-800 bg-[#18181b] p-3 flex flex-col gap-2"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-mono text-xs font-bold text-zinc-100 truncate">
+                        {tag.name}
+                      </p>
+                      <p className="text-[11px] text-zinc-500 truncate">
+                        {tag.description || tag.code} · {tag.dataType}
+                      </p>
+                    </div>
+                    {forced && (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-950 text-amber-300 border border-amber-800 font-bold">
+                        FORÇADO
+                      </span>
+                    )}
+                  </div>
+                  <p className="font-mono text-lg text-zinc-100">
+                    {formatHmiTagValue(value, tag.engineeringUnit)}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {isBool && (
+                      <>
+                        <button
+                          type="button"
+                          className="h-9 px-3 rounded bg-zinc-800 hover:bg-zinc-700 text-xs"
+                          onClick={() => forceVariable(tag.name, true)}
+                        >
+                          Forçar 1
+                        </button>
+                        <button
+                          type="button"
+                          className="h-9 px-3 rounded bg-zinc-800 hover:bg-zinc-700 text-xs"
+                          onClick={() => forceVariable(tag.name, false)}
+                        >
+                          Forçar 0
+                        </button>
+                      </>
+                    )}
+                    {isNumeric && (
+                      <input
+                        type="number"
+                        aria-label={`Forçar ${tag.name}`}
+                        className="h-9 w-28 rounded bg-zinc-900 border border-zinc-700 px-2 text-xs font-mono"
+                        placeholder="valor"
+                        onKeyDown={(e) => {
+                          if (e.key !== "Enter") return;
+                          const n = Number((e.target as HTMLInputElement).value);
+                          if (Number.isFinite(n)) forceVariable(tag.name, n);
+                        }}
+                      />
+                    )}
+                    {forced && (
+                      <button
+                        type="button"
+                        className="h-9 px-3 rounded border border-zinc-700 text-xs"
+                        onClick={() => unforceVariable(tag.name)}
+                      >
+                        Liberar
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
           </div>
-
-          {/* Card 3: E-STOP e Segurança Operacional */}
-          <div className="bg-[#18181b] p-5 rounded-xl border border-zinc-800 flex flex-col items-center justify-between shadow-md">
-            <div className="flex items-center justify-between w-full pb-3 border-b border-zinc-800">
-              <div className="flex items-center gap-2">
-                <ShieldCheck className="w-5 h-5 text-rose-400" />
-                <span className="text-xs font-bold uppercase tracking-wider text-zinc-300">
-                  E-STOP & Intertravamento
-                </span>
-              </div>
-              <span
-                className={`text-xs font-mono px-2 py-0.5 rounded font-bold ${
-                  eStopHealthy
-                    ? "bg-emerald-950 text-emerald-400 border border-emerald-800"
-                    : "bg-rose-950 text-rose-300 border border-rose-800"
-                }`}
-              >
-                {eStopHealthy ? "FECHADO (OK)" : "DISPARADO"}
-              </span>
-            </div>
-
-            {/* Botão Cogumelo de Parada de Emergência */}
-            <div className="my-6 flex flex-col items-center gap-2">
-              <button
-                onClick={handleToggleEStop}
-                className={`w-24 h-24 rounded-full border-4 flex items-center justify-center transition-all transform active:scale-95 shadow-xl ${
-                  eStopHealthy
-                    ? "bg-rose-600 hover:bg-rose-500 border-rose-800 text-white"
-                    : "bg-zinc-800 border-zinc-600 text-rose-500"
-                }`}
-                title="Clique para acionar ou destravar parada de emergência"
-              >
-                <Power className="w-10 h-10" weight="bold" />
-              </button>
-              <span className="text-[10px] text-zinc-400 uppercase tracking-widest font-mono">
-                {eStopHealthy ? "Emergência Pronta" : "Emergência Atuada"}
-              </span>
-            </div>
-
-            <div className="w-full text-[11px] text-zinc-400 text-center border-t border-zinc-800 pt-2 font-mono">
-              Tag: {project.tags.find((t) => t.code === "ES-01")?.name || "E_STOP"}
-            </div>
-          </div>
-        </div>
+        )}
       </div>
     </div>
   );

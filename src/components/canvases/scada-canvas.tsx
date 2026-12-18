@@ -26,49 +26,12 @@ import {
   ShieldCheck,
 } from "@phosphor-icons/react";
 
-const DEFAULT_SCRIPT = `// ==========================================
-// SCRIPT DE ANIMAÇÃO HMI / SCADA (EletricAI)
-// ==========================================
-// Controla tags em tempo real através de JavaScript!
-
-// 1. Inicialização de tags
-if (typeof tags["TANQUE_NIVEL"] === "undefined") tags["TANQUE_NIVEL"] = 45;
-if (typeof tags["TEMP_M01"] === "undefined") tags["TEMP_M01"] = 25.0;
-
-// 2. Lógica de Aquecimento do Motor (SP_SPEED)
-const speed = tags["SP_SPEED"] || 0;
-if (tags["MOTOR_ON"] === true || tags["CMD_START"] === true) {
-  // Aquece proporcionalmente à velocidade
-  const targetTemp = 30 + (speed * 0.85);
-  if (tags["TEMP_M01"] < targetTemp) {
-    tags["TEMP_M01"] = Math.round((tags["TEMP_M01"] + 0.6) * 10) / 10;
-  }
-} else {
-  // Resfria gradualmente até a temperatura ambiente
-  if (tags["TEMP_M01"] > 25) {
-    tags["TEMP_M01"] = Math.round((tags["TEMP_M01"] - 0.3) * 10) / 10;
-  }
-}
-
-// 3. Controle de Fluxo do Tanque (Bomba/Válvula)
-if (tags["PUMP_ON"] === true) {
-  tags["TANQUE_NIVEL"] = Math.min(100, tags["TANQUE_NIVEL"] + 1.2);
-}
-if (tags["VALVE_OPEN"] === true) {
-  tags["TANQUE_NIVEL"] = Math.max(0, tags["TANQUE_NIVEL"] - 1.6);
-}
-
-// 4. Gestão de Alarmes (ISA-18.2)
-if (tags["TEMP_M01"] > 85) {
-  tags["ALARM_ACTIVE"] = true;
-  tags["ALARM_MSG"] = "TEMPERATURA DO MOTOR CRÍTICA (" + tags["TEMP_M01"] + "°C)";
-} else if (tags["TANQUE_NIVEL"] > 95) {
-  tags["ALARM_ACTIVE"] = true;
-  tags["ALARM_MSG"] = "ALTO NÍVEL DO TANQUE (" + tags["TANQUE_NIVEL"] + "%)";
-} else {
-  // Reseta se as condições estiverem normalizadas
-  tags["ALARM_ACTIVE"] = false;
-}
+// Script inicial VAZIO: nenhuma tag nem processo é inventado. O usuário
+// escreve a própria lógica com as tags do projeto.
+const DEFAULT_SCRIPT = `// Script da tela HMI (executado em área isolada, só em simulação).
+// Use as tags do SEU projeto pelo objeto "tags". Exemplo de formato:
+//   if (tags["NOME_DA_SUA_TAG"] === true) { tags["OUTRA_TAG"] = 1; }
+// Escreva sua lógica abaixo.
 `;
 
 const LIVE_PREVIEW_MAX_KEYS = 20;

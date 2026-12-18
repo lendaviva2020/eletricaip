@@ -135,3 +135,41 @@ describe("resposta inesperada do servidor não derruba a tela", () => {
     expect(parseTenantList([])).toEqual([]);
   });
 });
+
+describe("varredura 2: sem dado inventado nos editores restantes", () => {
+  const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
+
+  it("widgets e equipamentos do editor HMI nascem sem tag e sem valor nominal", async () => {
+    const { KIND_CATALOG } = await import("@/lib/project-store");
+    for (const entry of Object.values(KIND_CATALOG)) {
+      const defaults = entry.defaults ?? {};
+      expect(defaults).not.toHaveProperty("tag");
+      for (const key of Object.keys(defaults)) expect(["min", "max"]).toContain(key);
+    }
+  });
+
+  it("script padrão do HMI não traz tanque/motor fictícios", () => {
+    const src = read("src/components/canvases/scada-canvas.tsx");
+    expect(src).not.toMatch(/TANQUE_NIVEL|TEMP_M01|PUMP_ON/);
+  });
+
+  it("servidor não tem relatório operacional com números inventados", () => {
+    const src = read("src/lib/scada/scada.functions.ts");
+    expect(src).not.toMatch(/generateOperationalReportData|M-01_CORRENTE|1428\.5/);
+  });
+
+  it("Studio IEC não tem tela HMI nem eixo fixos", () => {
+    expect(read("src/components/studio/hmi-editor.tsx")).not.toMatch(/TK-101|PMP-01|1750 RPM/);
+    expect(read("src/components/studio/motion-panel.tsx")).not.toMatch(/Eixo_Transportador_01/);
+  });
+
+  it("importador não carrega circuito de exemplo", () => {
+    expect(read("src/components/importer/universal-import-modal.tsx")).not.toMatch(
+      /SAMPLE_CANVAS_BUNDLE|Carregar Exemplo/,
+    );
+  });
+
+  it("CLP da biblioteca não nasce com modelo de fabricante", () => {
+    expect(read("src/lib/palette/component-catalog.ts")).not.toMatch(/S7-1200/);
+  });
+});

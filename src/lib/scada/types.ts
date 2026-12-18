@@ -455,16 +455,3 @@ export type ScadaReportType =
   | "EQUIPMENT_AVAILABILITY"
   | "PROCESS_BALANCE"
   | "DAILY_OPERATIONAL_LOG";
-
-export interface OperationalReportData {
-  reportType: ScadaReportType;
-  projectId: string;
-  projectName: string;
-  tenantId: string;
-  periodStart: string;
-  periodEnd: string;
-  generatedAt: string;
-  metrics: Record<string, number | string>;
-  tableData: Array<Record<string, string | number | boolean>>;
-  summary: string;
-}

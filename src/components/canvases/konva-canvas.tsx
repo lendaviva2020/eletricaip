@@ -298,7 +298,9 @@ function NodeShape({
     const thumbX = e.target.x();
     const trackWidth = 80;
     const percentage = Math.min(100, Math.max(0, Math.round((thumbX / trackWidth) * 100)));
-    const tagName = String(node.params.tag || "SLIDER_TAG");
+    // Sem tag vinculada não há para onde escrever: nada de tag inventada.
+    const tagName = String(node.params.tag || "");
+    if (!tagName) return;
     syncTag(tagName, percentage);
   };
 
@@ -320,6 +322,8 @@ function NodeShape({
     // Get current value of the bound tag
     const boundTagName = String(node.params.tag || "");
     const tagValue = boundTagName ? (tags[boundTagName] ?? 0) : 0;
+    // Sem tag ou sem leitura publicada, o valor exibido é "—" (nunca 0 presumido).
+    const hasReading = Boolean(boundTagName) && tags[boundTagName] !== undefined;
 
     return (
       <Group
@@ -396,7 +400,7 @@ function NodeShape({
             <Text
               x={6}
               y={8}
-              text={String(tagValue)}
+              text={hasReading ? String(tagValue) : "—"}
               fontFamily="JetBrains Mono, monospace"
               fontSize={14}
               fill="#f3c44b"
@@ -480,7 +484,7 @@ function NodeShape({
               y={-5}
               width={60}
               align="center"
-              text={String(node.params.labelText || "BOTAO")}
+              text={String(node.params.labelText || "Botão")}
               fontFamily="sans-serif"
               fontSize={9}
               fontStyle="bold"
@@ -682,7 +686,7 @@ function NodeShape({
             <Text
               width={100}
               align="center"
-              text={String(node.params.text || "HMI Label")}
+              text={String(node.params.text || "Texto")}
               fontFamily="sans-serif"
               fontSize={12}
               fontStyle="bold"

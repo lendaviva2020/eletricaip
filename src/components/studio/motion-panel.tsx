@@ -15,8 +15,8 @@ export const MotionPanel: React.FC = () => {
   const { project, motionSimulator, isSimulating, stepSimulation } = useStudioStore();
   const axis = motionSimulator ? motionSimulator.axis : project.motionAxes[0];
 
-  const [targetPos, setTargetPos] = useState<number>(250);
-  const [targetVel, setTargetVel] = useState<number>(100);
+  const [targetPos, setTargetPos] = useState<number>(0);
+  const [targetVel, setTargetVel] = useState<number>(0);
 
   const handlePowerToggle = () => {
     if (!motionSimulator) return;
@@ -53,6 +53,23 @@ export const MotionPanel: React.FC = () => {
     }
   };
 
+  // Sem eixo configurado no projeto não há o que comandar: nada de eixo inventado.
+  if (!axis) {
+    return (
+      <div
+        className="flex flex-col h-full items-center justify-center gap-2 bg-[#18181b] p-6 text-center text-sm text-zinc-400"
+        data-testid="studio-motion-empty"
+      >
+        <Compass className="w-8 h-8 text-zinc-600" />
+        <p className="font-semibold text-zinc-200">Nenhum eixo de movimento no projeto</p>
+        <p className="max-w-sm">
+          Este painel aparece quando o projeto tem um eixo (PLCopen Motion) configurado. Sem eixo,
+          nenhum comando é simulado.
+        </p>
+      </div>
+    );
+  }
+
   const currentPos = axis?.currentPosition || 0;
   const currentVel = axis?.currentVelocity || 0;
   const maxPos = 1000;
@@ -65,9 +82,7 @@ export const MotionPanel: React.FC = () => {
         <div>
           <div className="flex items-center gap-2">
             <Compass className="w-6 h-6 text-indigo-400" />
-            <h2 className="text-base font-bold text-zinc-100">
-              {axis?.name || "Eixo_Transportador_01"}
-            </h2>
+            <h2 className="text-base font-bold text-zinc-100">{axis.name}</h2>
             <span className="text-xs px-2 py-0.5 rounded bg-zinc-800 text-zinc-400 font-mono">
               PLCopen Motion Control
             </span>

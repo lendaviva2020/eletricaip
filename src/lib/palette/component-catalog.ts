@@ -536,7 +536,7 @@ export const VOLTAI_COMPONENT_DEFINITIONS = [
     category: "Controle",
     standard: ["IEC 61131-3"],
     params: {
-      model: "S7-1200",
+      model: "",
       scanCycle: 10,
       memory: 125,
       communication: "Modbus TCP, OPC-UA",
