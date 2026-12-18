@@ -78,7 +78,7 @@ test.describe("Phase 5: Security Barrier & Edge Fleet Operations", () => {
     await page.screenshot({ path: path.join(SCREENSHOTS_DIR, "settings_protocols_page.png") });
   });
 
-  test("gate 4.3.1: protocols SIMULATOR vs EDGE_READ_ONLY fail-closed, synthetic SCADA UUID, and open-redirect defense", async ({
+  test("gate 4.3.1: protocols SIMULATOR vs EDGE_READ_ONLY fail-closed, empty local SCADA, and open-redirect defense", async ({
     page,
   }) => {
     await page.goto("/settings/protocols", { waitUntil: "domcontentloaded" });
@@ -103,11 +103,12 @@ test.describe("Phase 5: Security Barrier & Edge Fleet Operations", () => {
       path: path.join(SCREENSHOTS_DIR, "gate_4_3_1_protocols_interactive.png"),
     });
 
-    // 3. Synthetic demo UUID project loads SCADA cleanly under Zod 4.6.7
-    await page.goto("/scada?projectId=00000000-0000-4000-8000-000000000001", {
+    // 3. Projeto local (vazio) abre o SCADA sem planta pronta: nenhum equipamento inventado.
+    await page.goto("/scada?projectId=00000000-0000-4000-8000-0000000000cc", {
       waitUntil: "domcontentloaded",
     });
     await expect(page.locator('[data-testid="scada-sidebar"]')).toBeVisible({ timeout: 15000 });
+    await expect(page.locator("text=/ETE|Esta[cç][aã]o de Tratamento/")).toHaveCount(0);
 
     // 4. Open redirect payload stays strictly same-origin
     await page.goto("/login?redirect=/%09/evil.com?x=1", { waitUntil: "domcontentloaded" });
@@ -115,7 +116,7 @@ test.describe("Phase 5: Security Barrier & Edge Fleet Operations", () => {
     expect(page.url()).not.toContain("evil.com");
   });
 
-  test("gate 4.3.2: edge fleet audit log, gateway detail panel, and billing route render cleanly without errors", async ({
+  test("gate 4.3.2: edge fleet starts empty and realtime/billing routes render cleanly without errors", async ({
     page,
   }) => {
     const pageErrors: string[] = [];
@@ -126,15 +127,9 @@ test.describe("Phase 5: Security Barrier & Edge Fleet Operations", () => {
       timeout: 15000,
     });
 
-    // Verify seeded gateways load from persistent storage runtime and open detail drawer
-    await expect(page.locator("text=gw_lab_ete_01").first()).toBeVisible({ timeout: 15000 });
-    await page.getByRole("button", { name: "Inspecionar" }).first().click();
-    await expect(page.getByRole("button", { name: /Trilha de Auditoria/i })).toBeVisible({
-      timeout: 10000,
-    });
-    await expect(page.getByRole("button", { name: /Configuração Remota/i })).toBeVisible({
-      timeout: 10000,
-    });
+    // Sem gateways de exemplo: a frota começa vazia (só o que o cliente cadastrar).
+    await expect(page.locator("text=gw_lab_ete_01")).toHaveCount(0);
+    await expect(page.locator("text=/Nenhum gateway/i").first()).toBeVisible({ timeout: 15000 });
 
     // Check realtime physical control lock route & billing route render cleanly without runtime crash
     await page.goto("/realtime", { waitUntil: "domcontentloaded" });

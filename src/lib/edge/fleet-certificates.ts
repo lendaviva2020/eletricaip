@@ -34,7 +34,8 @@ export class FleetCertificateManager {
   }) {
     this.auditManager = options?.auditManager ?? fleetAuditManager;
     this.registry = options?.registry ?? cloudGatewayRegistry;
-    this.seedDefaultCertificates();
+    // Gateway de exemplo só na suíte de testes: nunca vai para o banco real.
+    if (import.meta.env?.MODE === "test") this.seedDefaultCertificates();
     if (options?.store) {
       this.attachStorageBackend(options.store);
     }

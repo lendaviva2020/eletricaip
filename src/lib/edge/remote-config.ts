@@ -89,7 +89,8 @@ export class RemoteConfigManager {
         ? (process.env["ELETRICAI_REMOTE_CONFIG_SIGNING_SECRET"] ?? "")
         : "");
     this.auditManager = opts.auditManager ?? fleetAuditManager;
-    this.seedDefaultConfig();
+    // Gateway de exemplo só na suíte de testes: nunca vai para o banco real.
+    if (import.meta.env?.MODE === "test") this.seedDefaultConfig();
     if (opts.store) {
       this.attachStorageBackend(opts.store);
     }
