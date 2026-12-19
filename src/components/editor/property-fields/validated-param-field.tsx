@@ -9,19 +9,28 @@ interface Props {
   onCommit: (value: string | number | boolean) => void;
 }
 
+const isMissing = (v: unknown) => v === undefined || v === null || v === "";
+
 /**
  * Validated parameter editor. Errors block commit; valid changes propagate immediately.
+ * Parâmetro ausente no equipamento aparece VAZIO ("não informado") — nunca com o
+ * valor padrão da especificação, que pareceria um dado de placa.
  */
 export function ValidatedParamField({ spec, value, onCommit }: Props) {
-  const [draft, setDraft] = useState<string>(String(value ?? spec.defaultValue));
+  const [draft, setDraft] = useState<string>(isMissing(value) ? "" : String(value));
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    setDraft(String(value ?? spec.defaultValue));
+    setDraft(isMissing(value) ? "" : String(value));
     setError(null);
-  }, [value, spec.defaultValue]);
+  }, [value]);
 
   const commit = (raw: string | boolean) => {
+    if (typeof raw === "string" && raw.trim() === "") {
+      // Campo vazio: continua não informado (não grava 0 nem o padrão).
+      setError(null);
+      return;
+    }
     let coerced: string | number | boolean;
     if (spec.type === "boolean") coerced = Boolean(raw);
     else if (spec.type === "number" || spec.type === "time") coerced = Number(raw);
@@ -57,13 +66,14 @@ export function ValidatedParamField({ spec, value, onCommit }: Props) {
         <select
           aria-label={spec.label}
           title={spec.label}
-          value={String(value ?? spec.defaultValue)}
+          value={isMissing(value) ? "" : String(value)}
           onChange={(e) => commit(e.target.value)}
           className={cn(
             "h-8 rounded bg-input border px-2 text-foreground",
             error ? "border-destructive" : "border-border",
           )}
         >
+          {isMissing(value) && <option value="">— não informado —</option>}
           {spec.options.map((o) => (
             <option key={o.value} value={o.value}>
               {o.label}
@@ -78,6 +88,7 @@ export function ValidatedParamField({ spec, value, onCommit }: Props) {
           value={draft}
           min={spec.min}
           max={spec.max}
+          placeholder="não informado"
           onChange={(e) => setDraft(e.target.value)}
           onBlur={(e) => commit(e.target.value)}
           onKeyDown={(e) => {

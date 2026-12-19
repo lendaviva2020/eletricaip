@@ -39,7 +39,25 @@ import {
   Crosshair,
   FrameCorners,
   GitBranch,
+  AlignLeft,
+  AlignCenterHorizontal,
+  AlignRight,
+  AlignTop,
+  AlignCenterVertical,
+  AlignBottom,
+  ArrowsOutLineHorizontal,
+  ArrowsOutLineVertical,
+  Copy,
+  MagnifyingGlass,
 } from "@phosphor-icons/react";
+import {
+  buildAlignCommand,
+  buildPasteCommand,
+  copySelection,
+  searchDiagramNodes,
+  type AlignMode,
+  type DiagramClipboard,
+} from "@/lib/diagram/editing-tools";
 import { computeCircuitEnergization } from "@/lib/diagram/electrical-simulation";
 import { evaluateNormativeEngineeringCompliance } from "@/lib/diagram/connection";
 import { useSafetyStore } from "@/lib/simulation/safety-core";
@@ -103,6 +121,11 @@ import {
   VOLTAI_COMPONENT_BY_TYPE,
 } from "@/lib/palette/component-catalog";
 
+/** Área de transferência do editor (memória da aba; vale entre folhas e unifilar↔multifilar). */
+let diagramClipboard: DiagramClipboard | null = null;
+let pasteCount = 0;
+const PASTE_STEP_PX = 40;
+
 function isVoltaiComponentType(value: string): value is VoltaiComponentType {
   return value in VOLTAI_COMPONENT_BY_TYPE;
 }
@@ -115,7 +138,7 @@ function voltaiComponentToNodeKind(type: VoltaiComponentType): NodeKind {
     FU: "fuse",
     KM: "contactor",
     KA: "relay",
-    FR: "relay",
+    FR: "thermal_relay",
     M: "motor",
     SS: "softstarter",
     VFD: "vfd",
@@ -152,7 +175,7 @@ function voltaiComponentToNodeKind(type: VoltaiComponentType): NodeKind {
     SPD: "spd",
     TVSS: "spd",
     B: "terminal",
-    SR: "relay",
+    SR: "psu",
     PTZ: "terminal",
     FL: "flow",
     PSW: "pressure",
@@ -330,6 +353,7 @@ export function WebglCanvas({ sheet, projectId }: Props) {
   const selectedEdgeIds = useDiagramStore((s) => s.selectedEdgeIds);
   const setSelection = useDiagramStore((s) => s.setSelection);
   const dispatch = useDiagramStore((s) => s.dispatch);
+  const setActivePage = useDiagramStore((s) => s.setActivePage);
   const moveSelectedTo = useDiagramStore((s) => s.moveSelectedTo);
   const undo = useDiagramStore((s) => s.undo);
   const redo = useDiagramStore((s) => s.redo);
@@ -648,6 +672,63 @@ export function WebglCanvas({ sheet, projectId }: Props) {
     return () => window.removeEventListener("eletricai-fit-view", onFitRequest);
   }, [autoZoom, effectiveSheet]);
 
+  // ===== copiar/colar/duplicar, alinhar e busca por tag =====
+  const [searchOpen, setSearchOpen] = useState(false);
+  const copyNodes = useCallback(() => {
+    const st = useDiagramStore.getState();
+    const clip = copySelection(st.doc, st.selectedNodeIds);
+    if (!clip) return;
+    diagramClipboard = clip;
+    pasteCount = 0;
+    toast.success(`${clip.nodes.length} equipamento(s) copiado(s).`);
+  }, []);
+  const pasteNodes = useCallback(() => {
+    if (!diagramClipboard) return;
+    pasteCount += 1;
+    const d = PASTE_STEP_PX * pasteCount;
+    const res = buildPasteCommand(useDiagramStore.getState().doc, diagramClipboard, {
+      offset: { x: d, y: d },
+      sheet: effectiveSheet,
+      page: currentPageRef.current !== DEFAULT_PAGE_ID ? currentPageRef.current : undefined,
+    });
+    if (!res) return;
+    dispatch(res.command);
+    setSelection(res.nodeIds, []);
+  }, [dispatch, effectiveSheet, setSelection]);
+  const duplicateNodes = useCallback(() => {
+    const st = useDiagramStore.getState();
+    const clip = copySelection(st.doc, st.selectedNodeIds);
+    if (!clip) return;
+    const res = buildPasteCommand(st.doc, clip, {
+      offset: { x: PASTE_STEP_PX, y: PASTE_STEP_PX },
+      sheet: effectiveSheet,
+      page: currentPageRef.current !== DEFAULT_PAGE_ID ? currentPageRef.current : undefined,
+    });
+    if (!res) return;
+    dispatch(res.command);
+    setSelection(res.nodeIds, []);
+  }, [dispatch, effectiveSheet, setSelection]);
+  const alignNodes = useCallback(
+    (mode: AlignMode) => {
+      const st = useDiagramStore.getState();
+      const command = buildAlignCommand(st.doc, st.selectedNodeIds, mode);
+      if (command) dispatch(command);
+    },
+    [dispatch],
+  );
+  const focusNode = useCallback(
+    (nodeId: string) => {
+      const node = useDiagramStore.getState().doc.nodes[nodeId];
+      if (!node) return;
+      const page = pageIdOf(node);
+      if (page !== currentPageRef.current) setActivePage(effectiveSheet, page);
+      setSelection([nodeId], []);
+      // Enquadra depois que a folha/seleção chegarem ao renderizador.
+      window.setTimeout(() => stageRef.current?.fitSelection(), 120);
+    },
+    [effectiveSheet, setSelection, setActivePage],
+  );
+
   // atalhos
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -698,6 +779,33 @@ export function WebglCanvas({ sheet, projectId }: Props) {
         stageRef.current?.zoomOut();
         return;
       }
+      if (meta && e.key.toLowerCase() === "c" && !e.shiftKey) {
+        if (selectedNodeIds.length === 0) return;
+        e.preventDefault();
+        copyNodes();
+        return;
+      }
+      if (meta && e.key.toLowerCase() === "v" && !e.shiftKey) {
+        if (!diagramClipboard) return;
+        e.preventDefault();
+        pasteNodes();
+        return;
+      }
+      if (meta && e.key.toLowerCase() === "d") {
+        if (selectedNodeIds.length === 0) return;
+        e.preventDefault();
+        duplicateNodes();
+        return;
+      }
+      if (meta && e.key.toLowerCase() === "f") {
+        e.preventDefault();
+        setSearchOpen(true);
+        return;
+      }
+      if (e.key === "Escape" && searchOpen) {
+        setSearchOpen(false);
+        return;
+      }
       if (e.key === "Delete" || e.key === "Backspace") {
         if (selectedNodeIds.length === 0 && selectedEdgeIds.length === 0) return;
         e.preventDefault();
@@ -711,7 +819,18 @@ export function WebglCanvas({ sheet, projectId }: Props) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [undo, redo, deleteSelected, rotateNode, selectedNodeIds, selectedEdgeIds]);
+  }, [
+    undo,
+    redo,
+    deleteSelected,
+    rotateNode,
+    selectedNodeIds,
+    selectedEdgeIds,
+    copyNodes,
+    pasteNodes,
+    duplicateNodes,
+    searchOpen,
+  ]);
 
   // fechar context menu ao clicar fora
   useEffect(() => {
@@ -1019,8 +1138,9 @@ export function WebglCanvas({ sheet, projectId }: Props) {
     >
       {/* 1. CABEÇALHO DE ENGENHARIA INDUSTRIAL E BARRA DE ABAS */}
       <div className="z-20 shrink-0 flex items-center justify-between gap-2 px-3 h-11 bg-[#0e1626] border-b border-border/80 shadow-md overflow-x-auto scrollbar-none">
-        {/* Abas Unifilar / Multifilar */}
-        <div className="flex items-center gap-1.5 h-full shrink-0">
+        {/* Abas Unifilar / Multifilar (no celular/tablet as abas do workspace já
+            fazem isso — escondidas para não gastar uma linha inteira). */}
+        <div className="hidden lg:flex items-center gap-1.5 h-full shrink-0">
           <button
             onClick={() => handleSwitchTab("unifilar")}
             className={`flex items-center gap-2 px-3 py-1.5 rounded-t text-xs font-semibold tracking-wide transition-all whitespace-nowrap ${
@@ -1152,7 +1272,7 @@ export function WebglCanvas({ sheet, projectId }: Props) {
                   <div>
                     <div className="font-semibold">Arquivo CAD DXF</div>
                     <div className="text-[10px] text-muted-foreground">
-                      AutoCAD com camadas elétricas
+                      CAD (DXF R12) com camadas elétricas
                     </div>
                   </div>
                 </button>
@@ -1358,7 +1478,7 @@ export function WebglCanvas({ sheet, projectId }: Props) {
             size="icon"
             variant="ghost"
             onClick={() => window.dispatchEvent(new Event(OPEN_TITLE_BLOCK_EVENT))}
-            className="h-8 w-8 text-muted-foreground hover:text-foreground"
+            className="hidden lg:inline-flex h-8 w-8 text-muted-foreground hover:text-foreground"
             title={t("drawingPages.titleBlockTitle")}
           >
             <Gear className="h-4 w-4" />
@@ -1369,9 +1489,21 @@ export function WebglCanvas({ sheet, projectId }: Props) {
           {/* Ações de navegação rápida e Zoom */}
           <Button
             size="icon"
+            variant={searchOpen ? "secondary" : "ghost"}
+            onClick={() => setSearchOpen((v) => !v)}
+            className="h-8 w-8 max-lg:order-first"
+            title="Buscar equipamento por tag (Ctrl+F)"
+            aria-label="Buscar equipamento por tag"
+            data-testid="canvas-search-toggle"
+          >
+            <MagnifyingGlass className="size-3.5" />
+          </Button>
+          <Button
+            size="icon"
             variant="ghost"
             onClick={undo}
-            className="h-8 w-8"
+            className="h-8 w-8 max-lg:order-first"
+            aria-label="Desfazer"
             title="Desfazer (Ctrl+Z)"
           >
             <ArrowUUpLeft className="size-3.5" />
@@ -1380,7 +1512,8 @@ export function WebglCanvas({ sheet, projectId }: Props) {
             size="icon"
             variant="ghost"
             onClick={redo}
-            className="h-8 w-8"
+            className="h-8 w-8 max-lg:order-first"
+            aria-label="Refazer"
             title="Refazer (Ctrl+Y)"
           >
             <ArrowUUpRight className="size-3.5" />
@@ -1532,7 +1665,7 @@ export function WebglCanvas({ sheet, projectId }: Props) {
 
         {/* Toolbar flutuante de apoio à direita */}
         <div
-          className={`absolute bottom-16 left-3 z-10 gap-1 rounded-md border border-border/50 bg-[#101929]/95 p-1 shadow-md md:bottom-auto md:left-auto md:right-3 md:top-3 ${
+          className={`absolute bottom-16 left-3 z-10 max-w-[calc(100%-5.5rem)] flex-wrap gap-1 rounded-md border border-border/50 bg-[#101929]/95 p-1 shadow-md md:bottom-auto md:left-auto md:right-3 md:top-3 md:max-w-[calc(100%-1.5rem)] ${
             renderFailure ? "hidden" : hasSelection ? "flex" : "hidden md:flex"
           }`}
         >
@@ -1547,6 +1680,21 @@ export function WebglCanvas({ sheet, projectId }: Props) {
           >
             <ArrowClockwise className="size-3.5" />
           </Button>
+          <Button
+            size="icon"
+            variant="ghost"
+            disabled={selectedNodeIds.length === 0}
+            onClick={duplicateNodes}
+            className="h-9 w-9 md:h-7 md:w-7 text-white"
+            title="Duplicar seleção (Ctrl+D) — Ctrl+C / Ctrl+V copiam e colam"
+            aria-label="Duplicar seleção"
+            data-testid="canvas-duplicate-selected"
+          >
+            <Copy className="size-3.5" />
+          </Button>
+          {selectedNodeIds.length >= 2 && (
+            <AlignButtons count={selectedNodeIds.length} onAlign={alignNodes} />
+          )}
           <Button
             size="icon"
             variant="ghost"
@@ -1571,6 +1719,17 @@ export function WebglCanvas({ sheet, projectId }: Props) {
           <span className="text-[#38bdf8]">Del:</span> {t("canvasHint.delete")}
         </div>
 
+        {searchOpen && (
+          <NodeSearchPanel
+            sheet={effectiveSheet}
+            onPick={(id) => {
+              focusNode(id);
+              setSearchOpen(false);
+            }}
+            onClose={() => setSearchOpen(false)}
+          />
+        )}
+
         <ContextMenu onClose={closeContextMenu} hostRef={hostRef} />
       </div>
 
@@ -1578,6 +1737,143 @@ export function WebglCanvas({ sheet, projectId }: Props) {
     </div>
   );
 }
+
+const ALIGN_ACTIONS: Array<{
+  mode: AlignMode;
+  label: string;
+  Icon: typeof AlignLeft;
+  min: number;
+}> = [
+  { mode: "left", label: "Alinhar à esquerda", Icon: AlignLeft, min: 2 },
+  {
+    mode: "centerX",
+    label: "Centralizar na vertical (mesmo eixo X)",
+    Icon: AlignCenterHorizontal,
+    min: 2,
+  },
+  { mode: "right", label: "Alinhar à direita", Icon: AlignRight, min: 2 },
+  { mode: "top", label: "Alinhar ao topo", Icon: AlignTop, min: 2 },
+  {
+    mode: "middleY",
+    label: "Centralizar na horizontal (mesmo eixo Y)",
+    Icon: AlignCenterVertical,
+    min: 2,
+  },
+  { mode: "bottom", label: "Alinhar à base", Icon: AlignBottom, min: 2 },
+  { mode: "distributeX", label: "Distribuir na horizontal", Icon: ArrowsOutLineHorizontal, min: 3 },
+  { mode: "distributeY", label: "Distribuir na vertical", Icon: ArrowsOutLineVertical, min: 3 },
+];
+
+function AlignButtons({ count, onAlign }: { count: number; onAlign: (mode: AlignMode) => void }) {
+  return (
+    <div
+      className="flex flex-wrap items-center gap-0.5 border-l border-border/60 pl-1"
+      data-testid="canvas-align-tools"
+    >
+      {ALIGN_ACTIONS.filter((a) => count >= a.min).map(({ mode, label, Icon }) => (
+        <Button
+          key={mode}
+          size="icon"
+          variant="ghost"
+          onClick={() => onAlign(mode)}
+          className="h-9 w-9 md:h-7 md:w-7 text-white"
+          title={label}
+          aria-label={label}
+          data-testid={`canvas-align-${mode}`}
+        >
+          <Icon className="size-3.5" />
+        </Button>
+      ))}
+    </div>
+  );
+}
+
+function NodeSearchPanel({
+  sheet,
+  onPick,
+  onClose,
+}: {
+  sheet: SheetKind;
+  onPick: (nodeId: string) => void;
+  onClose: () => void;
+}) {
+  const doc = useDiagramStore((s) => s.doc);
+  const [query, setQuery] = useState("");
+  const hits = useMemo(() => searchDiagramNodes(doc, sheet, query), [doc, sheet, query]);
+  const pages = useMemo(() => listPages(doc, sheet), [doc, sheet]);
+  const pageNumber = (pageId?: string) =>
+    pages.find((p) => p.id === (pageId ?? DEFAULT_PAGE_ID))?.number ?? 1;
+  return (
+    <div
+      className="absolute left-3 right-3 top-3 z-30 rounded-md border border-border/70 bg-[#101929]/98 p-2 shadow-lg text-xs sm:right-auto sm:w-80"
+      data-testid="canvas-search-panel"
+      onPointerDown={(e) => e.stopPropagation()}
+    >
+      <div className="flex items-center gap-1.5">
+        <MagnifyingGlass className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+        <input
+          autoFocus
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && hits[0]) onPick(hits[0].id);
+            if (e.key === "Escape") onClose();
+          }}
+          placeholder="Tag, nome ou tipo (ex.: K1, motor)"
+          aria-label="Buscar equipamento por tag"
+          data-testid="canvas-search-input"
+          className="h-8 flex-1 min-w-0 rounded border border-border/60 bg-background px-2 text-foreground outline-none focus:border-primary"
+        />
+        <Button
+          size="icon"
+          variant="ghost"
+          onClick={onClose}
+          className="h-8 w-8 shrink-0"
+          aria-label="Fechar busca"
+          title="Fechar busca (Esc)"
+        >
+          <X className="h-3.5 w-3.5" />
+        </Button>
+      </div>
+      {query.trim() && (
+        <ul className="mt-1.5 max-h-60 overflow-y-auto" role="listbox">
+          {hits.length === 0 ? (
+            <li className="px-2 py-2 italic text-muted-foreground">
+              Nenhum equipamento encontrado.
+            </li>
+          ) : (
+            hits.map((h) => (
+              <li key={h.id}>
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={false}
+                  onClick={() => onPick(h.id)}
+                  className="flex w-full min-h-9 items-center gap-2 rounded px-2 py-1 text-left hover:bg-[#1c2b44]"
+                  data-testid="canvas-search-hit"
+                >
+                  <span className="font-mono font-bold text-[#38bdf8] shrink-0">
+                    {h.tag || "—"}
+                  </span>
+                  <span className="truncate text-foreground">
+                    {h.label && h.label.trim().toUpperCase() !== h.tag.toUpperCase()
+                      ? h.label
+                      : h.kind}
+                  </span>
+                  <span className="ml-auto shrink-0 text-[10px] text-muted-foreground">
+                    {pageLabel(pageNumber(h.page))}
+                  </span>
+                </button>
+              </li>
+            ))
+          )}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+const pageLabel = (n: number) => `folha ${n}`;
 
 function ContextMenu({
   onClose,

@@ -188,7 +188,7 @@ export function DrawingPageBar({
               onClick={() => setActivePage(sheet, p.id)}
               onDoubleClick={() => openRename(p)}
               title={p.title || t("drawingPages.page", { n: p.number })}
-              className={`shrink-0 max-w-[180px] truncate px-2.5 py-1 rounded border transition-colors ${
+              className={`shrink-0 max-w-[180px] truncate px-2.5 py-1 min-w-8 rounded border transition-colors [@media(pointer:coarse)]:min-h-8 ${
                 active
                   ? "border-[#38bdf8] bg-[#162136] text-[#38bdf8] font-semibold"
                   : "border-border/50 text-muted-foreground hover:text-foreground hover:bg-[#162136]/60"
@@ -202,7 +202,7 @@ export function DrawingPageBar({
         <Button
           size="sm"
           variant="ghost"
-          className="h-7 w-7 p-0 shrink-0"
+          className="h-7 w-7 p-0 shrink-0 [@media(pointer:coarse)]:h-8 [@media(pointer:coarse)]:w-8"
           onClick={openAdd}
           aria-label={t("drawingPages.addPage")}
           title={t("drawingPages.addPage")}
@@ -213,7 +213,7 @@ export function DrawingPageBar({
           <Button
             size="sm"
             variant="ghost"
-            className="h-7 w-7 p-0 shrink-0"
+            className="h-7 w-7 p-0 shrink-0 [@media(pointer:coarse)]:h-8 [@media(pointer:coarse)]:w-8"
             onClick={() => openRename(current)}
             aria-label={t("drawingPages.rename")}
             title={t("drawingPages.rename")}
@@ -225,7 +225,7 @@ export function DrawingPageBar({
           <Button
             size="sm"
             variant="ghost"
-            className="h-7 w-7 p-0 shrink-0"
+            className="h-7 w-7 p-0 shrink-0 [@media(pointer:coarse)]:h-8 [@media(pointer:coarse)]:w-8"
             onClick={removeCurrent}
             aria-label={t("drawingPages.remove")}
             title={t("drawingPages.remove")}
@@ -239,7 +239,7 @@ export function DrawingPageBar({
         <label className="flex items-center gap-1 shrink-0 text-muted-foreground">
           <ArrowSquareOut className="h-3.5 w-3.5" />
           <select
-            className="h-7 rounded border border-border/60 bg-[#131d2e] px-1 text-foreground"
+            className="h-7 rounded border border-border/60 bg-[#131d2e] px-1 text-foreground [@media(pointer:coarse)]:h-8"
             value=""
             aria-label={t("drawingPages.moveSelection")}
             onChange={(e) => {
@@ -279,7 +279,7 @@ export function DrawingPageBar({
       <label className="flex items-center gap-1 shrink-0 text-muted-foreground">
         {t("drawingPages.format")}
         <select
-          className="h-7 rounded border border-border/60 bg-[#131d2e] px-1 text-foreground"
+          className="h-7 rounded border border-border/60 bg-[#131d2e] px-1 text-foreground [@media(pointer:coarse)]:h-8"
           value={setup.format}
           onChange={(e) => {
             const f = DrawingFormatSchema.safeParse(e.target.value);

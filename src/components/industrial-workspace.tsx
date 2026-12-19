@@ -15,7 +15,16 @@ import {
   FileText,
   DownloadSimple,
   Robot,
+  DotsThreeVertical,
 } from "@phosphor-icons/react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { CanvasAiChat } from "@/components/canvas-ai-chat";
 import { useProjectPersistence } from "@/lib/use-project-persistence";
 import { useUnifilarLadderSync } from "@/hooks/use-unifilar-ladder-sync";
@@ -116,6 +125,12 @@ export function IndustrialWorkspace({ projectId = null }: { projectId?: string |
     }
   }, [setPanelsCollapsed]);
 
+  // Painéis laterais: só UMA instância montada (gaveta < 1024 px ou coluna ≥ 1024 px).
+  // Antes as duas ficavam montadas (uma escondida por CSS), duplicando ouvintes,
+  // cálculos do painel de documentação e testes de seletor ambíguos.
+  const lgUp = useMinWidth(1024);
+  const showDrawer = lgUp !== true;
+  const showColumns = lgUp !== false;
   const { loading, saveState, conflict, resolveConflict, blockedReason } =
     useProjectPersistence(projectId);
   // Ladder acompanha o unifilar depois que o projeto carregou (evita gerar
@@ -178,7 +193,7 @@ export function IndustrialWorkspace({ projectId = null }: { projectId?: string |
       )}
 
       {/* Gaveta esquerda em mobile/tablet (< 1024px) */}
-      {!leftCollapsed && showLeft && (
+      {!leftCollapsed && showLeft && showDrawer && (
         <div
           data-tour="left-panel"
           className="lg:hidden flex absolute left-0 inset-y-0 z-40 max-w-[85vw] border-r border-border bg-panel h-full overflow-hidden"
@@ -224,7 +239,7 @@ export function IndustrialWorkspace({ projectId = null }: { projectId?: string |
         orientation="horizontal"
         className="flex-1 min-h-0 min-w-0 h-full w-full"
       >
-        {!leftCollapsed && showLeft && (
+        {!leftCollapsed && showLeft && showColumns && (
           <>
             <ResizablePanel
               id="workspace-left-panel"
@@ -260,7 +275,27 @@ export function IndustrialWorkspace({ projectId = null }: { projectId?: string |
           className="flex-1 flex flex-col min-w-0 min-h-0 h-full overflow-hidden"
         >
           <div className="flex-1 flex flex-col min-w-0 min-h-0 h-full overflow-hidden">
-            <ModeTabs />
+            <ModeTabs
+              mobileActions={
+                projectId ? (
+                  <MobileWorkspaceActions
+                    loading={loading}
+                    state={saveState}
+                    onOpenDossier={() => setDossierOpen(true)}
+                    onOpenPrompt={() => {
+                      setImporterPayload("");
+                      setImporterTab("export");
+                      setImporterOpen(true);
+                    }}
+                    onOpenImporter={() => {
+                      setImporterPayload("");
+                      setImporterTab("input");
+                      setImporterOpen(true);
+                    }}
+                  />
+                ) : null
+              }
+            />
             <ErrorBoundary fallback={null}>
               <EditorAiConfigBanner />
             </ErrorBoundary>
@@ -323,7 +358,7 @@ export function IndustrialWorkspace({ projectId = null }: { projectId?: string |
           </div>
         </ResizablePanel>
 
-        {!rightCollapsed && showRight && (
+        {!rightCollapsed && showRight && showColumns && (
           <>
             <ResizableHandle withHandle className="hidden lg:flex" />
             <ResizablePanel
@@ -354,7 +389,7 @@ export function IndustrialWorkspace({ projectId = null }: { projectId?: string |
       </ResizablePanelGroup>
 
       {/* Gaveta direita em mobile/tablet (< 1024px) */}
-      {!rightCollapsed && showRight && (
+      {!rightCollapsed && showRight && showDrawer && (
         <div
           data-tour="right-panel"
           className="lg:hidden flex absolute right-0 inset-y-0 z-40 max-w-[85vw] border-l border-border bg-panel h-full overflow-hidden"
@@ -501,6 +536,92 @@ function WorkspaceEmptyState() {
   );
 }
 
+/** `true`/`false` conforme a largura; `null` antes de medir (SSR/1º quadro). */
+function useMinWidth(px: number): boolean | null {
+  const [matches, setMatches] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const mql = window.matchMedia(`(min-width: ${px}px)`);
+    const update = () => setMatches(mql.matches);
+    update();
+    mql.addEventListener("change", update);
+    return () => mql.removeEventListener("change", update);
+  }, [px]);
+  return matches;
+}
+
+/**
+ * Celular: a linha "Auto-save · Prompt IA · Importar · Dossiê" vira um único botão
+ * na barra de abas (ícone com o estado do salvamento + menu), liberando altura
+ * para o canvas sem perder nenhuma ação.
+ */
+function MobileWorkspaceActions({
+  loading,
+  state,
+  onOpenDossier,
+  onOpenImporter,
+  onOpenPrompt,
+}: {
+  loading: boolean;
+  state: "idle" | "saving" | "saved" | "error";
+  onOpenDossier: () => void;
+  onOpenImporter: () => void;
+  onOpenPrompt: () => void;
+}) {
+  const { t } = useI18n();
+  const focusMode = useEditorStore((s) => s.focusMode);
+  if (focusMode) return null;
+  const busy = loading || state === "saving";
+  const label = loading
+    ? "Carregando projeto..."
+    : state === "saving"
+      ? "Salvando..."
+      : state === "saved"
+        ? "Salvo"
+        : state === "error"
+          ? "Erro ao salvar"
+          : t("library.autosaveOn");
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          data-testid="mobile-workspace-actions"
+          aria-label={`Ações do projeto — ${label}`}
+          title={label}
+          className="h-9 w-9 rounded grid place-items-center text-muted-foreground hover:text-foreground hover:bg-accent/50 relative"
+        >
+          {busy ? (
+            <CircleNotch className="h-4 w-4 animate-spin" />
+          ) : state === "error" ? (
+            <WarningCircle className="h-4 w-4 text-destructive" />
+          ) : (
+            <DotsThreeVertical className="h-4 w-4" weight="bold" />
+          )}
+          {state === "saved" && !busy ? (
+            <span className="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full bg-success" />
+          ) : null}
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-56">
+        <DropdownMenuLabel className="text-[11px] font-normal text-muted-foreground">
+          {label}
+        </DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={onOpenPrompt} className="min-h-9">
+          <Robot className="h-4 w-4" /> Prompt IA Externa
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={onOpenImporter} className="min-h-9">
+          <DownloadSimple className="h-4 w-4" /> Importar IA Externa
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={onOpenDossier} className="min-h-9">
+          <FileText className="h-4 w-4" /> {t("library.dossier")}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 function SaveBadge({
   projectId,
   loading,
@@ -522,7 +643,7 @@ function SaveBadge({
   return (
     <div
       data-testid="save-badge"
-      className="h-10 md:h-7 px-3 flex items-center justify-between gap-2 text-[11px] text-muted-foreground border-b border-border bg-panel/40 overflow-x-auto scrollbar-none"
+      className="hidden md:flex h-7 px-3 items-center justify-between gap-2 text-[11px] text-muted-foreground border-b border-border bg-panel/40 overflow-x-auto scrollbar-none"
     >
       <div className="flex items-center gap-1.5 text-[10px] shrink-0">
         {loading ? (
