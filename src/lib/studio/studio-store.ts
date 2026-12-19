@@ -24,6 +24,16 @@ import { IndustrialProjectSchema } from "./canonical/types";
 import { supabase } from "@/integrations/supabase/client";
 import * as PouEdit from "./pou-editing";
 import type { NewPouInput, NewTagInput } from "./pou-editing";
+import * as AxisEdit from "./motion/axis-editing";
+import type { AxisFormErrors, AxisFormInput } from "./motion/axis-editing";
+
+export type AxisEditStoreResult = { ok: true; id: string } | { ok: false; errors: AxisFormErrors };
+
+/** Simulador de um eixo sobre uma CÓPIA (o estado do projeto não é mutado pela simulação). */
+function motionFor(project: IndustrialProject, axisId?: string | null): MotionSimulator | null {
+  const axis = project.motionAxes.find((a) => a.id === axisId) ?? project.motionAxes[0];
+  return axis ? new MotionSimulator({ ...axis }) : null;
+}
 
 export type StudioEditResult = { ok: true; id: string } | { ok: false; error: string };
 
@@ -228,6 +238,12 @@ export interface StudioState {
   deletePou: (pouId: string) => void;
   renamePouChecked: (pouId: string, newName: string) => StudioEditResult;
   createTag: (input: NewTagInput) => StudioEditResult;
+  /** Eixo de movimento selecionado no painel Motion. */
+  selectedAxisId: string | null;
+  selectAxis: (axisId: string | null) => void;
+  addMotionAxis: (input: AxisFormInput) => AxisEditStoreResult;
+  updateMotionAxis: (axisId: string, input: AxisFormInput) => AxisEditStoreResult;
+  deleteMotionAxis: (axisId: string) => void;
   deleteTag: (tagId: string) => void;
   addSfcStep: (pouId: string, name: string) => StudioEditResult;
   removeSfcStep: (pouId: string, stepId: string) => void;
@@ -271,9 +287,7 @@ export const useStudioStore = create<StudioState>((set, get) => {
   const sfcTransitions: SFCTransition[] = sfcPou?.networks[0]?.sfcTransitions || [];
   const initialSfcEngine = new SFCEngine(sfcSteps, sfcTransitions);
 
-  const initialMotion = initialProject.motionAxes[0]
-    ? new MotionSimulator(initialProject.motionAxes[0])
-    : null;
+  const initialMotion = motionFor(initialProject);
 
   return {
     project: initialProject,
@@ -297,6 +311,7 @@ export const useStudioStore = create<StudioState>((set, get) => {
     sfcEngine: initialSfcEngine,
     sfcEngines: buildSfcEngines(initialProject),
     motionSimulator: initialMotion,
+    selectedAxisId: initialProject.motionAxes[0]?.id ?? null,
     isSimulating: false,
     simulationCycle: 0,
     simulationCycleMs: 20,
@@ -366,9 +381,7 @@ export const useStudioStore = create<StudioState>((set, get) => {
       const steps = sfc?.networks[0]?.sfcSteps || [];
       const trans = sfc?.networks[0]?.sfcTransitions || [];
       const sfcEng = new SFCEngine(steps, trans);
-      const motion = loadedProject.motionAxes[0]
-        ? new MotionSimulator(loadedProject.motionAxes[0])
-        : null;
+      const motion = motionFor(loadedProject);
 
       set({
         projectId,
@@ -382,6 +395,7 @@ export const useStudioStore = create<StudioState>((set, get) => {
         sfcEngine: sfcEng,
         sfcEngines: buildSfcEngines(loadedProject),
         motionSimulator: motion,
+        selectedAxisId: loadedProject.motionAxes[0]?.id ?? null,
         isSimulating: false,
         simulationCycle: 0,
         simulatedTimeMs: 0,
@@ -609,6 +623,48 @@ export const useStudioStore = create<StudioState>((set, get) => {
       if (!r.ok) return r;
       set({ project: r.project, isDirty: true, persistenceState: "idle" });
       return { ok: true, id: r.id };
+    },
+
+    selectAxis: (axisId) => {
+      set({ selectedAxisId: axisId, motionSimulator: motionFor(get().project, axisId) });
+    },
+
+    addMotionAxis: (input) => {
+      const r = AxisEdit.addMotionAxis(get().project, input);
+      if (!r.ok) return r;
+      set({
+        project: r.project,
+        selectedAxisId: r.id,
+        motionSimulator: motionFor(r.project, r.id),
+        isDirty: true,
+        persistenceState: "idle",
+      });
+      return { ok: true, id: r.id };
+    },
+
+    updateMotionAxis: (axisId, input) => {
+      const r = AxisEdit.updateMotionAxis(get().project, axisId, input);
+      if (!r.ok) return r;
+      set({
+        project: r.project,
+        selectedAxisId: axisId,
+        motionSimulator: motionFor(r.project, axisId),
+        isDirty: true,
+        persistenceState: "idle",
+      });
+      return { ok: true, id: axisId };
+    },
+
+    deleteMotionAxis: (axisId) => {
+      const project = AxisEdit.deleteMotionAxis(get().project, axisId);
+      const next = project.motionAxes[0]?.id ?? null;
+      set({
+        project,
+        selectedAxisId: next,
+        motionSimulator: motionFor(project, next),
+        isDirty: true,
+        persistenceState: "idle",
+      });
     },
 
     deleteTag: (tagId) => {

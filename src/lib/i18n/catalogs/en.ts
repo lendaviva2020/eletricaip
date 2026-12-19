@@ -1237,7 +1237,7 @@ export const en: TranslationCatalog = {
     originHint:
       "Rung generated from the single-line equipment. Once you edit it, it becomes yours and is no longer updated automatically.",
     emptyHint:
-      "Draw motors and contactors in the single-line diagram: the control rungs appear here automatically. You can also write rungs your own way or ask the AI. The example below is only a demo and is not part of your project.",
+      "Draw motors and contactors in the single-line diagram: the control rungs appear here automatically. You can also write rungs your own way or ask the AI. Tip: click an instruction in the library to insert it.",
   },
   arcPanel: {
     title: "Arc flash per board (IEEE 1584-2002)",

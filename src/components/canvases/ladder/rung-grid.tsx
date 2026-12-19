@@ -1,23 +1,18 @@
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
-import type {
-  LadderRung,
-  LadderCell,
-  LadderInstruction,
-  LadderBranch,
-  LadderBranchItem,
-  LadderCellKind,
-  RungTopology,
-} from "@/lib/ladder/types";
-import {
-  newRung,
-  emptyCell,
-  rungCols,
-  generateUniqueRungId,
-  ensureRungTopology,
-  buildTopologyFromCells,
-  isOutputKind,
-} from "@/lib/ladder/types";
+import type { LadderRung, LadderInstruction, LadderCellKind } from "@/lib/ladder/types";
+import { newRung, emptyCell, ensureRungTopology, isOutputKind } from "@/lib/ladder/types";
 import { compileProgram } from "@/lib/ladder/compiler";
+import {
+  addBranchLevel as addBranchLevelPure,
+  addParallelBranch,
+  cloneRung,
+  createInstruction,
+  findInstruction,
+  insertInstruction,
+  isPaletteKind,
+  newLadderId,
+  removeInstruction,
+} from "@/lib/ladder/rung-edit";
 import {
   scanRungs,
   resetRuntimeState,
@@ -421,28 +416,7 @@ export function RungGrid() {
     if (selectedTarget?.elementId && selectedTarget.rungId) {
       const rung = rungs.find((r) => r.id === selectedTarget.rungId);
       if (!rung) return;
-      const topology = ensureRungTopology(rung);
-      let found: LadderInstruction | undefined;
-
-      for (const item of topology.rootBranch.items) {
-        if (item.type === "instruction" && item.instruction?.id === selectedTarget.elementId) {
-          found = item.instruction;
-          break;
-        } else if (item.type === "parallel" && item.branches) {
-          for (const br of item.branches) {
-            for (const bi of br.items) {
-              if (bi.type === "instruction" && bi.instruction?.id === selectedTarget.elementId) {
-                found = bi.instruction;
-                break;
-              }
-            }
-          }
-        }
-      }
-
-      if (!found) {
-        found = topology.outputs.find((o) => o.id === selectedTarget.elementId);
-      }
+      const found = findInstruction(rung, selectedTarget.elementId) ?? undefined;
 
       if (found) {
         setClipboard({ type: "instruction", instructionData: { ...found } });
@@ -468,21 +442,8 @@ export function RungGrid() {
     }
 
     if (clipboard.type === "rung" && clipboard.rungData) {
-      const orig = clipboard.rungData;
-      const newId = generateUniqueRungId();
-      const cloned: LadderRung = {
-        ...orig,
-        id: newId,
-        label: `${orig.label} (Cópia)`,
-        comment: `${orig.comment || orig.label} (Cópia)`,
-        cells: orig.cells.map((row) =>
-          row.map((c) => ({
-            ...c,
-            id: `c-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          })),
-        ),
-      };
-      cloned.topology = buildTopologyFromCells(cloned);
+      const cloned = cloneRung(clipboard.rungData);
+      const newId = cloned.id;
 
       applyRungsWithHistory((prev) => {
         const idx = prev.findIndex((r) => r.id === selected);
@@ -503,7 +464,9 @@ export function RungGrid() {
         id: `inst-${Date.now()}`,
       };
       insertInstructionAtCursorRef.current?.(targetRungId, newInst);
-      toast.success(`Instrução ${newInst.kind} (${newInst.operand}) colada.`);
+      toast.success(
+        `Instrução ${newInst.kind} ${newInst.operand ? `(${newInst.operand}) ` : ""}colada.`,
+      );
     }
   }, [clipboard, selected, rungs, applyRungsWithHistory, select]);
 
@@ -522,71 +485,41 @@ export function RungGrid() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Inserção Previsível na posição exata do cursor
+  // Inserção Previsível na posição exata do cursor (instrução nasce SEM tag:
+  // nenhum operando é inventado; o validador cobra a ligação).
   const insertInstructionAtCursor = useCallback(
     (rungId: string, kindOrInst: string | LadderInstruction) => {
-      const isInstObj = typeof kindOrInst === "object";
-      const kind = isInstObj ? kindOrInst.kind : kindOrInst;
-      const isOut = isOutputKind(kind as LadderCellKind);
-
+      const inst: LadderInstruction =
+        typeof kindOrInst === "object"
+          ? { ...kindOrInst, id: newLadderId("inst") }
+          : createInstruction(kindOrInst as LadderCellKind);
+      let nextIdx = 0;
       applyRungsWithHistory((prev) =>
         prev.map((r) => {
           if (r.id !== rungId) return r;
-          const topology = ensureRungTopology(r);
-
-          const newInst: LadderInstruction = isInstObj
-            ? { ...kindOrInst, id: `inst-${Date.now()}` }
-            : {
-                id: `inst-${Date.now()}`,
-                kind: kind as any,
-                operand: kind.startsWith("CMP")
-                  ? "COMP_01"
-                  : kind.startsWith("TON")
-                    ? "TON_01"
-                    : isOut
-                      ? "BOMBA_OUT"
-                      : "TAG_INPUT",
-                preset: kind.startsWith("TON") ? 5000 : undefined,
-                params: kind.startsWith("CMP") ? { IN1: "VAR_A", IN2: "VAR_B" } : undefined,
-              };
-
-          if (isOut) {
-            topology.outputs.push(newInst);
-            toast.success(`Saída ${newInst.kind} (${newInst.operand}) adicionada à rede.`);
-          } else {
-            const insertIdx =
-              insertionPoint && insertionPoint.rungId === rungId
-                ? Math.min(insertionPoint.index, topology.rootBranch.items.length)
-                : topology.rootBranch.items.length;
-
-            topology.rootBranch.items.splice(insertIdx, 0, {
-              id: `item-${Date.now()}`,
-              type: "instruction",
-              instruction: newInst,
-            });
-
-            setInsertionPoint({ rungId, index: insertIdx + 1 });
-            toast.success(`Instrução ${newInst.kind} inserida na posição ${insertIdx + 1}.`);
-          }
-
-          // Atualiza célula na matriz legada
-          const newCells = r.cells.map((row) => [...row]);
-          const emptyIdx = newCells[0].findIndex((c) => c.kind === "EMPTY");
-          if (emptyIdx >= 0 && emptyIdx < newCells[0].length - 1) {
-            newCells[0][emptyIdx] = {
-              id: newInst.id,
-              kind: newInst.kind,
-              operand: newInst.operand,
-              preset: newInst.preset,
-              params: newInst.params,
-            };
-          }
-
-          return { ...r, cells: newCells, topology };
+          const topo = ensureRungTopology(r);
+          const at =
+            insertionPoint && insertionPoint.rungId === rungId
+              ? insertionPoint.index
+              : topo.rootBranch.items.length;
+          const res = insertInstruction(r, inst, at);
+          nextIdx = res.nextIndex;
+          return res.rung;
         }),
       );
+      if (!isOutputKind(inst.kind)) setInsertionPoint({ rungId, index: nextIdx });
+      setSelectedTarget({
+        rungId,
+        elementId: inst.id,
+        kind: inst.kind,
+        operand: inst.operand,
+        preset: inst.preset,
+        params: inst.params,
+        isOutput: isOutputKind(inst.kind),
+      });
+      toast.success(`${inst.kind} inserido — defina a tag em Propriedades.`);
     },
-    [insertionPoint, applyRungsWithHistory],
+    [insertionPoint, applyRungsWithHistory, setSelectedTarget],
   );
   insertInstructionAtCursorRef.current = insertInstructionAtCursor;
 
@@ -595,15 +528,23 @@ export function RungGrid() {
     const handlePaletteInsert = (e: Event) => {
       const customEvent = e as CustomEvent<{ elementId: string }>;
       const elId = customEvent.detail?.elementId;
-      if (!elId || rungs.length === 0) return;
-
-      const targetRungId = selected || rungs[0].id;
+      if (!elId || !isPaletteKind(elId)) return;
+      let targetRungId = selected && rungs.some((r) => r.id === selected) ? selected : rungs[0]?.id;
+      if (!targetRungId) {
+        // Sem redes: cria a primeira em vez de ignorar o clique em silêncio.
+        const rung = newRung(0);
+        rung.label = "0001 | Nova Rede Ladder";
+        rung.comment = rung.label;
+        useEditorStore.getState().setRungs([rung]);
+        select(rung.id);
+        targetRungId = rung.id;
+      }
       insertInstructionAtCursor(targetRungId, elId);
     };
 
     window.addEventListener("eletricai:ladder-insert-element", handlePaletteInsert);
     return () => window.removeEventListener("eletricai:ladder-insert-element", handlePaletteInsert);
-  }, [selected, rungs, insertInstructionAtCursor]);
+  }, [selected, rungs, insertInstructionAtCursor, select]);
 
   // Atalhos de teclado industriais (Ctrl+Z, Ctrl+Y, Ctrl+C, Ctrl+V, Delete)
   useEffect(() => {
@@ -743,23 +684,15 @@ export function RungGrid() {
   const duplicateRung = (id: string) => {
     const original = rungs.find((r) => r.id === id);
     if (!original) return;
-    const newId = generateUniqueRungId();
-    const cloned: LadderRung = {
-      ...original,
-      id: newId,
-      label: `${original.label} (Cópia)`,
-      comment: `${original.comment || original.label} (Cópia)`,
-      cells: original.cells.map((row) =>
-        row.map((c) => ({
-          ...c,
-          id: `c-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        })),
-      ),
-    };
-    cloned.topology = buildTopologyFromCells(cloned);
-    applyRungsWithHistory((prev) => [...prev, cloned]);
-    select(newId);
-    toast.success("Rede duplicada com novos identificadores únicos.");
+    const cloned = cloneRung(original);
+    applyRungsWithHistory((prev) => {
+      const idx = prev.findIndex((r) => r.id === id);
+      const copy = [...prev];
+      copy.splice(idx >= 0 ? idx + 1 : copy.length, 0, cloned);
+      return copy;
+    });
+    select(cloned.id);
+    toast.success("Rede duplicada logo abaixo da original.");
   };
 
   const moveRung = (id: string, delta: number) => {
@@ -775,84 +708,27 @@ export function RungGrid() {
     });
   };
 
-  // Criação e expansão de ramos paralelos
+  // Criação e expansão de ramos paralelos (sem tags inventadas). Com um elemento
+  // da linha série selecionado, ele vira o 1º ramo e o novo contato o 2º (selo).
+  const selectedElementIn = (rungId: string) =>
+    selectedTarget?.rungId === rungId && !selectedTarget.isOutput
+      ? selectedTarget.elementId
+      : undefined;
+
   const addParallelBranchToRung = (rungId: string) => {
+    const el = selectedElementIn(rungId);
     applyRungsWithHistory((prev) =>
-      prev.map((r) => {
-        if (r.id !== rungId) return r;
-        const topology = ensureRungTopology(r);
-
-        const newBranch: LadderBranch = {
-          id: `br-${Date.now()}`,
-          items: [
-            {
-              id: `item-${Date.now()}`,
-              type: "instruction",
-              instruction: { id: `inst-${Date.now()}`, kind: "XIC", operand: "B_STATUS_RUN" },
-            },
-          ],
-        };
-
-        topology.rootBranch.items.push({
-          id: `par-${Date.now()}`,
-          type: "parallel",
-          branches: [
-            {
-              id: `br-top-${Date.now()}`,
-              items: [
-                {
-                  id: `it-top-${Date.now()}`,
-                  type: "instruction",
-                  instruction: { id: `inst-top-${Date.now()}`, kind: "XIC", operand: "B_PARTIDA" },
-                },
-              ],
-            },
-            newBranch,
-          ],
-        });
-
-        const newCells = [...r.cells, Array.from({ length: rungCols(r) }, emptyCell)];
-        newCells[newCells.length - 1][0] = { kind: "XIC", operand: "B_STATUS_RUN" };
-
-        return { ...r, cells: newCells, topology };
-      }),
+      prev.map((r) => (r.id === rungId ? addParallelBranch(r, el) : r)),
     );
-    toast.success("Ramo paralelo (derivação OR/selo) criado.");
+    toast.success(
+      el ? "Ramo paralelo (selo) criado em volta do elemento." : "Ramo paralelo (OR) criado.",
+    );
   };
 
   const addBranchLevel = (rungId: string) => {
+    const el = selectedElementIn(rungId);
     applyRungsWithHistory((prev) =>
-      prev.map((r) => {
-        if (r.id !== rungId) return r;
-        const topology = ensureRungTopology(r);
-        const parItem = topology.rootBranch.items.find((it) => it.type === "parallel");
-
-        const newBranch: LadderBranch = {
-          id: `br-lvl-${Date.now()}`,
-          items: [
-            {
-              id: `item-${Date.now()}`,
-              type: "instruction",
-              instruction: { id: `inst-${Date.now()}`, kind: "XIC", operand: "RAMO_PARALELO" },
-            },
-          ],
-        };
-
-        if (parItem && parItem.type === "parallel") {
-          (parItem.branches ??= []).push(newBranch);
-        } else {
-          topology.rootBranch.items.push({
-            id: `par-${Date.now()}`,
-            type: "parallel",
-            branches: [newBranch],
-          });
-        }
-
-        const newCells = [...r.cells, Array.from({ length: rungCols(r) }, emptyCell)];
-        newCells[newCells.length - 1][0] = { kind: "XIC", operand: "RAMO_PARALELO" };
-
-        return { ...r, cells: newCells, topology };
-      }),
+      prev.map((r) => (r.id === rungId ? addBranchLevelPure(r, el) : r)),
     );
     toast.success("Novo nível de ramo paralelo adicionado.");
   };
@@ -881,25 +757,7 @@ export function RungGrid() {
 
   const deleteElement = (rungId: string, elementId: string) => {
     applyRungsWithHistory((prev) =>
-      prev.map((r) => {
-        if (r.id !== rungId) return r;
-        const topology = ensureRungTopology(r);
-        topology.rootBranch.items = topology.rootBranch.items.filter(
-          (it) => !(it.type === "instruction" && it.instruction?.id === elementId),
-        );
-        for (const item of topology.rootBranch.items) {
-          if (item.type === "parallel" && item.branches) {
-            for (const br of item.branches) {
-              br.items = br.items.filter(
-                (bi) => !(bi.type === "instruction" && bi.instruction?.id === elementId),
-              );
-            }
-          }
-        }
-        topology.outputs = topology.outputs.filter((o) => o.id !== elementId);
-        const cells = r.cells.map((row) => row.map((c) => (c.id === elementId ? emptyCell() : c)));
-        return { ...r, cells, topology };
-      }),
+      prev.map((r) => (r.id === rungId ? removeInstruction(r, elementId) : r)),
     );
     setSelectedTarget(null);
     toast.success("Elemento removido da rede.");
@@ -940,7 +798,7 @@ export function RungGrid() {
           1. BARRA SUPERIOR (TOPBAR PROFISSIONAL LADDER)
          ───────────────────────────────────────────────────────────────────────────── */}
       <div
-        className="h-10 border-b border-border bg-card/60 px-3 flex items-center flex-nowrap overflow-x-auto whitespace-nowrap gap-2 scroll-smooth shrink-0 scrollbar-thin scrollbar-thumb-zinc-700 scrollbar-track-transparent [&::-webkit-scrollbar]:h-1 [&::-webkit-scrollbar-thumb]:bg-zinc-700/80 [&::-webkit-scrollbar-thumb]:rounded-sm [&::-webkit-scrollbar-track]:bg-transparent [scrollbar-width:thin] [scrollbar-color:#3f3f46_transparent]"
+        className="min-h-10 py-1 border-b border-border bg-card/60 px-3 flex items-center flex-wrap gap-2 scroll-smooth shrink-0 scrollbar-thin scrollbar-thumb-zinc-700 scrollbar-track-transparent [&::-webkit-scrollbar]:h-1 [&::-webkit-scrollbar-thumb]:bg-zinc-700/80 [&::-webkit-scrollbar-thumb]:rounded-sm [&::-webkit-scrollbar-track]:bg-transparent [scrollbar-width:thin] [scrollbar-color:#3f3f46_transparent]"
         onWheel={(e) => {
           if (e.deltaY !== 0) {
             e.currentTarget.scrollLeft += e.deltaY;
@@ -1385,7 +1243,7 @@ export function RungGrid() {
                       {/* Corpo dos Condutores e Elementos Lógicos */}
                       <div className="flex-1 flex items-center justify-between gap-4 px-2 relative min-w-[500px]">
                         {/* Caminho Lógico de Entrada (Série e Ramos Paralelos) */}
-                        <div className="flex items-center gap-2 flex-wrap">
+                        <div className="flex items-center gap-2 flex-nowrap">
                           {/* Fio de conexão inicial vindo do trilho esquerdo */}
                           <div
                             className={`h-1 w-6 shrink-0 rounded-full transition-colors ${
@@ -1626,8 +1484,8 @@ export function RungGrid() {
                     </div>
 
                     {/* Barra Inferior de Operações da Rede */}
-                    <div className="flex items-center justify-between px-4 py-1.5 border-t border-border/30 bg-muted/10">
-                      <div className="flex items-center gap-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-1.5 pb-12 md:pb-1.5 border-t border-border/30 bg-muted/10">
+                      <div className="flex flex-wrap items-center gap-1.5 [&>button]:whitespace-nowrap">
                         <button
                           onClick={() => {
                             setInsertionPoint({
@@ -1657,34 +1515,45 @@ export function RungGrid() {
                         </button>
                       </div>
 
-                      {/* Controles de Movimentação do Elemento Selecionado */}
+                      {/* Controles do elemento selecionado: mover, excluir e forçar (simulação) */}
                       {selectedTarget?.elementId && selectedTarget.rungId === rung.id && (
-                        <div className="flex items-center gap-1 text-[10px] font-mono bg-muted/40 px-2 py-0.5 rounded border border-border/40">
+                        <div
+                          className="flex flex-wrap items-center gap-1 text-[10px] font-mono bg-muted/40 px-2 py-0.5 rounded border border-border/40"
+                          data-testid="ladder-element-bar"
+                        >
                           <span className="text-muted-foreground">Elemento:</span>
                           <span className="text-primary font-bold">
                             {selectedTarget.operand || selectedTarget.kind}
                           </span>
                           <button
                             onClick={() => moveElement(rung.id, selectedTarget.elementId!, "left")}
-                            className="p-1 hover:text-foreground text-muted-foreground"
+                            className="flex h-8 w-8 md:h-6 md:w-6 items-center justify-center rounded hover:text-foreground text-muted-foreground"
+                            aria-label="Mover elemento para esquerda"
                             title="Mover elemento para esquerda"
                           >
                             <ArrowLeft className="h-3 w-3" />
                           </button>
                           <button
                             onClick={() => moveElement(rung.id, selectedTarget.elementId!, "right")}
-                            className="p-1 hover:text-foreground text-muted-foreground"
+                            className="flex h-8 w-8 md:h-6 md:w-6 items-center justify-center rounded hover:text-foreground text-muted-foreground"
+                            aria-label="Mover elemento para direita"
                             title="Mover elemento para direita"
                           >
                             <ArrowRight className="h-3 w-3" />
                           </button>
                           <button
                             onClick={() => deleteElement(rung.id, selectedTarget.elementId!)}
-                            className="p-1 hover:text-destructive text-muted-foreground"
+                            className="flex h-8 w-8 md:h-6 md:w-6 items-center justify-center rounded hover:text-foreground text-muted-foreground hover:!text-destructive"
+                            aria-label="Excluir elemento selecionado"
                             title="Excluir elemento selecionado (Del)"
                           >
                             <Trash className="h-3 w-3" />
                           </button>
+                          {selectedTarget.operand &&
+                            selectedTarget.kind &&
+                            ["XIC", "XIO", "R_TRIG", "F_TRIG"].includes(selectedTarget.kind) && (
+                              <ForceControls operand={selectedTarget.operand} />
+                            )}
                         </div>
                       )}
                     </div>
@@ -1810,6 +1679,69 @@ export function RungGrid() {
             </div>
           </div>
         </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Forçar a tag de um contato na SIMULAÇÃO (nada sai para equipamento real).
+ * Tag inexistente é criada como entrada BOOL para poder ser forçada.
+ */
+function ForceControls({ operand }: { operand: string }) {
+  const tag = useEditorStore((s) =>
+    Object.values(s.editorTags).find((t: EditorTag) => t.name === operand),
+  );
+  const force = (value: boolean) => {
+    const st = useEditorStore.getState();
+    let id = tag?.id;
+    if (!id) {
+      id = `auto-${operand}`;
+      st.upsertTag({
+        id,
+        name: operand,
+        type: "BOOL",
+        value: false,
+        forced: false,
+        direction: "input",
+      });
+    }
+    useEditorStore.getState().forceTagValue(id, value);
+    toast.info(`${operand} forçada em ${value ? "1" : "0"} (simulação).`);
+  };
+  const cls =
+    "h-8 md:h-6 px-2 rounded border text-[10px] font-bold transition-colors border-border/60";
+  return (
+    <div
+      className="flex items-center gap-1 pl-1 border-l border-border/40"
+      data-testid="ladder-force"
+    >
+      <span className="text-muted-foreground">Forçar:</span>
+      <button
+        type="button"
+        className={`${cls} ${tag?.forced && tag.value === true ? "bg-emerald-600/30 text-emerald-300 border-emerald-500/60" : "text-muted-foreground"}`}
+        onClick={() => force(true)}
+        title="Forçar a tag em 1 (TRUE) na simulação"
+      >
+        1
+      </button>
+      <button
+        type="button"
+        className={`${cls} ${tag?.forced && tag.value === false ? "bg-rose-600/30 text-rose-300 border-rose-500/60" : "text-muted-foreground"}`}
+        onClick={() => force(false)}
+        title="Forçar a tag em 0 (FALSE) na simulação"
+      >
+        0
+      </button>
+      {tag?.forced && (
+        <button
+          type="button"
+          className={`${cls} text-amber-300`}
+          onClick={() => useEditorStore.getState().releaseTag(tag.id)}
+          title="Liberar o forçamento"
+        >
+          Liberar
+        </button>
       )}
     </div>
   );

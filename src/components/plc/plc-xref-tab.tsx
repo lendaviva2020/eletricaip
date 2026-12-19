@@ -1,28 +1,45 @@
 /**
  * Aba "Ref. cruzada" do editor CLP: para cada variável, onde é lida/escrita
- * nos blocos (Ladder gravado no bloco e ST), variáveis sem uso e escrita em
- * mais de um lugar (bobina dupla).
+ * nos blocos (Ladder gravado no bloco, ST e páginas FBD do FB Electric
+ * Studio), variáveis sem uso e escrita em mais de um lugar (bobina dupla).
  */
 import { useMemo, useState } from "react";
 import { MagnifyingGlass } from "@phosphor-icons/react";
 import { usePlcStore } from "@/lib/plc/store";
-import { variableUsages } from "@/lib/plc/cross-reference";
+import { variableUsages, type VariableUsageRef } from "@/lib/plc/cross-reference";
+import { useUnifiedProjectStore } from "@/lib/model/unified-store";
+import { useStudioNavigation } from "@/lib/compact-studio/integration/plc-block-pages";
+import { useEditorStore } from "@/lib/editor/store";
 
 export function PlcXrefTab() {
   const project = usePlcStore((s) => s.project);
   const select = usePlcStore((s) => s.select);
   const setActiveTab = usePlcStore((s) => s.setActiveTab);
   const setActiveBlock = usePlcStore((s) => s.setActiveBlock);
+  const studio = useUnifiedProjectStore((s) => s.doc.compactStudio);
+  const setActiveMode = useEditorStore((s) => s.setActiveMode);
   const [query, setQuery] = useState("");
 
   const data = useMemo(
     () =>
       project.variables.map((v) => {
-        const refs = variableUsages(project, v);
+        const refs = variableUsages(project, v, studio);
         return { v, refs, writes: refs.filter((r) => r.access === "escrita").length };
       }),
-    [project],
+    [project, studio],
   );
+
+  const openRef = (r: VariableUsageRef) => {
+    // Uso numa página FBD do Studio: abre a página no FB Electric Studio.
+    if (r.studioPageId) {
+      useStudioNavigation.getState().requestPage(r.studioPageId);
+      setActiveMode("compactStudio");
+      return;
+    }
+    setActiveTab("blocks");
+    setActiveBlock(r.blockId);
+    select({ kind: "block", id: r.blockId });
+  };
   const q = query.trim().toLowerCase();
   const rows = data.filter(({ v }) => !q || `${v.name} ${v.address}`.toLowerCase().includes(q));
   const unused = data.filter((d) => d.refs.length === 0).length;
@@ -79,11 +96,8 @@ export function PlcXrefTab() {
                     <li key={i}>
                       <button
                         type="button"
-                        onClick={() => {
-                          setActiveTab("blocks");
-                          setActiveBlock(r.blockId);
-                          select({ kind: "block", id: r.blockId });
-                        }}
+                        onClick={() => openRef(r)}
+                        data-testid={r.studioPageId ? "plc-xref-fbd-ref" : undefined}
                         className={`min-h-8 rounded border px-2 font-mono text-[10px] hover:bg-accent ${
                           r.access === "escrita"
                             ? "border-amber-500/40 text-amber-500"

@@ -1,7 +1,8 @@
 import { useState, useMemo } from "react";
 import { PencilLine, MagnifyingGlass, Tag as TagIcon, Plus, Check } from "@phosphor-icons/react";
 import { useEditorStore, type EditorTagType } from "@/lib/editor/store";
-import { ensureRungTopology, type LadderRung } from "@/lib/ladder/types";
+import type { LadderInstruction } from "@/lib/ladder/types";
+import { updateInstruction } from "@/lib/ladder/rung-edit";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 
@@ -72,106 +73,29 @@ export function LadderPropertyPanel() {
   const isConversion = ["INT_TO_REAL", "REAL_TO_INT"].includes(kind);
   const isLogic = ["AND", "OR", "XOR", "NOT"].includes(kind);
 
+  // Edição SEMPRE pelo id da instrução: antes, trocar a tag de um contato
+  // renomeava todas as instruções com a mesma tag (ou todas as sem tag).
+  const elementId = selectedTarget.elementId;
+  const patchSelected = (patch: Partial<Omit<LadderInstruction, "id">>) => {
+    if (!elementId) return;
+    setRungs((prevRungs) =>
+      prevRungs.map((r) =>
+        r.id === selectedTarget.rungId ? updateInstruction(r, elementId, patch) : r,
+      ),
+    );
+  };
+
   const updateOperand = (newOp: string) => {
     setSelectedTarget({ ...selectedTarget, operand: newOp });
-
-    setRungs((prevRungs) =>
-      prevRungs.map((r) => {
-        if (r.id !== selectedTarget.rungId) return r;
-        const topology = ensureRungTopology(r);
-
-        // Atualiza na saída se for saída
-        if (selectedTarget.isOutput) {
-          topology.outputs = topology.outputs.map((out) =>
-            out.id === selectedTarget.elementId || out.operand === op
-              ? { ...out, operand: newOp }
-              : out,
-          );
-        } else {
-          // Atualiza na raiz
-          const updateBranch = (br: typeof topology.rootBranch) => {
-            br.items.forEach((item) => {
-              if (item.type === "instruction" && item.instruction) {
-                if (
-                  item.instruction.id === selectedTarget.elementId ||
-                  item.instruction.operand === op
-                ) {
-                  item.instruction.operand = newOp;
-                }
-              } else if (item.type === "parallel" && item.branches) {
-                item.branches.forEach(updateBranch);
-              }
-            });
-          };
-          updateBranch(topology.rootBranch);
-        }
-
-        // Também atualiza matriz de células para sincronia total
-        const updatedCells = r.cells.map((row) =>
-          row.map((c) =>
-            c.operand === op || c.id === selectedTarget.elementId ? { ...c, operand: newOp } : c,
-          ),
-        );
-
-        return { ...r, cells: updatedCells, topology };
-      }),
-    );
+    patchSelected({ operand: newOp });
   };
 
   const updateParam = (key: string, val: string | number) => {
     const nextParams = { ...(selectedTarget.params ?? {}), [key]: val };
-    setSelectedTarget({
-      ...selectedTarget,
-      params: nextParams,
-      preset: key === "PT" || key === "PV" ? Number(val) : selectedTarget.preset,
-    });
-
-    setRungs((prevRungs) =>
-      prevRungs.map((r) => {
-        if (r.id !== selectedTarget.rungId) return r;
-        const topology = ensureRungTopology(r);
-
-        if (selectedTarget.isOutput) {
-          topology.outputs = topology.outputs.map((out) =>
-            out.id === selectedTarget.elementId
-              ? {
-                  ...out,
-                  preset: key === "PT" || key === "PV" ? Number(val) : out.preset,
-                  params: { ...(out.params ?? {}), [key]: val },
-                }
-              : out,
-          );
-        } else {
-          const updateBranch = (br: typeof topology.rootBranch) => {
-            br.items.forEach((item) => {
-              if (item.type === "instruction" && item.instruction) {
-                if (item.instruction.id === selectedTarget.elementId) {
-                  item.instruction.params = { ...(item.instruction.params ?? {}), [key]: val };
-                  if (key === "PT" || key === "PV") item.instruction.preset = Number(val);
-                }
-              } else if (item.type === "parallel" && item.branches) {
-                item.branches.forEach(updateBranch);
-              }
-            });
-          };
-          updateBranch(topology.rootBranch);
-        }
-
-        const updatedCells = r.cells.map((row) =>
-          row.map((c) =>
-            c.id === selectedTarget.elementId || c.operand === op
-              ? {
-                  ...c,
-                  preset: key === "PT" || key === "PV" ? Number(val) : c.preset,
-                  params: { ...(c.params ?? {}), [key]: val },
-                }
-              : c,
-          ),
-        );
-
-        return { ...r, cells: updatedCells, topology };
-      }),
-    );
+    const isPreset = key === "PT" || key === "PV";
+    const preset = isPreset ? Number(val) : selectedTarget.preset;
+    setSelectedTarget({ ...selectedTarget, params: nextParams, preset });
+    patchSelected(isPreset ? { params: nextParams, preset } : { params: nextParams });
   };
 
   return (
@@ -179,9 +103,7 @@ export function LadderPropertyPanel() {
       {/* Header com Nome e Tipo */}
       <div className="flex items-center justify-between border-b border-border/60 pb-2">
         <div className="flex items-center gap-2">
-          <span className="font-mono font-bold text-sm text-foreground">
-            {op || selectedTarget.elementId || "Instrução"}
-          </span>
+          <span className="font-mono font-bold text-sm text-foreground">{op || "sem tag"}</span>
           <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-primary/10 text-primary border border-primary/20">
             [{kind}]
           </span>

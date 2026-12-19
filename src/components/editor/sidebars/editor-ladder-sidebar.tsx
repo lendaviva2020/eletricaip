@@ -14,7 +14,11 @@ import {
   Stack,
 } from "@phosphor-icons/react";
 import { toast } from "sonner";
-import { LADDER_ELEMENTS, type LadderElement, type LadderCategory } from "@/lib/ladder/definitions";
+import {
+  SUPPORTED_LADDER_ELEMENTS as LADDER_ELEMENTS,
+  type LadderElement,
+  type LadderCategory,
+} from "@/lib/ladder/definitions";
 import { SidebarShell } from "./sidebar-primitives";
 import { useI18n } from "@/lib/i18n";
 import { useEditorStore } from "@/lib/editor/store";
@@ -197,6 +201,7 @@ function LadderPaletteItem({
       );
       return;
     }
+    // Só elementos executados pelo scan-core aparecem na biblioteca.
     // Dispara evento para o canvas inserir no ponto atualmente selecionado
     window.dispatchEvent(
       new CustomEvent("eletricai:ladder-insert-element", {
