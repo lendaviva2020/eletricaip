@@ -22,6 +22,45 @@ import { MotionSimulator } from "./motion/motion-simulator";
 import { useUnifiedProjectStore } from "../model/unified-store";
 import { IndustrialProjectSchema } from "./canonical/types";
 import { supabase } from "@/integrations/supabase/client";
+import * as PouEdit from "./pou-editing";
+import type { NewPouInput, NewTagInput } from "./pou-editing";
+
+export type StudioEditResult = { ok: true; id: string } | { ok: false; error: string };
+
+/** Abas que o Studio realmente desenha; nomes antigos caem na aba equivalente. */
+export function normalizeStudioTab(tab: StudioEditorTab): StudioEditorTab {
+  switch (tab) {
+    case "HMI_EDITOR":
+      return "HMI_VIEW";
+    case "SAFETY_ANALYSIS":
+      return "SAFETY_ADVISOR";
+    case "MOTION_CONTROL":
+      return "MOTION_CONTROLLER";
+    case "PROJECT_EXPLORER":
+    case "POU_EDITOR":
+    case "SIMULATION_MONITOR":
+      return "ST_EDITOR";
+    default:
+      return tab;
+  }
+}
+
+/** Ações S (armazenadas) de cada SFC durante a simulação. */
+const sfcStoredActions = new Map<string, Set<string>>();
+
+/** Uma máquina SFC por POU SFC do projeto. */
+function buildSfcEngines(project: IndustrialProject): Record<string, SFCEngine> {
+  sfcStoredActions.clear();
+  const engines: Record<string, SFCEngine> = {};
+  for (const p of project.pous) {
+    if (p.language !== "SFC") continue;
+    engines[p.id] = new SFCEngine(
+      p.networks[0]?.sfcSteps ?? [],
+      p.networks[0]?.sfcTransitions ?? [],
+    );
+  }
+  return engines;
+}
 
 /** Chave antiga (o Studio IEC salvava SÓ no navegador). Lida uma vez para migrar. */
 const LEGACY_LOCAL_KEY = (projectId: string) => `eletricai:studio:project:${projectId}`;
@@ -152,6 +191,8 @@ export interface StudioState {
   compilationResult: CompilationResult | null;
   scheduler: IECTaskScheduler | null;
   sfcEngine: SFCEngine | null;
+  /** Máquina SFC de cada POU SFC (chave = id da POU). */
+  sfcEngines: Record<string, SFCEngine>;
   motionSimulator: MotionSimulator | null;
   isSimulating: boolean;
   simulationCycle: number;
@@ -181,6 +222,30 @@ export interface StudioState {
   renamePou: (pouId: string, newName: string) => void;
   mapIOChannelToTag: (channelId: string, tagId?: string) => void;
   validateProjectIntegrity: () => IntegrityCheckResult;
+
+  // Edição (cria do zero)
+  createPou: (input: NewPouInput) => StudioEditResult;
+  deletePou: (pouId: string) => void;
+  renamePouChecked: (pouId: string, newName: string) => StudioEditResult;
+  createTag: (input: NewTagInput) => StudioEditResult;
+  deleteTag: (tagId: string) => void;
+  addSfcStep: (pouId: string, name: string) => StudioEditResult;
+  removeSfcStep: (pouId: string, stepId: string) => void;
+  updateSfcStep: (
+    pouId: string,
+    stepId: string,
+    patch: { name?: string; isInitial?: boolean },
+  ) => void;
+  setTransitionCondition: (pouId: string, transitionId: string, condition: string) => void;
+  setSfcLoop: (pouId: string, enabled: boolean) => void;
+  addSfcAction: (
+    pouId: string,
+    stepId: string,
+    action: { variable: string; qualifier: "N" | "S" | "R" },
+  ) => StudioEditResult;
+  removeSfcAction: (pouId: string, stepId: string, actionId: string) => void;
+  /** Gravação automática (sem nova versão no histórico). */
+  autosave: () => void;
 
   // Compilação e Simulação
   compileProject: () => boolean;
@@ -230,6 +295,7 @@ export const useStudioStore = create<StudioState>((set, get) => {
     compilationResult: compileInit.compilationResult,
     scheduler: initialScheduler,
     sfcEngine: initialSfcEngine,
+    sfcEngines: buildSfcEngines(initialProject),
     motionSimulator: initialMotion,
     isSimulating: false,
     simulationCycle: 0,
@@ -314,6 +380,7 @@ export const useStudioStore = create<StudioState>((set, get) => {
         compilationResult: comp.compilationResult,
         scheduler: sched,
         sfcEngine: sfcEng,
+        sfcEngines: buildSfcEngines(loadedProject),
         motionSimulator: motion,
         isSimulating: false,
         simulationCycle: 0,
@@ -437,13 +504,12 @@ export const useStudioStore = create<StudioState>((set, get) => {
       );
     },
 
-    setActiveTab: (tab) => set({ activeTab: tab }),
+    setActiveTab: (tab) => set({ activeTab: normalizeStudioTab(tab) }),
 
     selectPou: (pouId) => {
       const p = get().project.pous.find((item) => item.id === pouId);
-      let tab: StudioEditorTab = "ST_EDITOR";
-      if (p?.language === "SFC") tab = "SFC_EDITOR";
-      else if (p?.language === "LD" || p?.language === "FBD") tab = "POU_EDITOR";
+      // LD/FBD não têm editor no Studio IEC: a aba ST mostra a orientação.
+      const tab: StudioEditorTab = p?.language === "SFC" ? "SFC_EDITOR" : "ST_EDITOR";
       set({ selectedPouId: pouId, activePouId: pouId, activeTab: tab });
     },
 
@@ -452,16 +518,11 @@ export const useStudioStore = create<StudioState>((set, get) => {
     setCycleInterval: (ms) => set({ simulationCycleMs: ms }),
 
     updatePouSource: (pouId, newSourceST) => {
-      const proj = get().project;
-      const pou = proj.pous.find((p) => p.id === pouId);
-      if (pou) {
-        pou.rawSourceST = newSourceST;
-        set({
-          project: { ...proj, updatedAt: new Date().toISOString() },
-          isDirty: true,
-          persistenceState: "idle",
-        });
-      }
+      set({
+        project: PouEdit.updatePouSource(get().project, pouId, newSourceST),
+        isDirty: true,
+        persistenceState: "idle",
+      });
     },
 
     updatePouSourceST: (pouId, newSourceST) => {
@@ -500,15 +561,156 @@ export const useStudioStore = create<StudioState>((set, get) => {
       return CanonicalProjectService.validateReferentialIntegrity(get().project);
     },
 
+    createPou: (input) => {
+      const r = PouEdit.createPou(get().project, input);
+      if (!r.ok) return r;
+      set({
+        project: r.project,
+        sfcEngines: buildSfcEngines(r.project),
+        selectedPouId: r.id,
+        activePouId: r.id,
+        activeTab: input.language === "SFC" ? "SFC_EDITOR" : "ST_EDITOR",
+        isDirty: true,
+        persistenceState: "idle",
+      });
+      return { ok: true, id: r.id };
+    },
+
+    deletePou: (pouId) => {
+      const project = PouEdit.deletePou(get().project, pouId);
+      const st = get();
+      const nextId = st.activePouId === pouId ? (project.pous[0]?.id ?? null) : st.activePouId;
+      const next = project.pous.find((p) => p.id === nextId);
+      set({
+        project,
+        sfcEngines: buildSfcEngines(project),
+        selectedPouId: nextId,
+        activePouId: nextId,
+        activeTab:
+          st.activePouId === pouId
+            ? next?.language === "SFC"
+              ? "SFC_EDITOR"
+              : "ST_EDITOR"
+            : st.activeTab,
+        isDirty: true,
+        persistenceState: "idle",
+      });
+    },
+
+    renamePouChecked: (pouId, newName) => {
+      const r = PouEdit.renamePou(get().project, pouId, newName);
+      if (!r.ok) return r;
+      set({ project: r.project, isDirty: true, persistenceState: "idle" });
+      return { ok: true, id: r.id };
+    },
+
+    createTag: (input) => {
+      const r = PouEdit.createTag(get().project, input);
+      if (!r.ok) return r;
+      set({ project: r.project, isDirty: true, persistenceState: "idle" });
+      return { ok: true, id: r.id };
+    },
+
+    deleteTag: (tagId) => {
+      set({
+        project: PouEdit.deleteTag(get().project, tagId),
+        isDirty: true,
+        persistenceState: "idle",
+      });
+    },
+
+    addSfcStep: (pouId, name) => {
+      const r = PouEdit.addSfcStep(get().project, pouId, name);
+      if (!r.ok) return r;
+      set({
+        project: r.project,
+        sfcEngines: buildSfcEngines(r.project),
+        isDirty: true,
+        persistenceState: "idle",
+      });
+      return { ok: true, id: r.id };
+    },
+    removeSfcStep: (pouId, stepId) => {
+      const project = PouEdit.removeSfcStep(get().project, pouId, stepId);
+      set({
+        project,
+        sfcEngines: buildSfcEngines(project),
+        isDirty: true,
+        persistenceState: "idle",
+      });
+    },
+    updateSfcStep: (pouId, stepId, patch) => {
+      const project = PouEdit.updateSfcStep(get().project, pouId, stepId, patch);
+      set({
+        project,
+        sfcEngines: buildSfcEngines(project),
+        isDirty: true,
+        persistenceState: "idle",
+      });
+    },
+    setTransitionCondition: (pouId, transitionId, condition) => {
+      const project = PouEdit.setTransitionCondition(get().project, pouId, transitionId, condition);
+      set({
+        project,
+        sfcEngines: buildSfcEngines(project),
+        isDirty: true,
+        persistenceState: "idle",
+      });
+    },
+    setSfcLoop: (pouId, enabled) => {
+      const project = PouEdit.setSfcLoop(get().project, pouId, enabled);
+      set({
+        project,
+        sfcEngines: buildSfcEngines(project),
+        isDirty: true,
+        persistenceState: "idle",
+      });
+    },
+    addSfcAction: (pouId, stepId, action) => {
+      const r = PouEdit.addSfcAction(get().project, pouId, stepId, action);
+      if (!r.ok) return r;
+      set({
+        project: r.project,
+        sfcEngines: buildSfcEngines(r.project),
+        isDirty: true,
+        persistenceState: "idle",
+      });
+      return { ok: true, id: r.id };
+    },
+    removeSfcAction: (pouId, stepId, actionId) => {
+      const project = PouEdit.removeSfcAction(get().project, pouId, stepId, actionId);
+      set({
+        project,
+        sfcEngines: buildSfcEngines(project),
+        isDirty: true,
+        persistenceState: "idle",
+      });
+    },
+
+    autosave: () => {
+      if (get().loadError || !get().isDirty) return;
+      set((st) => ({
+        isDirty: false,
+        persistenceState: "saving",
+        saveRevision: st.saveRevision + 1,
+      }));
+    },
+
     compileProject: () => {
       set({ isCompiling: true });
       const proj = get().project;
       const res = IECCompilerPipeline.compile(proj);
       const sched = res.compiledIR ? new IECTaskScheduler(res.compiledIR) : get().scheduler;
+      // Programa com erro não substitui o que já estava rodando: pausa a simulação
+      // para o usuário não achar que a versão nova está em execução.
       set({
         isCompiling: false,
         compilationResult: res.compilationResult,
-        scheduler: sched,
+        scheduler: res.compiledIR ? sched : null,
+        sfcEngines: buildSfcEngines(proj),
+        isSimulating: res.compiledIR ? get().isSimulating : false,
+        simulationCycle: res.compiledIR ? get().simulationCycle : 0,
+        simulatedTimeMs: res.compiledIR ? get().simulatedTimeMs : 0,
         project: { ...proj, lastCompilationResult: res.compilationResult },
       });
       return res.success;
@@ -541,34 +743,71 @@ export const useStudioStore = create<StudioState>((set, get) => {
         sched.singleCycle(interval);
       }
 
-      // Avança SFC com avaliação real de condições e despacho de ações
-      const sfc = get().sfcEngine;
-      if (sfc && sched) {
-        sfc.executeCycle(
-          interval,
-          (cond) =>
-            evaluateSafeCondition(
-              cond,
-              (name) => sched.globalVariables[name] ?? sched.inputProcessImage[name],
-            ),
-          (action, isActive) => {
-            if (!isActive) return;
-            const actBody = action.actionName || (action as any).body || "";
-            if (actBody.includes(":=")) {
-              const [varName, valStr] = actBody.split(":=").map((s: string) => s.trim());
-              let parsedVal: any = valStr;
-              if (valStr === "TRUE") parsedVal = true;
-              else if (valStr === "FALSE") parsedVal = false;
-              else if (!isNaN(Number(valStr))) parsedVal = Number(valStr);
-
-              sched.globalVariables[varName] = parsedVal;
-              sched.outputProcessImage[varName] = parsedVal;
-              const proj = get().project;
-              const tag = proj.tags.find((t) => t.name === varName);
-              if (tag) tag.currentValue = parsedVal;
+      // Avança cada SFC: condições avaliadas sobre as variáveis da simulação e
+      // ações aplicadas a variáveis BOOL (N = ativa enquanto o passo está ativo,
+      // S = liga e mantém, R = desliga). Ação no formato `X := valor` executa
+      // enquanto o passo está ativo.
+      if (sched) {
+        const read = (name: string) => {
+          const key = Object.keys(sched.globalVariables).find(
+            (k) => k.toLowerCase() === name.toLowerCase(),
+          );
+          return key !== undefined ? sched.globalVariables[key] : sched.inputProcessImage[name];
+        };
+        const write = (name: string, value: boolean | number | string) => {
+          const key =
+            Object.keys(sched.globalVariables).find(
+              (k) => k.toLowerCase() === name.toLowerCase(),
+            ) ?? name;
+          if (sched.forcedVariables[key] !== undefined) return; // forçado prevalece
+          sched.globalVariables[key] = value;
+          sched.outputProcessImage[key] = value;
+        };
+        const project = get().project;
+        for (const [pouId, engine] of Object.entries(get().sfcEngines)) {
+          const pou = project.pous.find((p) => p.id === pouId);
+          const steps = pou?.networks[0]?.sfcSteps ?? [];
+          engine.executeCycle(
+            interval,
+            (cond) => evaluateSafeCondition(cond, read),
+            () => {},
+          );
+          const stored = sfcStoredActions.get(pouId) ?? new Set<string>();
+          sfcStoredActions.set(pouId, stored);
+          const nTargets = new Map<string, boolean>();
+          for (const step of steps) {
+            const active = engine.isStepActive(step.id);
+            for (const action of step.actions) {
+              const body = (action.stCode || action.actionName || "").trim();
+              if (body.includes(":=")) {
+                if (!active) continue;
+                const [varName, valStr] = body.split(":=").map((x) => x.trim().replace(/;$/, ""));
+                const u = valStr.toUpperCase();
+                write(
+                  varName,
+                  u === "TRUE"
+                    ? true
+                    : u === "FALSE"
+                      ? false
+                      : Number.isFinite(Number(valStr))
+                        ? Number(valStr)
+                        : 0,
+                );
+                continue;
+              }
+              if (action.qualifier === "S" && active) stored.add(body);
+              else if (action.qualifier === "R" && active) stored.delete(body);
+              else if (action.qualifier !== "S" && action.qualifier !== "R") {
+                nTargets.set(body, (nTargets.get(body) ?? false) || active);
+              }
             }
-          },
-        );
+          }
+          const names = new Set<string>([...nTargets.keys()]);
+          for (const step of steps)
+            for (const a of step.actions)
+              if (a.qualifier === "S" || a.qualifier === "R") names.add(a.actionName);
+          for (const name of names) write(name, stored.has(name) || (nTargets.get(name) ?? false));
+        }
       }
 
       // Avança Motion
@@ -593,6 +832,7 @@ export const useStudioStore = create<StudioState>((set, get) => {
         simulationCycle: 0,
         simulatedTimeMs: 0,
         forcedVariables: {},
+        sfcEngines: buildSfcEngines(get().project),
       });
     },
 

@@ -7,33 +7,22 @@ import {
   Pulse,
   Plus,
   Trash,
-  DotsSixVertical,
   CodeBlock,
   Table,
   SlidersHorizontal,
   GridFour,
-  CaretRight,
   Play,
-  Pause,
-  HardDrives,
-  Lightning,
   Terminal,
-  FloppyDisk,
   DownloadSimple,
   ArrowSquareOut,
-  ArrowsClockwise,
+  ArrowCounterClockwise,
+  ArrowClockwise,
+  TreeStructure,
+  X,
 } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { usePlcStore } from "@/lib/plc/store";
-import {
-  HARDWARE_CATALOG,
-  ADDRESS_TYPES,
-  type PlcVariable,
-  type PlcProgramBlock,
-  type ProgramLang,
-  type PlcModule,
-} from "@/lib/plc/types";
-import { canAddModule, validateRack } from "@/lib/plc/rack-validation";
+import type { PlcProgramBlock, ProgramLang } from "@/lib/plc/types";
 import { useEditorStore, type EditorTag } from "@/lib/editor/store";
 import { useUnifiedProjectStore } from "@/lib/model/unified-store";
 import { compileProgram } from "@/lib/ladder/compiler";
@@ -44,15 +33,62 @@ import {
 import { currentStudioModel } from "@/lib/compact-studio/integration/legacy-fbd-migration";
 import { studioToStructuredText } from "@/lib/compact-studio/runtime/structured-text";
 import { downloadPlcOpenXml } from "@/lib/plc/plcopen-export";
+import { hardwareTotals } from "@/lib/plc/io-addressing";
+import {
+  freeChannels,
+  isIecIdentifier,
+  nextBlockNumber,
+  validatePlcProject,
+} from "@/lib/plc/validation";
 import type { LadderRung } from "@/lib/ladder/types";
 import type { Icon } from "@phosphor-icons/react";
-import { useI18n } from "@/lib/i18n";
 import { RuntimePanel } from "@/components/plc/runtime-panel";
+import { PlcHardwareTab } from "@/components/plc/plc-hardware-tab";
+import { PlcVariablesTab } from "@/components/plc/plc-variables-tab";
+import { PlcXrefTab } from "@/components/plc/plc-xref-tab";
+import { IssueList } from "@/components/plc/plc-property-panel";
 
 const LANG_LABELS: Record<ProgramLang, string> = { ladder: "LAD", fbd: "FBD", st: "ST" };
 
+const TABS = [
+  { id: "dashboard" as const, icon: Pulse, label: "Painel" },
+  { id: "hardware" as const, icon: SlidersHorizontal, label: "Hardware" },
+  { id: "variables" as const, icon: Table, label: "Variáveis" },
+  { id: "blocks" as const, icon: CodeBlock, label: "Blocos" },
+  { id: "xref" as const, icon: TreeStructure, label: "Ref. cruzada" },
+  { id: "runtime" as const, icon: Cpu, label: "Runtime" },
+];
+
+const BLOCK_TYPE_LABEL: Record<PlcProgramBlock["type"], string> = {
+  OB: "OB · organização (chamado pelo ciclo)",
+  FC: "FC · função (sem memória)",
+  FB: "FB · bloco de função (com memória)",
+  DB: "DB · bloco de dados",
+};
+
+function badgeClass(type: PlcProgramBlock["type"]): string {
+  return type === "OB"
+    ? "bg-[#3fb6d6]/20 text-[#3fb6d6]"
+    : type === "FC"
+      ? "bg-[#5fd699]/20 text-[#5fd699]"
+      : type === "FB"
+        ? "bg-[#f3c44b]/20 text-[#f3c44b]"
+        : "bg-[#9bb6ff]/20 text-[#9bb6ff]";
+}
+
+function isTypingTarget(el: EventTarget | null): boolean {
+  if (!(el instanceof HTMLElement)) return false;
+  if (el.isContentEditable) return true;
+  const tag = el.tagName;
+  return (
+    tag === "INPUT" ||
+    tag === "TEXTAREA" ||
+    tag === "SELECT" ||
+    el.closest(".monaco-editor") !== null
+  );
+}
+
 export function PlcCanvas() {
-  const { t } = useI18n();
   // Seletores por campo (zustand): sem isto o componente assina o store inteiro
   // e re-renderiza a cada alteração de qualquer parte do projeto do CLP.
   const project = usePlcStore((s) => s.project);
@@ -60,45 +96,39 @@ export function PlcCanvas() {
   const activeBlockId = usePlcStore((s) => s.activeBlockId);
   const setActiveTab = usePlcStore((s) => s.setActiveTab);
   const setActiveBlock = usePlcStore((s) => s.setActiveBlock);
-  const setProject = usePlcStore((s) => s.setProject);
-  const addModule = usePlcStore((s) => s.addModule);
-  const removeModule = usePlcStore((s) => s.removeModule);
-  const addVariable = usePlcStore((s) => s.addVariable);
-  const updateVariable = usePlcStore((s) => s.updateVariable);
-  const removeVariable = usePlcStore((s) => s.removeVariable);
+  const select = usePlcStore((s) => s.select);
+  const recordUndo = usePlcStore((s) => s.recordUndo);
+  const undo = usePlcStore((s) => s.undo);
+  const redo = usePlcStore((s) => s.redo);
+  const canUndo = usePlcStore((s) => s.past.length > 0);
+  const canRedo = usePlcStore((s) => s.future.length > 0);
   const addBlock = usePlcStore((s) => s.addBlock);
   const updateBlock = usePlcStore((s) => s.updateBlock);
   const removeBlock = usePlcStore((s) => s.removeBlock);
+  const setCycleTime = usePlcStore((s) => s.setCycleTime);
 
   const activeBlock = project.programBlocks.find((b) => b.id === activeBlockId);
+  const totals = useMemo(() => hardwareTotals(project.rack), [project.rack]);
+  const free = useMemo(() => freeChannels(project), [project]);
+  const issues = useMemo(() => validatePlcProject(project), [project]);
+  const errorCount = issues.filter((i) => i.level === "error").length;
 
-  const varCounter = useMemo(() => {
-    let c = project.variables.length + 1;
-    return () => `var-${c++}-${Date.now()}`;
-  }, [project.variables.length]);
-
-  const totalDI = project.rack.modules
-    .filter((m) => m.category === "di")
-    .reduce((s, m) => s + m.channels, 0);
-  const totalDO = project.rack.modules
-    .filter((m) => m.category === "do")
-    .reduce((s, m) => s + m.channels, 0);
-  const totalAI = project.rack.modules
-    .filter((m) => m.category === "ai")
-    .reduce((s, m) => s + m.channels, 0);
-
-  const [editingVar, setEditingVar] = useState<string | null>(null);
-  const [editVarData, setEditVarData] = useState<Partial<PlcVariable>>({});
-
-  const startEditVar = (v: PlcVariable) => {
-    setEditingVar(v.id);
-    setEditVarData({ ...v });
-  };
-
-  const saveEditVar = () => {
-    if (editingVar) updateVariable(editingVar, editVarData);
-    setEditingVar(null);
-  };
+  // Desfazer/refazer (Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y) fora de campos de texto.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || isTypingTarget(e.target)) return;
+      const k = e.key.toLowerCase();
+      if (k === "z" && !e.shiftKey) {
+        e.preventDefault();
+        undo();
+      } else if ((k === "z" && e.shiftKey) || k === "y") {
+        e.preventDefault();
+        redo();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [undo, redo]);
 
   const [stCode, setStCode] = useState("");
   useEffect(() => {
@@ -258,43 +288,6 @@ export function PlcCanvas() {
     }
   };
 
-  const handleAutoAddress = () => {
-    let diOffset = 0;
-    let doOffset = 0;
-    let aiOffset = 0;
-    let mOffset = 0;
-
-    for (const v of [...project.variables].sort((a, b) => a.name.localeCompare(b.name))) {
-      if (v.address && v.address !== "") continue; // skip already-addressed
-      let addr = "";
-      if (v.type === "BOOL") {
-        if (diOffset < totalDI) {
-          addr = `%I${Math.floor(diOffset / 8)}.${diOffset % 8}`;
-          diOffset++;
-        } else if (doOffset < totalDO) {
-          addr = `%Q${Math.floor(doOffset / 8)}.${doOffset % 8}`;
-          doOffset++;
-        } else {
-          addr = `%M${Math.floor(mOffset / 8)}.${mOffset % 8}`;
-          mOffset++;
-        }
-      } else if (v.type === "INT" || v.type === "DINT" || v.type === "REAL") {
-        if (aiOffset < totalAI) {
-          addr = `%IW${aiOffset}`;
-          aiOffset++;
-        } else {
-          addr = `%MW${mOffset}`;
-          mOffset++;
-        }
-      } else {
-        addr = `%MW${mOffset}`;
-        mOffset++;
-      }
-      updateVariable(v.id, { address: addr });
-    }
-    toast.success(`Endereços automáticos gerados para ${project.variables.length} variáveis`);
-  };
-
   const openInCanvas = () => {
     if (!activeBlock) return;
     if (activeBlock.language === "ladder") setActiveMode("ladder");
@@ -306,58 +299,125 @@ export function PlcCanvas() {
     } else toast.info("Bloco ST é editado aqui mesmo");
   };
 
-  const [diagCount, setDiagCount] = useState(0);
-  const diagMsgs = useMemo(() => {
-    const lines: string[] = [];
-    if (project.rack.modules.length === 0) lines.push(t("editors.noHardware"));
-    if (project.programBlocks.length === 0) lines.push(t("editors.noProgramBlock"));
-    lines.push(t("editors.globalVars", { count: project.variables.length }));
-    lines.push(t("editors.hwModules", { count: project.rack.modules.length }));
-    if (activeBlock)
-      lines.push(
-        t("editors.blockLine", {
-          name: activeBlock.name,
-          kind: `${activeBlock.type}${activeBlock.number}`,
-          lang: LANG_LABELS[activeBlock.language],
-        }),
-      );
-    return lines;
-  }, [project, activeBlock, t]);
+  const [newBlock, setNewBlock] = useState<{
+    type: PlcProgramBlock["type"];
+    name: string;
+    language: ProgramLang;
+  } | null>(null);
+  const newBlockError = (() => {
+    if (!newBlock) return null;
+    const n = newBlock.name.trim();
+    if (!n) return "Informe o nome.";
+    if (!isIecIdentifier(n)) return "Nome inválido (letras, números e _; sem espaço).";
+    if (project.programBlocks.some((b) => b.name.toUpperCase() === n.toUpperCase()))
+      return "Já existe um bloco com esse nome.";
+    return null;
+  })();
+
+  const createBlock = () => {
+    if (!newBlock || newBlockError) return;
+    const number = nextBlockNumber(project.programBlocks, newBlock.type);
+    const id = `pb-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    recordUndo();
+    addBlock({
+      id,
+      name: newBlock.name.trim(),
+      type: newBlock.type,
+      number,
+      language: newBlock.type === "DB" ? "st" : newBlock.language,
+      code: "",
+      comment: "",
+    });
+    setActiveBlock(id);
+    select({ kind: "block", id });
+    setNewBlock(null);
+  };
+
+  const deleteBlock = (b: PlcProgramBlock) => {
+    const hasContent =
+      (b.code ?? "").trim() !== "" || (Array.isArray(b.ladder?.rungs) && b.ladder.rungs.length > 0);
+    if (
+      hasContent &&
+      typeof window !== "undefined" &&
+      !window.confirm(`Excluir ${b.type}${b.number} ${b.name}? O conteúdo do bloco será perdido.`)
+    ) {
+      return;
+    }
+    recordUndo();
+    removeBlock(b.id);
+  };
+
+  const cpu = project.rack.modules.find((m) => m.category === "cpu");
+  const rungCount = Array.isArray(activeBlock?.ladder?.rungs) ? activeBlock.ladder.rungs.length : 0;
 
   return (
     <div className="relative h-full w-full flex flex-col bg-[--canvas-bg]">
-      {/* Resumo do CLP no fluxo da página (antes ficava flutuando sobre as abas). */}
+      {/* Resumo do CLP no fluxo da página. */}
       <div
         className="flex flex-wrap items-center gap-x-3 gap-y-0.5 border-b border-border px-3 py-1.5 font-mono text-[11px] text-foreground/90"
         data-testid="plc-summary"
       >
         <span className="text-[9px] uppercase tracking-[0.18em] text-muted-foreground">
-          PLC Editor
+          Editor CLP
         </span>
         <span>
-          {project.vendor === "generic" ? "Fabricante não definido" : project.vendor.toUpperCase()}{" "}
-          · {project.rack.modules.length} módulos
+          {cpu ? cpu.label : "CPU não definida"} · {project.rack.modules.length} módulos
         </span>
         <span>
-          {totalDI} DI · {totalDO} DO · {totalAI} AI
+          {totals.di} DI · {totals.do} DO · {totals.ai} AI · {totals.ao} AO
         </span>
         <span>{project.programBlocks.length} blocos</span>
+        {issues.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setActiveTab("dashboard")}
+            className={`min-h-8 ${errorCount > 0 ? "text-destructive" : "text-amber-500"}`}
+          >
+            {errorCount} erro(s) · {issues.length - errorCount} aviso(s)
+          </button>
+        )}
+        <span className="ml-auto flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => downloadPlcOpenXml(project)}
+            data-tour="plc-export"
+            title="Exportar projeto PLCopen XML (IEC 61131-10)"
+            className="flex shrink-0 h-8 items-center gap-1.5 px-2.5 py-1 rounded border border-border bg-card/60 text-[10px] font-mono uppercase tracking-wider hover:bg-accent text-muted-foreground hover:text-foreground cursor-pointer"
+          >
+            <DownloadSimple className="h-3 w-3" /> PLCopen XML
+          </button>
+          <button
+            type="button"
+            aria-label="Desfazer"
+            title="Desfazer (Ctrl+Z)"
+            disabled={!canUndo}
+            onClick={undo}
+            className="h-8 w-8 inline-flex items-center justify-center rounded hover:bg-accent disabled:opacity-30"
+          >
+            <ArrowCounterClockwise className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            aria-label="Refazer"
+            title="Refazer (Ctrl+Y)"
+            disabled={!canRedo}
+            onClick={redo}
+            className="h-8 w-8 inline-flex items-center justify-center rounded hover:bg-accent disabled:opacity-30"
+          >
+            <ArrowClockwise className="h-3.5 w-3.5" />
+          </button>
+        </span>
       </div>
 
-      {/* Tab bar */}
+      {/* Abas */}
       <div className="flex items-center gap-0.5 overflow-x-auto px-3 pt-1 border-b border-border bg-card/20 scrollbar-thin">
-        {[
-          { id: "dashboard" as const, icon: Pulse, label: "Dashboard" },
-          { id: "hardware" as const, icon: SlidersHorizontal, label: "Hardware" },
-          { id: "variables" as const, icon: Table, label: "Variáveis" },
-          { id: "blocks" as const, icon: CodeBlock, label: "Blocos" },
-          { id: "runtime" as const, icon: Cpu, label: "Runtime" },
-        ].map((tab) => (
+        {TABS.map((tab) => (
           <button
             key={tab.id}
+            type="button"
             data-tour={`plc-tab-${tab.id}`}
             onClick={() => setActiveTab(tab.id)}
-            className={`flex shrink-0 items-center gap-1.5 px-3 py-2 text-[10px] font-mono uppercase tracking-wider cursor-pointer border-b-2 transition-colors ${
+            className={`flex shrink-0 min-h-9 items-center gap-1.5 px-3 py-2 text-[10px] font-mono uppercase tracking-wider cursor-pointer border-b-2 transition-colors ${
               activeTab === tab.id
                 ? "border-primary text-primary bg-primary/5"
                 : "border-transparent text-muted-foreground hover:text-foreground hover:bg-accent/20"
@@ -367,32 +427,42 @@ export function PlcCanvas() {
             {tab.label}
           </button>
         ))}
-        <button
-          onClick={() => downloadPlcOpenXml(project)}
-          data-tour="plc-export"
-          title="Exportar projeto PLCopen XML (.plcproj)"
-          className="ml-auto mb-1 flex shrink-0 items-center gap-1.5 px-2.5 py-1 rounded border border-border bg-card/60 text-[10px] font-mono uppercase tracking-wider hover:bg-accent text-muted-foreground hover:text-foreground cursor-pointer"
-        >
-          <DownloadSimple className="h-3 w-3" /> .plcproj
-        </button>
       </div>
 
-      {/* Content */}
-      <div className="flex-1 min-h-0 overflow-auto p-4">
+      {/* Conteúdo */}
+      <div className="flex-1 min-h-0 overflow-auto p-3 sm:p-4">
         {activeTab === "dashboard" && (
-          <div className="space-y-4">
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <div className="space-y-4" data-testid="plc-dashboard">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
               <StatCard
                 icon={Cpu}
                 label="CPU"
-                value={project.rack.modules.find((m) => m.category === "cpu")?.label || "Nenhuma"}
-                sub={`Ciclo: ${project.cycleTimeMs}ms`}
+                value={cpu?.label ?? "Não configurada"}
+                sub={
+                  <label className="inline-flex items-center gap-1">
+                    Ciclo configurado:
+                    <input
+                      type="number"
+                      aria-label="Tempo de ciclo (ms)"
+                      min={1}
+                      max={10000}
+                      value={project.cycleTimeMs}
+                      onFocus={recordUndo}
+                      onChange={(e) => {
+                        const n = Number(e.target.value);
+                        if (Number.isFinite(n) && n > 0) setCycleTime(n);
+                      }}
+                      className="h-8 w-20 px-1.5 rounded border border-border bg-input font-mono text-[11px] outline-none focus:border-primary"
+                    />
+                    ms
+                  </label>
+                }
               />
               <StatCard
                 icon={Memory}
                 label="Hardware"
                 value={`${project.rack.modules.length} módulos`}
-                sub={`${totalDI} DI · ${totalDO} DO · ${totalAI} AI`}
+                sub={`Livres: ${free.di}/${totals.di} DI · ${free.do}/${totals.do} DO · ${free.ai}/${totals.ai} AI · ${free.ao}/${totals.ao} AO`}
               />
               <StatCard
                 icon={Graph}
@@ -401,432 +471,197 @@ export function PlcCanvas() {
                 sub={`${project.variables.length} variáveis`}
               />
             </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              <div className="rounded-md border border-border glass p-4">
-                <div className="text-[11px] font-mono font-bold text-muted-foreground uppercase mb-3 flex items-center gap-2">
-                  <Terminal className="h-3.5 w-3.5 text-primary" /> Diagnóstico
-                </div>
-                <ul className="space-y-1.5">
-                  {diagMsgs.map((msg, i) => (
-                    <li
-                      key={i}
-                      className={`text-[11px] font-mono ${msg.startsWith("✓") ? "text-success" : msg.startsWith("⚠") ? "text-warning" : "text-muted-foreground"}`}
-                    >
-                      {msg}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-              <div className="rounded-md border border-border glass p-4">
-                <div className="text-[11px] font-mono font-bold text-muted-foreground uppercase mb-3 flex items-center gap-2">
-                  <Lightning className="h-3.5 w-3.5 text-primary" /> Tags Ativas
-                </div>
-                <table className="w-full text-[10px] font-mono">
-                  <thead>
-                    <tr className="text-muted-foreground">
-                      <th className="text-left pb-1">Nome</th>
-                      <th className="text-left pb-1">Addr</th>
-                      <th className="text-right pb-1">Valor</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border/40">
-                    {project.variables.slice(0, 8).map((v) => (
-                      <tr key={v.id}>
-                        <td className="py-1 text-foreground">{v.name}</td>
-                        <td className="text-muted-foreground">{v.address}</td>
-                        <td className="text-right text-primary">{v.initialValue ?? "-"}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {activeTab === "hardware" && (
-          <div className="grid grid-cols-1 lg:grid-cols-[240px_1fr] gap-4">
-            {/* Module catalog */}
-            <div className="rounded-md border border-border glass p-3">
-              <div className="text-[10px] font-mono font-bold uppercase text-muted-foreground mb-2">
-                Catálogo
-              </div>
-              <div className="space-y-1">
-                {HARDWARE_CATALOG.map((def) => (
-                  <button
-                    key={def.key}
-                    onClick={() => {
-                      const check = canAddModule(project.rack, def.category);
-                      if (!check.allowed) {
-                        toast.error(check.reason);
-                        return;
-                      }
-                      addModule(def.key, def.label, def.category, def.channels);
-                    }}
-                    className="w-full text-left px-2 py-1.5 rounded text-[10px] font-mono hover:bg-accent/30 cursor-pointer flex items-center gap-2 transition-colors"
-                  >
-                    <Plus className="h-3 w-3 text-primary shrink-0" />
-                    <span className="text-foreground">{def.label}</span>
-                    <span className="text-muted-foreground ml-auto">{def.description}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Rack view */}
             <div className="rounded-md border border-border glass p-4">
-              <div className="text-[10px] font-mono font-bold uppercase text-muted-foreground mb-3 flex items-center gap-2">
-                <GridFour className="h-3.5 w-3.5 text-primary" /> {project.rack.label}
+              <div className="text-[11px] font-mono font-bold text-muted-foreground uppercase mb-3 flex items-center gap-2">
+                <Terminal className="h-3.5 w-3.5 text-primary" /> Verificação do projeto
               </div>
-              {(() => {
-                const issues = validateRack(project.rack);
-                if (issues.length === 0) return null;
-                return (
-                  <div className="mb-2 space-y-1">
-                    {issues.map((iss, i) => (
-                      <div
-                        key={i}
-                        className={`text-[10px] font-mono px-2 py-1 rounded ${
-                          iss.level === "error"
-                            ? "text-destructive bg-destructive/10"
-                            : "text-amber-500 bg-amber-500/10"
-                        }`}
-                      >
-                        {iss.level === "error" ? "⛔" : "⚠"} {iss.message}
-                      </div>
-                    ))}
-                  </div>
-                );
-              })()}
-              {project.rack.modules.length === 0 ? (
-                <div className="text-[11px] text-muted-foreground py-8 text-center font-mono">
-                  Nenhum módulo. Adicione módulos da lista ao lado.
-                </div>
-              ) : (
-                <div className="space-y-1">
-                  {project.rack.modules.map((m, i) => (
-                    <div
-                      key={m.id}
-                      className="flex items-center gap-2 px-3 py-2 rounded border border-border/60 bg-card/30 text-[11px] font-mono"
-                    >
-                      <DotsSixVertical className="h-3 w-3 text-muted-foreground shrink-0" />
-                      <span className="w-6 text-muted-foreground text-[10px]">S{i + 1}</span>
-                      <span
-                        className={`w-2 h-2 rounded-full shrink-0 ${
-                          m.category === "cpu"
-                            ? "bg-primary"
-                            : m.category === "di" || m.category === "ai"
-                              ? "bg-[#3fb6d6]"
-                              : m.category === "do" || m.category === "ao"
-                                ? "bg-[#5fd699]"
-                                : "bg-[#f3c44b]"
-                        }`}
-                      />
-                      <span className="text-foreground flex-1">{m.label}</span>
-                      {m.channels > 0 && (
-                        <span className="text-muted-foreground">{m.channels} canais</span>
-                      )}
-                      <button
-                        onClick={() => removeModule(m.id)}
-                        className="text-muted-foreground hover:text-destructive cursor-pointer"
-                      >
-                        <Trash className="h-3 w-3" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
+              {project.rack.modules.length === 0 && (
+                <p className="mb-2 text-[11px] text-muted-foreground">
+                  Comece em <b>Hardware</b> (CPU e módulos de E/S), depois cadastre as{" "}
+                  <b>Variáveis</b> e escreva a lógica nos <b>Blocos</b>.
+                </p>
               )}
+              <IssueList issues={issues} max={50} />
             </div>
           </div>
         )}
 
-        {activeTab === "variables" && (
-          <div className="rounded-md border border-border glass overflow-hidden">
-            <div className="flex items-center justify-between px-3 py-2 border-b border-border">
-              <span className="text-[10px] font-mono font-bold uppercase text-muted-foreground flex items-center gap-1.5">
-                <Table className="h-3.5 w-3.5 text-primary" /> Variáveis Globais (
-                {project.variables.length})
-              </span>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={handleAutoAddress}
-                  title="Gerar endereços automáticos baseados nos módulos de hardware"
-                  className="flex items-center gap-1 text-[10px] text-muted-foreground hover:text-foreground cursor-pointer font-mono"
-                >
-                  <ArrowsClockwise className="h-3 w-3" /> Auto Endereçar
-                </button>
-                <button
-                  onClick={() => {
-                    const id = varCounter();
-                    addVariable({
-                      id,
-                      name: "",
-                      address: "",
-                      type: "BOOL",
-                      comment: "",
-                      retentive: false,
-                    });
-                    startEditVar({
-                      id,
-                      name: "",
-                      address: "",
-                      type: "BOOL",
-                      comment: "",
-                      retentive: false,
-                      initialValue: false,
-                    });
-                  }}
-                  className="flex items-center gap-1 text-[10px] text-primary hover:text-primary/80 cursor-pointer font-mono"
-                >
-                  <Plus className="h-3 w-3" /> Nova Variável
-                </button>
-              </div>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-[11px] font-mono">
-                <thead className="bg-card/40 text-muted-foreground text-[10px]">
-                  <tr>
-                    <th className="text-left px-3 py-2">Nome</th>
-                    <th className="text-left px-3 py-2">Endereço</th>
-                    <th className="text-left px-3 py-2">Tipo</th>
-                    <th className="text-left px-3 py-2">Valor Inicial</th>
-                    <th className="text-left px-3 py-2">Retentivo</th>
-                    <th className="text-left px-3 py-2">Comentário</th>
-                    <th className="w-10 px-3 py-2" />
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border/40">
-                  {project.variables.map((v) =>
-                    editingVar === v.id ? (
-                      <tr key={v.id} className="bg-primary/5">
-                        <td className="px-3 py-1">
-                          <input
-                            className="w-24 h-7 px-1.5 rounded border border-border bg-input text-[11px] font-mono outline-none focus:border-primary"
-                            value={editVarData.name ?? ""}
-                            onChange={(e) =>
-                              setEditVarData((p) => ({ ...p, name: e.target.value }))
-                            }
-                          />
-                        </td>
-                        <td className="px-3 py-1">
-                          <input
-                            className="w-20 h-7 px-1.5 rounded border border-border bg-input text-[11px] font-mono outline-none focus:border-primary"
-                            value={editVarData.address ?? ""}
-                            onChange={(e) =>
-                              setEditVarData((p) => ({ ...p, address: e.target.value }))
-                            }
-                          />
-                        </td>
-                        <td className="px-3 py-1">
-                          <select
-                            className="h-7 px-1 rounded border border-border bg-input text-[11px] font-mono outline-none focus:border-primary cursor-pointer"
-                            value={editVarData.type ?? "BOOL"}
-                            onChange={(e) =>
-                              setEditVarData((p) => ({
-                                ...p,
-                                type: e.target.value as PlcVariable["type"],
-                              }))
-                            }
-                          >
-                            {ADDRESS_TYPES.map((t) => (
-                              <option key={t} value={t}>
-                                {t}
-                              </option>
-                            ))}
-                          </select>
-                        </td>
-                        <td className="px-3 py-1">
-                          <input
-                            className="w-16 h-7 px-1.5 rounded border border-border bg-input text-[11px] font-mono outline-none focus:border-primary"
-                            value={String(editVarData.initialValue ?? "")}
-                            onChange={(e) =>
-                              setEditVarData((p) => ({ ...p, initialValue: e.target.value }))
-                            }
-                          />
-                        </td>
-                        <td className="px-3 py-1">
-                          <input
-                            type="checkbox"
-                            className="cursor-pointer accent-primary"
-                            checked={editVarData.retentive ?? false}
-                            onChange={(e) =>
-                              setEditVarData((p) => ({ ...p, retentive: e.target.checked }))
-                            }
-                          />
-                        </td>
-                        <td className="px-3 py-1">
-                          <input
-                            className="w-32 h-7 px-1.5 rounded border border-border bg-input text-[11px] font-mono outline-none focus:border-primary"
-                            value={editVarData.comment ?? ""}
-                            onChange={(e) =>
-                              setEditVarData((p) => ({ ...p, comment: e.target.value }))
-                            }
-                          />
-                        </td>
-                        <td className="px-3 py-1">
-                          <div className="flex gap-1">
-                            <button
-                              onClick={saveEditVar}
-                              className="text-success hover:text-success/80 cursor-pointer"
-                            >
-                              <FloppyDisk className="h-3 w-3" />
-                            </button>
-                            <button
-                              onClick={() => setEditingVar(null)}
-                              className="text-muted-foreground hover:text-foreground cursor-pointer"
-                            >
-                              <Trash className="h-3 w-3" />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ) : (
-                      <tr
-                        key={v.id}
-                        className="hover:bg-accent/10 cursor-pointer"
-                        onClick={() => startEditVar(v)}
-                      >
-                        <td className="px-3 py-1.5 text-foreground">
-                          {v.name || <span className="text-muted-foreground italic">sem nome</span>}
-                        </td>
-                        <td className="px-3 py-1.5 text-muted-foreground">{v.address}</td>
-                        <td className="px-3 py-1.5">
-                          <span className="px-1.5 py-0.5 rounded bg-card/60 text-[10px]">
-                            {v.type}
-                          </span>
-                        </td>
-                        <td className="px-3 py-1.5 text-primary">{v.initialValue ?? "-"}</td>
-                        <td className="px-3 py-1.5">
-                          {v.retentive ? <span className="text-success">R</span> : "-"}
-                        </td>
-                        <td className="px-3 py-1.5 text-muted-foreground text-[10px]">
-                          {v.comment}
-                        </td>
-                        <td className="px-3 py-1.5">
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              removeVariable(v.id);
-                            }}
-                            className="text-muted-foreground hover:text-destructive cursor-pointer"
-                          >
-                            <Trash className="h-3 w-3" />
-                          </button>
-                        </td>
-                      </tr>
-                    ),
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-
+        {activeTab === "hardware" && <PlcHardwareTab />}
+        {activeTab === "variables" && <PlcVariablesTab />}
+        {activeTab === "xref" && <PlcXrefTab />}
         {activeTab === "runtime" && <RuntimePanel />}
 
         {activeTab === "blocks" && (
-          <div className="grid grid-cols-1 lg:grid-cols-[220px_1fr] gap-4 h-full">
-            {/* Block list */}
+          <div
+            className="grid grid-cols-1 lg:grid-cols-[260px_1fr] gap-4 lg:h-full"
+            data-testid="plc-blocks"
+          >
+            {/* Lista de blocos */}
             <div className="rounded-md border border-border glass p-3 overflow-auto">
               <div className="flex items-center justify-between mb-2">
                 <span className="text-[10px] font-mono font-bold uppercase text-muted-foreground">
                   Blocos
                 </span>
                 <button
-                  onClick={() => {
-                    const n = project.programBlocks.length + 1;
-                    addBlock({
-                      id: `pb-${Date.now()}`,
-                      name: `Prog${n}`,
-                      type: "FC",
-                      number: n,
-                      language: "st",
-                      code: `// ${`Prog${n}`}\n`,
-                      comment: "",
-                    });
-                  }}
-                  className="flex items-center gap-1 text-[10px] text-primary hover:text-primary/80 cursor-pointer font-mono"
+                  type="button"
+                  data-testid="plc-new-block"
+                  onClick={() => setNewBlock({ type: "FC", name: "", language: "ladder" })}
+                  className="min-h-8 px-2 flex items-center gap-1 rounded text-[11px] text-primary hover:bg-primary/10 cursor-pointer"
                 >
-                  <Plus className="h-3 w-3" /> Novo
+                  <Plus className="h-3.5 w-3.5" /> Novo
                 </button>
               </div>
+              {newBlock && (
+                <form
+                  className="mb-2 space-y-2 rounded border border-primary/30 bg-primary/5 p-2"
+                  data-testid="plc-new-block-form"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    createBlock();
+                  }}
+                >
+                  <select
+                    aria-label="Tipo de bloco"
+                    value={newBlock.type}
+                    onChange={(e) =>
+                      setNewBlock({ ...newBlock, type: e.target.value as PlcProgramBlock["type"] })
+                    }
+                    className="w-full h-8 px-1 rounded border border-border bg-input text-[11px] outline-none"
+                  >
+                    {(["OB", "FC", "FB", "DB"] as const).map((t) => (
+                      <option key={t} value={t}>
+                        {BLOCK_TYPE_LABEL[t]}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    autoFocus
+                    aria-label="Nome do bloco"
+                    placeholder="Nome (ex.: Bombas)"
+                    value={newBlock.name}
+                    maxLength={64}
+                    onChange={(e) => setNewBlock({ ...newBlock, name: e.target.value })}
+                    className="w-full h-8 px-2 rounded border border-border bg-input text-[12px] font-mono outline-none focus:border-primary"
+                  />
+                  {newBlock.type !== "DB" && (
+                    <select
+                      aria-label="Linguagem"
+                      value={newBlock.language}
+                      onChange={(e) =>
+                        setNewBlock({ ...newBlock, language: e.target.value as ProgramLang })
+                      }
+                      className="w-full h-8 px-1 rounded border border-border bg-input text-[11px] outline-none"
+                    >
+                      <option value="ladder">Ladder (LAD)</option>
+                      <option value="fbd">Blocos de função (FBD)</option>
+                      <option value="st">Texto estruturado (ST)</option>
+                    </select>
+                  )}
+                  <div className="text-[10px] text-muted-foreground">
+                    Número: {newBlock.type}
+                    {nextBlockNumber(project.programBlocks, newBlock.type)}
+                  </div>
+                  {newBlockError && newBlock.name && (
+                    <div className="text-[11px] text-destructive">{newBlockError}</div>
+                  )}
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setNewBlock(null)}
+                      className="min-h-8 flex-1 rounded border border-border text-[11px] hover:bg-accent"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={newBlockError !== null}
+                      className="min-h-8 flex-1 rounded border border-primary/40 bg-primary/15 text-primary text-[11px] hover:bg-primary/25 disabled:opacity-40"
+                    >
+                      Criar
+                    </button>
+                  </div>
+                </form>
+              )}
               <div className="space-y-0.5">
+                {project.programBlocks.length === 0 && (
+                  <p className="py-4 text-center text-[11px] text-muted-foreground">
+                    Nenhum bloco. Crie o OB1 (ciclo principal).
+                  </p>
+                )}
                 {project.programBlocks.map((b) => (
-                  <button
+                  <div
                     key={b.id}
-                    onClick={() => {
-                      setActiveBlock(b.id);
-                      setStCode(b.code);
-                    }}
-                    className={`w-full text-left px-2 py-1.5 rounded text-[10px] font-mono flex items-center gap-2 cursor-pointer transition-colors ${
+                    data-testid="plc-block-row"
+                    className={`flex items-center gap-1 rounded transition-colors ${
                       activeBlockId === b.id
                         ? "bg-primary/15 text-primary"
                         : "hover:bg-accent/20 text-foreground"
                     }`}
                   >
-                    <CaretRight
-                      className={`h-3 w-3 shrink-0 ${activeBlockId === b.id ? "text-primary" : "text-muted-foreground"}`}
-                    />
-                    <span
-                      className={`px-1 rounded text-[9px] font-bold ${
-                        b.type === "OB"
-                          ? "bg-[#3fb6d6]/20 text-[#3fb6d6]"
-                          : b.type === "FC"
-                            ? "bg-[#5fd699]/20 text-[#5fd699]"
-                            : b.type === "FB"
-                              ? "bg-[#f3c44b]/20 text-[#f3c44b]"
-                              : "bg-[#9bb6ff]/20 text-[#9bb6ff]"
-                      }`}
-                    >
-                      {b.type}
-                      {b.number}
-                    </span>
-                    <span className="flex-1 truncate">{b.name}</span>
-                    <span className="text-muted-foreground">{LANG_LABELS[b.language]}</span>
                     <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        removeBlock(b.id);
-                        if (activeBlockId === b.id) setActiveBlock(null);
+                      type="button"
+                      onClick={() => {
+                        setActiveBlock(b.id);
+                        select({ kind: "block", id: b.id });
+                        setStCode(b.code);
                       }}
-                      className="text-muted-foreground hover:text-destructive cursor-pointer"
+                      className="min-h-8 flex min-w-0 flex-1 items-center gap-2 px-2 py-1 text-left text-[11px] font-mono cursor-pointer"
                     >
-                      <Trash className="h-3 w-3" />
+                      <span className={`px-1 rounded text-[9px] font-bold ${badgeClass(b.type)}`}>
+                        {b.type}
+                        {b.number}
+                      </span>
+                      <span className="flex-1 truncate">{b.name}</span>
+                      <span className="text-muted-foreground">{LANG_LABELS[b.language]}</span>
                     </button>
-                  </button>
+                    <button
+                      type="button"
+                      aria-label={`Excluir bloco ${b.name}`}
+                      onClick={() => deleteBlock(b)}
+                      className="h-8 w-8 shrink-0 inline-flex items-center justify-center rounded text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                    >
+                      <Trash className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 ))}
               </div>
             </div>
 
-            {/* Editor */}
-            <div className="rounded-md border border-border glass flex flex-col overflow-hidden">
+            {/* Editor do bloco */}
+            <div className="rounded-md border border-border glass flex flex-col overflow-hidden min-h-[360px]">
               {activeBlock ? (
                 <>
-                  <div className="flex items-center justify-between px-3 py-2 border-b border-border">
-                    <div className="flex items-center gap-2 text-[11px] font-mono">
-                      <CodeBlock className="h-3.5 w-3.5 text-primary" />
-                      <span className="text-foreground font-bold">{activeBlock.name}</span>
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-border">
+                    <div className="flex min-w-0 items-center gap-2 text-[11px] font-mono">
+                      <CodeBlock className="h-3.5 w-3.5 shrink-0 text-primary" />
+                      <span className="truncate text-foreground font-bold">{activeBlock.name}</span>
                       <span
-                        className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
-                          activeBlock.type === "OB"
-                            ? "bg-[#3fb6d6]/20 text-[#3fb6d6]"
-                            : activeBlock.type === "FC"
-                              ? "bg-[#5fd699]/20 text-[#5fd699]"
-                              : "bg-[#f3c44b]/20 text-[#f3c44b]"
-                        }`}
+                        className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${badgeClass(activeBlock.type)}`}
                       >
                         {activeBlock.type}
                         {activeBlock.number}
                       </span>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <select
+                        aria-label="Linguagem do bloco"
                         value={activeBlock.language}
-                        onChange={(e) =>
-                          updateBlock(activeBlock.id, { language: e.target.value as ProgramLang })
-                        }
-                        className="h-7 px-2 rounded border border-border bg-input text-[10px] font-mono outline-none focus:border-primary cursor-pointer"
+                        onChange={(e) => {
+                          const next = e.target.value as ProgramLang;
+                          if (next === activeBlock.language) return;
+                          const hasGraphic = activeBlock.language === "ladder" && rungCount > 0;
+                          if (
+                            hasGraphic &&
+                            !window.confirm(
+                              "Trocar a linguagem não converte o Ladder. As redes ficam guardadas, mas o bloco passa a usar a nova linguagem. Continuar?",
+                            )
+                          ) {
+                            return;
+                          }
+                          recordUndo();
+                          updateBlock(activeBlock.id, { language: next });
+                        }}
+                        className="h-8 px-2 rounded border border-border bg-input text-[11px] font-mono outline-none focus:border-primary cursor-pointer"
                       >
                         <option value="ladder">Ladder</option>
                         <option value="fbd">FBD</option>
@@ -834,22 +669,35 @@ export function PlcCanvas() {
                       </select>
                       {activeBlock.language !== "st" && (
                         <button
+                          type="button"
                           onClick={openInCanvas}
-                          title={`Abrir no canvas ${LANG_LABELS[activeBlock.language]}`}
-                          className="flex items-center gap-1 h-7 px-2 rounded border border-border bg-card/60 text-[10px] font-mono hover:bg-accent cursor-pointer text-muted-foreground hover:text-foreground"
+                          title={`Abrir no editor ${LANG_LABELS[activeBlock.language]}`}
+                          className="flex items-center gap-1 h-8 px-2 rounded border border-border bg-card/60 text-[11px] font-mono hover:bg-accent cursor-pointer text-muted-foreground hover:text-foreground"
                         >
-                          <ArrowSquareOut className="h-3 w-3" /> Abrir Canvas
+                          <ArrowSquareOut className="h-3.5 w-3.5" /> Abrir no editor
+                        </button>
+                      )}
+                      {activeBlock.language !== "st" && (
+                        <button
+                          type="button"
+                          onClick={handleCompile}
+                          title="Gerar Structured Text a partir do bloco"
+                          className="flex items-center gap-1 h-8 px-2 rounded border border-primary/30 bg-primary/10 text-[11px] font-mono hover:bg-primary/20 cursor-pointer text-primary"
+                        >
+                          <Play className="h-3.5 w-3.5" /> Gerar ST
                         </button>
                       )}
                       <button
-                        onClick={handleCompile}
-                        className="flex items-center gap-1 h-7 px-2 rounded border border-primary/30 bg-primary/10 text-[10px] font-mono hover:bg-primary/20 cursor-pointer text-primary"
+                        type="button"
+                        aria-label="Fechar bloco"
+                        onClick={() => setActiveBlock(null)}
+                        className="h-8 w-8 inline-flex items-center justify-center rounded text-muted-foreground hover:bg-accent"
                       >
-                        <Play className="h-3 w-3" /> Compilar
+                        <X className="h-3.5 w-3.5" />
                       </button>
                     </div>
                   </div>
-                  <div className="flex-1 min-h-0">
+                  <div className="flex-1 min-h-[300px]">
                     {activeBlock.language === "st" ? (
                       <Editor
                         height="100%"
@@ -868,23 +716,33 @@ export function PlcCanvas() {
                         }}
                       />
                     ) : (
-                      <div className="flex items-center justify-center h-full text-muted-foreground text-[11px] font-mono">
-                        <div className="text-center space-y-2">
-                          <GridFour className="h-8 w-8 mx-auto opacity-30" />
-                          <p>
-                            Editor {LANG_LABELS[activeBlock.language]} será aberto no canvas
-                            principal
-                          </p>
-                          <p className="text-[10px] text-muted-foreground/60">
-                            Alternar para linguagem ST para editar Structured Text
-                          </p>
+                      <div className="flex h-full flex-col gap-3 p-4 text-[11px] font-mono text-muted-foreground">
+                        <div className="flex items-center gap-2">
+                          <GridFour className="h-5 w-5 opacity-50" />
+                          <span>
+                            {activeBlock.language === "ladder"
+                              ? `Bloco Ladder · ${rungCount} rede(s) gravada(s). Edite no editor Ladder.`
+                              : "Bloco FBD · editado como página do FB Electric Studio."}
+                          </span>
                         </div>
+                        {activeBlock.code.trim() ? (
+                          <>
+                            <div className="text-[10px] uppercase tracking-wider">
+                              ST gerado (somente leitura)
+                            </div>
+                            <pre className="flex-1 overflow-auto whitespace-pre-wrap rounded border border-border bg-card/40 p-2 text-foreground/90">
+                              {activeBlock.code}
+                            </pre>
+                          </>
+                        ) : (
+                          <p>Nenhum ST gerado ainda. Use “Gerar ST” depois de escrever a lógica.</p>
+                        )}
                       </div>
                     )}
                   </div>
                 </>
               ) : (
-                <div className="flex items-center justify-center h-full text-muted-foreground text-[11px] font-mono">
+                <div className="flex items-center justify-center h-full min-h-[300px] text-muted-foreground text-[11px] font-mono">
                   <div className="text-center space-y-2">
                     <CodeBlock className="h-8 w-8 mx-auto opacity-30" />
                     <p>Selecione um bloco de programa para editar</p>
@@ -908,10 +766,10 @@ function StatCard({
   icon: Icon;
   label: string;
   value: string;
-  sub: string;
+  sub: React.ReactNode;
 }) {
   return (
-    <div className="rounded-md border border-border glass p-4">
+    <div className="rounded-md border border-border glass p-4 min-w-0">
       <div className="flex items-center gap-2 text-[10px] uppercase tracking-wider text-muted-foreground font-mono">
         <Icon className="h-3.5 w-3.5" /> {label}
       </div>

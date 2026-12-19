@@ -16,6 +16,7 @@ import { useEditorStore } from "@/lib/editor/store";
 import { useProjectStore } from "@/lib/project-store";
 import { useScadaStore } from "@/lib/scada/scada-store";
 import { sourceLabel } from "@/lib/scada/tag-hub";
+import { expectedTypeLabel, rankTagsForWidget, type WidgetTagType } from "@/lib/hmi/widget-binding";
 
 interface Props {
   open: boolean;
@@ -23,6 +24,8 @@ interface Props {
   currentTag?: string;
   onConfirm: (tagName: string) => void;
   title?: string;
+  /** Tipo de tag que o widget espera: compatíveis aparecem primeiro. */
+  expectedType?: WidgetTagType;
 }
 
 interface TagOption {
@@ -32,7 +35,14 @@ interface TagOption {
   preview: string;
 }
 
-export function BindTagDialog({ open, onOpenChange, currentTag, onConfirm, title }: Props) {
+export function BindTagDialog({
+  open,
+  onOpenChange,
+  currentTag,
+  onConfirm,
+  title,
+  expectedType = "ANY",
+}: Props) {
   const [query, setQuery] = useState(currentTag ?? "");
   const [focusIdx, setFocusIdx] = useState(0);
 
@@ -42,7 +52,7 @@ export function BindTagDialog({ open, onOpenChange, currentTag, onConfirm, title
   // aparecem, com a origem e a qualidade reais.
   const scadaTags = useScadaStore((s) => s.tags);
 
-  const options = useMemo<TagOption[]>(() => {
+  const options = useMemo<Array<TagOption & { compatible: boolean }>>(() => {
     const map = new Map<string, TagOption>();
     Object.values(editorTags).forEach((t) =>
       map.set(t.name, {
@@ -71,10 +81,10 @@ export function BindTagDialog({ open, onOpenChange, currentTag, onConfirm, title
       });
     });
     const q = query.trim().toLowerCase();
-    const all = Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
+    const all = rankTagsForWidget(Array.from(map.values()), expectedType);
     if (!q) return all;
     return all.filter((o) => o.name.toLowerCase().includes(q));
-  }, [scadaTags, editorTags, projectTags, query]);
+  }, [scadaTags, editorTags, projectTags, query, expectedType]);
 
   const exact = options.some((o) => o.name === query.trim());
 
@@ -87,8 +97,9 @@ export function BindTagDialog({ open, onOpenChange, currentTag, onConfirm, title
       useEditorStore.getState().upsertTag({
         id: `tag-${name}`,
         name,
-        type: "REAL",
-        value: 0,
+        // Tag nova nasce no tipo que o widget espera (botão/chave = BOOL).
+        type: expectedType === "BOOL" ? "BOOL" : "REAL",
+        value: expectedType === "BOOL" ? false : 0,
         forced: false,
       });
     }
@@ -105,8 +116,8 @@ export function BindTagDialog({ open, onOpenChange, currentTag, onConfirm, title
             {title ?? "Vincular Tag"}
           </DialogTitle>
           <DialogDescription className="text-[11px]">
-            Selecione uma tag existente ou crie uma nova. As alterações refletem nos widgets HMI e
-            no Watch.
+            Selecione uma tag existente ou crie uma nova. Este widget espera{" "}
+            <strong>{expectedTypeLabel(expectedType)}</strong>; as compatíveis aparecem primeiro.
           </DialogDescription>
         </DialogHeader>
 
@@ -141,7 +152,7 @@ export function BindTagDialog({ open, onOpenChange, currentTag, onConfirm, title
                 type="button"
                 onClick={() => handleConfirm(opt.name)}
                 onMouseEnter={() => setFocusIdx(idx)}
-                className={`w-full text-left px-3 py-2 flex items-center justify-between gap-2 text-[11px] cursor-pointer ${
+                className={`w-full min-h-10 text-left px-3 py-2 flex items-center justify-between gap-2 text-[11px] cursor-pointer ${
                   idx === focusIdx ? "bg-accent" : "bg-transparent"
                 }`}
               >
@@ -153,6 +164,11 @@ export function BindTagDialog({ open, onOpenChange, currentTag, onConfirm, title
                   />
                   <span className="font-mono truncate">{opt.name}</span>
                   <span className="text-[9px] uppercase text-muted-foreground">{opt.type}</span>
+                  {expectedType !== "ANY" && !opt.compatible && (
+                    <span className="text-[9px] text-amber-500" data-testid="tag-incompatible">
+                      tipo diferente
+                    </span>
+                  )}
                   <span
                     className="text-[9px] text-muted-foreground"
                     data-testid="tag-origin"

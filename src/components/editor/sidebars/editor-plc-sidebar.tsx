@@ -32,10 +32,11 @@ export function EditorPlcSidebar() {
   const { t } = useI18n();
   const project = usePlcStore((s) => s.project);
   const activeBlockId = usePlcStore((s) => s.activeBlockId);
+  const selection = usePlcStore((s) => s.selection);
   const [query, setQuery] = useState("");
 
   const groups = useMemo<TreeGroup[]>(() => {
-    const { setActiveTab, setActiveBlock } = usePlcStore.getState();
+    const { setActiveTab, setActiveBlock, select } = usePlcStore.getState();
     const q = normalizeSearch(query);
     const match = (...parts: string[]) => !q || normalizeSearch(parts.join(" ")).includes(q);
 
@@ -49,16 +50,24 @@ export function EditorPlcSidebar() {
           m.channels > 0
             ? `${m.category.toUpperCase()} · ${m.channels} ch`
             : m.category.toUpperCase(),
-        onSelect: () => setActiveTab("hardware"),
+        active: selection?.kind === "module" && selection.id === m.id,
+        onSelect: () => {
+          setActiveTab("hardware");
+          select({ kind: "module", id: m.id });
+        },
       }));
 
     const variables: TreeItem[] = project.variables
       .filter((v) => match(v.name, v.address, v.type, v.comment))
       .map((v) => ({
         key: v.id,
-        primary: v.name,
+        primary: v.name || "(sem nome)",
         secondary: `${v.address || "—"} · ${v.type}`,
-        onSelect: () => setActiveTab("variables"),
+        active: selection?.kind === "variable" && selection.id === v.id,
+        onSelect: () => {
+          setActiveTab("variables");
+          select({ kind: "variable", id: v.id });
+        },
       }));
 
     const blocks: TreeItem[] = [...project.programBlocks]
@@ -72,6 +81,7 @@ export function EditorPlcSidebar() {
         onSelect: () => {
           setActiveTab("blocks");
           setActiveBlock(b.id);
+          select({ kind: "block", id: b.id });
         },
       }));
 
@@ -98,7 +108,7 @@ export function EditorPlcSidebar() {
         items: blocks,
       },
     ];
-  }, [project, activeBlockId, query, t]);
+  }, [project, activeBlockId, selection, query, t]);
 
   return (
     <SidebarShell width={240}>
@@ -131,8 +141,8 @@ export function EditorPlcSidebar() {
                       aria-current={item.active ? "true" : undefined}
                       className={
                         item.active
-                          ? "flex flex-col text-left px-2 py-1 rounded text-[11px] bg-accent text-foreground"
-                          : "flex flex-col text-left px-2 py-1 rounded text-[11px] hover:bg-accent text-foreground/85"
+                          ? "flex min-h-8 flex-col text-left px-2 py-1 rounded text-[11px] bg-accent text-foreground"
+                          : "flex min-h-8 flex-col text-left px-2 py-1 rounded text-[11px] hover:bg-accent text-foreground/85"
                       }
                     >
                       <span className="truncate">{item.primary}</span>

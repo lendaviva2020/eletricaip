@@ -1,5 +1,5 @@
 // SCADA SUPERVISÓRIO — View 8: Eventos & Trilha de Auditoria (Audit Trail)
-// Implements 21 CFR Part 11 and ISA-88/95 compliant operator audit logging
+// Trilha de auditoria do operador (eventos gravados em cadeia SHA-256 no servidor).
 
 import { useState } from "react";
 import {
@@ -67,7 +67,7 @@ export function ScadaEventsView() {
             Trilha de Auditoria & Registro de Eventos (Audit Trail)
           </h2>
           <p className="text-[11px] text-zinc-400 font-mono">
-            Conformidade IEC 62443 / 21 CFR Part 11 • Registros criptograficamente auditáveis
+            Trilha de auditoria encadeada (SHA-256) gravada no servidor
           </p>
         </div>
 

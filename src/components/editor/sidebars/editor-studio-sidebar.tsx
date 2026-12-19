@@ -10,6 +10,7 @@ import { SidebarShell, normalizeSearch } from "./sidebar-primitives";
 import { useUnifiedProjectStore } from "@/lib/model/unified-store";
 import { useStudioNavigation } from "@/lib/compact-studio/integration/plc-block-pages";
 import { validateCompactProgram } from "@/lib/compact-studio/domain/validation";
+import { defaultStudioProgram } from "@/lib/compact-studio/editor/fbd-editing";
 import {
   UF_PAGE_ID,
   syncMotorLogicFromUnifilar,
@@ -47,14 +48,16 @@ function Section(props: {
 
 export function EditorStudioSidebar() {
   const { t } = useI18n();
-  const program = useUnifiedProjectStore((s) => s.doc.compactStudio);
+  const storedProgram = useUnifiedProjectStore((s) => s.doc.compactStudio);
+  // Sem Studio salvo ainda: mostra o MESMO programa inicial que o editor abre
+  // (antes a barra dizia "0 páginas" e "Gerar do unifilar" não fazia nada).
+  const program = useMemo(() => storedProgram ?? defaultStudioProgram(), [storedProgram]);
   const setProgram = useUnifiedProjectStore((s) => s.setCompactStudioProgram);
   const syncEnabled = useLadderUnifilarSync((s) => s.enabled);
   const syncWarnings = useLadderUnifilarSync((s) => s.warnings);
   const [query, setQuery] = useState("");
 
   const diagnostics = useMemo(() => {
-    if (!program) return [];
     try {
       return validateCompactProgram(program).diagnostics;
     } catch {
@@ -64,7 +67,7 @@ export function EditorStudioSidebar() {
 
   const symbols = useMemo(() => {
     const q = normalizeSearch(query);
-    return (program?.ioSymbols ?? []).filter(
+    return program.ioSymbols.filter(
       (s) => !q || normalizeSearch(`${s.symbolicName} ${s.address} ${s.comment ?? ""}`).includes(q),
     );
   }, [program, query]);
@@ -75,8 +78,7 @@ export function EditorStudioSidebar() {
   };
 
   const generateFromUnifilar = () => {
-    const base = useUnifiedProjectStore.getState().doc.compactStudio;
-    if (!base) return;
+    const base = useUnifiedProjectStore.getState().doc.compactStudio ?? defaultStudioProgram();
     const r = syncMotorLogicFromUnifilar(base, useDiagramStore.getState().doc);
     if (r.motorsGenerated === 0) {
       toast.info(t("studioSidebar.noMotors"));
@@ -89,7 +91,7 @@ export function EditorStudioSidebar() {
 
   const errors = diagnostics.filter((d) => d.severity === "error");
   const studioWarnings = syncWarnings.filter((w) => w.startsWith("FB Electric Studio"));
-  const ufPage = program?.pages.find((p) => p.id === UF_PAGE_ID);
+  const ufPage = program.pages.find((p) => p.id === UF_PAGE_ID);
 
   return (
     <SidebarShell width={260}>
@@ -114,18 +116,18 @@ export function EditorStudioSidebar() {
           </button>
         </Section>
 
-        <Section title={t("studioSidebar.pages")} count={program?.pages.length ?? 0}>
-          {(program?.pages ?? [])
+        <Section title={t("studioSidebar.pages")} count={program.pages.length}>
+          {program.pages
             .slice()
             .sort((a, b) => a.order - b.order)
             .map((p) => {
-              const n = program!.nodes.filter((x) => x.pageId === p.id).length;
+              const n = program.nodes.filter((x) => x.pageId === p.id).length;
               return (
                 <button
                   key={p.id}
                   type="button"
                   onClick={() => openPage(p.id)}
-                  className="flex w-full items-center justify-between rounded px-2 py-1 text-left text-xs hover:bg-muted/50"
+                  className="flex min-h-8 w-full items-center justify-between rounded px-2 py-1 text-left text-xs hover:bg-muted/50"
                   data-testid={`studio-page-${p.id}`}
                 >
                   <span className="truncate">{p.name}</span>
@@ -133,11 +135,6 @@ export function EditorStudioSidebar() {
                 </button>
               );
             })}
-          {!program && (
-            <p className="px-1 text-[11px] italic text-muted-foreground">
-              {t("studioSidebar.empty")}
-            </p>
-          )}
         </Section>
 
         <Section
@@ -166,7 +163,7 @@ export function EditorStudioSidebar() {
           )}
         </Section>
 
-        <Section title={t("studioSidebar.symbols")} count={program?.ioSymbols.length ?? 0}>
+        <Section title={t("studioSidebar.symbols")} count={program.ioSymbols.length}>
           <input
             type="search"
             value={query}

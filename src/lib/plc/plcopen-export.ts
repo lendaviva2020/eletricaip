@@ -4,6 +4,7 @@
 // inferred), and a hardware comment block. Designed to be re-importable by
 // PLCopen-compatible IDEs as a starting point; not a 100% conformant build.
 
+import { formatAddress, parseAddress } from "./io-addressing";
 import type { PlcProject, PlcProgramBlock, PlcVariable } from "./types";
 
 const esc = (s: string) =>
@@ -12,17 +13,26 @@ const esc = (s: string) =>
 const langTag = (lang: PlcProgramBlock["language"]) =>
   lang === "ladder" ? "LD" : lang === "fbd" ? "FBD" : "ST";
 
+/** Tipo no XML TC6: elementares em maiúsculas; STRING é `<string/>`. */
+const typeTag = (t: PlcVariable["type"]) => (t === "STRING" ? "<string/>" : `<${t}/>`);
+
+/** Endereço direto válido vira o atributo `address` (TC6); inválido é omitido. */
+const addressAttr = (addr: string) => {
+  const p = addr ? parseAddress(addr) : null;
+  return p ? ` address="${esc(formatAddress(p))}"` : "";
+};
+
 const varBlock = (vars: PlcVariable[]) => {
   if (vars.length === 0) return "      <variables/>";
   const items = vars
     .map(
-      (v) => `        <variable name="${esc(v.name || v.id)}">
-          <type><${v.type}/></type>${
+      (v) => `        <variable name="${esc(v.name || v.id)}"${addressAttr(v.address)}>
+          <type>${typeTag(v.type)}</type>${
             v.initialValue !== undefined && v.initialValue !== null
               ? `\n          <initialValue><simpleValue value="${esc(String(v.initialValue))}"/></initialValue>`
               : ""
           }
-          <documentation><xhtml xmlns="http://www.w3.org/1999/xhtml">${esc(v.comment)} · addr=${esc(v.address)}${v.retentive ? " · RETAIN" : ""}</xhtml></documentation>
+          <documentation><xhtml xmlns="http://www.w3.org/1999/xhtml">${esc(v.comment)}${v.retentive ? " · RETAIN" : ""}</xhtml></documentation>
         </variable>`,
     )
     .join("\n");
@@ -35,7 +45,7 @@ const pouBlock = (b: PlcProgramBlock) => {
     lang === "ST"
       ? `<ST><xhtml xmlns="http://www.w3.org/1999/xhtml">${esc(b.code || "// (empty)")}</xhtml></ST>`
       : `<${lang}/><!-- graphical body persisted in companion JSON -->`;
-  return `    <pou name="${esc(b.name)}" pouType="${b.type === "OB" || b.type === "FC" ? "function" : "functionBlock"}">
+  return `    <pou name="${esc(b.name)}" pouType="${b.type === "OB" ? "program" : b.type === "FC" ? "function" : "functionBlock"}">
       <interface>
         <localVars/>
       </interface>
@@ -51,7 +61,7 @@ export function buildPlcOpenXml(project: PlcProject): string {
   const modules = project.rack.modules
     .map(
       (m, i) =>
-        `      <!-- Slot ${i + 1}: ${esc(m.label)} (${esc(m.category)}) ${m.channels > 0 ? `${m.channels}ch` : ""} -->`,
+        `      Slot ${i + 1}: ${esc(m.label).replace(/-{2,}/g, "-")} (${esc(m.category)}) ${m.channels > 0 ? `${m.channels}ch` : ""}`,
     )
     .join("\n");
 
@@ -68,7 +78,10 @@ export function buildPlcOpenXml(project: PlcProject): string {
   <types>
     <dataTypes/>
     <pous>
-${project.programBlocks.map(pouBlock).join("\n")}
+${project.programBlocks
+  .filter((b) => b.type !== "DB")
+  .map(pouBlock)
+  .join("\n")}
     </pous>
   </types>
   <instances>

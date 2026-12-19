@@ -48,13 +48,14 @@ describe("simulação e runtime não inventam leituras", () => {
     expect(s).not.toMatch(/speed = 1750/);
     expect(s).not.toMatch(/\?\? 11\.6/);
     expect(s).not.toMatch(/TEMP_M01"\)\s*\n?\s*current =/);
-    expect(s).toMatch(/let level = 0;/);
+    expect(s).toContain("sem sinal");
   });
 
   it("simulador local: ciclo medido e sem alarme fixo de motor inexistente", () => {
     const s = src("lib/runtime-client.ts");
     expect(s).not.toMatch(/Math\.random/);
     expect(s).not.toMatch(/M-02/);
+    expect(s).not.toMatch(/Math\.sin/);
     expect(s).toContain("performance.now()");
   });
 });

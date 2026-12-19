@@ -213,6 +213,15 @@ export function copySelectionToClipboard(
   };
 }
 
+function uniqueCopyName(base: string, used: Set<string>): string {
+  const stem = base.replace(/_copy\d*$/i, "").slice(0, 24);
+  let candidate = `${stem}_copy`;
+  let i = 2;
+  while (used.has(candidate.toUpperCase())) candidate = `${stem}_copy${i++}`;
+  used.add(candidate.toUpperCase());
+  return candidate;
+}
+
 export function pasteClipboardIntoPage(
   model: CompactProgramModel,
   rawClipboard: unknown,
@@ -232,6 +241,8 @@ export function pasteClipboardIntoPage(
     ...(notation === "FBD" ? model.layout.fbd : model.layout.lad),
   };
   const pastedNodeIds: string[] = [];
+  // Colar duas vezes gerava "I1_copy" repetido (instância duplicada).
+  const usedNames = new Set(model.nodes.map((n) => n.instanceName.toUpperCase()));
 
   payload.nodes.forEach((n, idx) => {
     const newId = `${idPrefix}_n_${idx + 1}`;
@@ -241,7 +252,7 @@ export function pasteClipboardIntoPage(
       ...n,
       id: newId,
       pageId: targetPageId,
-      instanceName: `${n.instanceName}_copy`,
+      instanceName: uniqueCopyName(n.instanceName, usedNames),
     });
     const origPos = payload.layouts[n.id] ?? { x: 80, y: 80 };
     nextLayoutBucket[newId] = {

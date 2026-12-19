@@ -15,6 +15,8 @@ import {
   typicalXR,
   voltageDropCircuit,
   voltageFactorC,
+  voltageFactorCmin,
+  arcEnergyExceedsPpe,
   zeroSequenceRatio,
   type ProtectionDevice,
 } from "@/lib/electrical-sim";
@@ -22,11 +24,17 @@ import {
 const TRAFO_BT = { power_kVA: 750, secondary_V: 380, impedance_pct: 4.5, vector_group: "Dyn11" };
 
 describe("fatores normativos IEC 60909", () => {
-  it("usa c = 1,10 em BT e c = 1,05 em MT", () => {
+  it("usa cmáx = 1,10 em BT (tolerância +10 %) e em MT (IEC 60909-0 Tab. 1)", () => {
     expect(voltageFactorC(380)).toBe(1.1);
     expect(voltageFactorC(1000)).toBe(1.1);
-    expect(voltageFactorC(13800)).toBe(1.05);
-    expect(voltageFactorC(69000)).toBe(1.05);
+    expect(voltageFactorC(13800)).toBe(1.1);
+    expect(voltageFactorC(69000)).toBe(1.1);
+  });
+
+  it("usa cmín = 0,95 em BT e 1,00 em MT (IEC 60909-0 Tab. 1)", () => {
+    expect(voltageFactorCmin(380)).toBe(0.95);
+    expect(voltageFactorCmin(1000)).toBe(0.95);
+    expect(voltageFactorCmin(13800)).toBe(1);
   });
 
   it("escolhe X/R típico pela faixa de potência", () => {
@@ -73,7 +81,7 @@ describe("shortCircuitIEC60909", () => {
     expect(r.U_nom_V).toBe(380);
   });
 
-  it("monofásico segue o k0 do grupo vetorial e IT o reduz pela metade", () => {
+  it("monofásico segue o k0 do grupo vetorial; TT e IT não têm Ik1 franco", () => {
     // Dyn11 tem k0 = 1 → Ik1 = Ik3 exatamente (3/(2+1)).
     const dyn = shortCircuitIEC60909(TRAFO_BT, { earthing: "TN-S" });
     expect(dyn.Ik1ph_kA).toBeCloseTo(dyn.Ik3ph_kA, 2);
@@ -83,9 +91,16 @@ describe("shortCircuitIEC60909", () => {
     expect(yyn.Ik1ph_kA).toBeCloseTo(yyn.Ik3ph_kA / 2, 1);
     expect(yyn.Ik1ph_kA).toBeLessThan(dyn.Ik1ph_kA);
 
-    // IT aterrado por impedância corta a monofásica pela metade.
-    const it = shortCircuitIEC60909(TRAFO_BT, { earthing: "IT" });
-    expect(it.Ik1ph_kA).toBeCloseTo(dyn.Ik1ph_kA / 2, 2);
+    expect(dyn.Ik1ph_applicable).toBe(true);
+
+    // IT: a 1ª falta não fecha circuito franco (NBR 5410 §5.1.2.2.4.4); TT fecha
+    // por RA + RB, que o estudo não conhece → não aplicável, nunca "metade".
+    for (const earthing of ["IT", "TT"] as const) {
+      const r = shortCircuitIEC60909(TRAFO_BT, { earthing });
+      expect(r.Ik1ph_applicable).toBe(false);
+      expect(r.Ik1ph_kA).toBe(0);
+      expect(r.Ik1ph_note).toMatch(/NBR 5410/);
+    }
   });
 
   it("é determinístico (mesma entrada → mesmo resultado)", () => {
@@ -185,25 +200,38 @@ describe("selectivityIEC60947", () => {
     expect(r.downstreamId).toBe("Q2");
   });
 
-  it("marca 'partial' quando a classificação é suficiente mas o tempo não", () => {
-    // Montante cobre 2× a classificação do jusante (ratingOk), mas o atraso
-    // térmico (15 s vs 8 s) não chega à razão mínima 3:1 → parcial.
-    const upstreamSlow: ProtectionDevice = {
-      ...upstream,
-      thermal_delay_s: 15,
-    };
+  it("parcial quando o curto no ponto passa do magnético mínimo do montante", () => {
     const downstream: ProtectionDevice = {
       id: "Q2",
       type: "MCB",
       rating_A: 40,
       curve: "C",
-      instantaneous_A: 200,
-      thermal_delay_s: 8,
     };
-    const r = selectivityIEC60947(upstreamSlow, downstream, 300);
+    // Montante 2000 A ±20 % → Is = 1600 A; curto 5 kA > Is → parcial até 1600 A.
+    const r = selectivityIEC60947(upstream, downstream, 5000);
     expect(r.mode).toBe("partial");
     expect(r.selective).toBe(true);
-    expect(r.maxDiscriminatingCurrent_A).toBeGreaterThan(0);
+    expect(r.maxDiscriminatingCurrent_A).toBe(1600);
+    expect(r.overloadRatio).toBe(6.25);
+  });
+
+  it("indeterminada quando o instantâneo do montante não é informado", () => {
+    const r = selectivityIEC60947(
+      { id: "Q1", type: "MCCB", rating_A: 250 },
+      { id: "Q2", type: "MCB", rating_A: 40, curve: "C" },
+      1000,
+    );
+    expect(r.mode).toBe("indeterminate");
+    expect(r.selective).toBe(false);
+  });
+
+  it("nenhuma quando In do montante não supera a do jusante", () => {
+    const r = selectivityIEC60947(
+      { id: "Q1", type: "MCB", rating_A: 40, curve: "D" },
+      { id: "Q2", type: "MCB", rating_A: 40, curve: "B" },
+      300,
+    );
+    expect(r.mode).toBe("none");
   });
 });
 
@@ -261,44 +289,49 @@ describe("arcFlashIEEE1584", () => {
 });
 
 describe("ppeFromEnergy (NFPA 70E)", () => {
-  it("aplica os limiares de categoria", () => {
+  it("categoria N atende energia ATÉ o ATPV mínimo (4/8/25/40 cal/cm²)", () => {
     expect(ppeFromEnergy(0)).toBe(0);
     expect(ppeFromEnergy(1.19)).toBe(0);
     expect(ppeFromEnergy(1.2)).toBe(1);
-    expect(ppeFromEnergy(3.9)).toBe(1);
-    expect(ppeFromEnergy(4)).toBe(2);
-    expect(ppeFromEnergy(7.9)).toBe(2);
-    expect(ppeFromEnergy(8)).toBe(3);
-    expect(ppeFromEnergy(24.9)).toBe(3);
-    expect(ppeFromEnergy(25)).toBe(4);
+    expect(ppeFromEnergy(4)).toBe(1);
+    expect(ppeFromEnergy(4.01)).toBe(2);
+    expect(ppeFromEnergy(8)).toBe(2);
+    expect(ppeFromEnergy(8.01)).toBe(3);
+    expect(ppeFromEnergy(25)).toBe(3);
+    expect(ppeFromEnergy(25.01)).toBe(4);
     expect(ppeFromEnergy(40)).toBe(4);
+    expect(arcEnergyExceedsPpe(40)).toBe(false);
+    expect(arcEnergyExceedsPpe(40.1)).toBe(true);
   });
 });
 
-describe("motorStartThermal", () => {
-  it("computa I²t e elevação proporcionais à duração e à razão de corrente", () => {
-    const short = motorStartThermal("M01", 11.6, 81, 3);
-    const long = motorStartThermal("M01", 11.6, 81, 10);
-
-    expect(short.i2t_A2s).toBe(81 * 81 * 3);
-    expect(long.i2t_A2s).toBe(81 * 81 * 10);
-    expect(long.estimatedRise_C).toBeGreaterThan(short.estimatedRise_C);
-    expect(short.currentRatio).toBeCloseTo(6.98, 1);
+describe("motorStartThermal (IEC 60947-4-1)", () => {
+  it("I²t e razão de corrente da partida", () => {
+    const r = motorStartThermal("M01", 11.6, 81, 3);
+    expect(r.i2t_A2s).toBe(81 * 81 * 3);
+    expect(r.currentRatio).toBeCloseTo(6.98, 1);
+    expect(r.tripClass).toBe("10A");
+    expect(r.relayMinTrip_s).toBe(2);
   });
 
-  it("classifica o risco de disparo normalizando pela constante térmica", () => {
-    // ΔT = 6,98² · (t/120) · 60 = 24,4·t → 2 s LOW, 3 s MEDIUM, 5 s HIGH.
-    expect(motorStartThermal("M01", 11.6, 81, 2).tripRisk).toBe("LOW");
-    expect(motorStartThermal("M01", 11.6, 81, 3).tripRisk).toBe("MEDIUM");
-    expect(motorStartThermal("M01", 11.6, 81, 5).tripRisk).toBe("HIGH");
+  it("uso térmico = (Istart/Ir)²·t ÷ (7,2²·Tp,mín) — conferido à mão", () => {
+    // (81/11,6)² = 48,76; 48,76·2 / (51,84·2) = 94,1 % → MEDIUM.
+    const r = motorStartThermal("M01", 11.6, 81, 2);
+    expect(r.thermalUsage_pct).toBeCloseTo(94.1, 0);
+    expect(r.tripRisk).toBe("MEDIUM");
+    // 3 s em classe 10A: 141 % → HIGH (o relé pode abrir na partida).
+    expect(motorStartThermal("M01", 11.6, 81, 3).tripRisk).toBe("HIGH");
+    // Mesma partida em classe 20 (Tp,mín 6 s): 47 % → LOW.
+    expect(motorStartThermal("M01", 11.6, 81, 3, { tripClass: "20" }).tripRisk).toBe("LOW");
   });
 
-  it("distingue partida DOL normal de partida prolongada e de inversor", () => {
-    // DOL de 2 s (típico de 5,5 kW) → ΔT ≈ 49 °C → LOW, sem alarme falso.
-    expect(motorStartThermal("M01", 11.6, 81, 2).tripRisk).toBe("LOW");
-    // DOL prolongado de 6 s → ΔT ≈ 146 °C → HIGH (partida anormal).
-    expect(motorStartThermal("M01", 11.6, 81, 6).tripRisk).toBe("HIGH");
-    // Partida limitada via inversor: 1,3×In por 3 s → ΔT ≈ 2,1 °C → LOW.
+  it("usa o ajuste Ir do relé quando informado", () => {
+    const r = motorStartThermal("M01", 11.6, 81, 2, { relaySetting_A: 12.5 });
+    expect(r.currentRatio).toBeCloseTo(6.48, 2);
+    expect(r.thermalUsage_pct).toBeLessThan(motorStartThermal("M01", 11.6, 81, 2).thermalUsage_pct);
+  });
+
+  it("partida por inversor (1,3×In) fica muito abaixo do limite", () => {
     expect(motorStartThermal("M01", 11.6, 15, 3).tripRisk).toBe("LOW");
   });
 
@@ -310,11 +343,12 @@ describe("motorStartThermal", () => {
 describe("voltageDropCircuit", () => {
   it("sinaliza excedência do limite NBR 5410", () => {
     const ok = voltageDropCircuit("C1", 11.6, 20, 4);
-    expect(ok.limit_pct).toBe(5);
+    // NBR 5410:2004 §6.2.7.2 — circuito terminal ≤ 4 %.
+    expect(ok.limit_pct).toBe(4);
     expect(ok.within_limit).toBe(true);
 
     const bad = voltageDropCircuit("C2", 40, 250, 2.5);
-    expect(bad.voltage_drop_pct).toBeGreaterThan(5);
+    expect(bad.voltage_drop_pct).toBeGreaterThan(4);
     expect(bad.within_limit).toBe(false);
   });
 

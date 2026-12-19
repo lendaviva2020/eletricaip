@@ -1,290 +1,295 @@
-import { useState, useEffect, useRef, useMemo } from "react";
-import { Area, AreaChart, ResponsiveContainer, XAxis, YAxis, Tooltip } from "recharts";
+// Modo Simulação — motores do UNIFILAR (motor de proteção determinístico),
+// osciloscópio de tags do projeto, cenários de teste, ponte Unifilar→Ladder e
+// estudos elétricos. Nada aqui comanda equipamento real (regra 21): é tudo
+// simulação local, com o aviso obrigatório no topo.
+import { useEffect, useMemo, useState } from "react";
+import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import {
+  ArrowsClockwise,
   Pause,
   Play,
-  ArrowsClockwise,
   Pulse,
-  Stack,
-  Disc,
+  Stop,
   Table,
-  Bell,
+  Warning,
+  Power,
+  ArrowCounterClockwise,
+  Check,
 } from "@phosphor-icons/react";
-import { BottomStrip, FloatingLegend } from "./canvas-chrome";
 import { useProjectStore } from "@/lib/project-store";
 import { useEditorStore } from "@/lib/editor/store";
+import { useDiagramStore } from "@/lib/diagram/store";
 import { WatchTable } from "@/components/simulation/watch-table";
-import { ScadaEngine, type Alarm, type AlarmRule } from "@/lib/simulation/scada-engine";
 import { UnifilarLadderBridgePanel } from "@/components/simulation/unifilar-ladder-bridge-panel";
 import { TestScenariosPanel } from "@/components/simulation/test-scenarios-panel";
 import { ElectricalStudyPanel } from "@/components/simulation/electrical-study-panel";
 import { useRuntimeStore, useUnifiedProjectStore } from "@/lib/model";
+import { useMotorControlStore, isFaultUnacknowledged } from "@/lib/simulation/motor-control-store";
+import { useSafetyStore } from "@/lib/simulation/safety-core";
+import { systemLineVoltage } from "@/lib/diagram/connection/cable-sizing";
 import { cn } from "@/lib/utils";
 import { isDocumentHidden } from "@/lib/utils/visibility";
-import { pushNotification } from "@/lib/notification-service";
-import { useI18n } from "@/lib/i18n";
 
-interface DataPoint {
-  t: number;
-  speed: number;
-  current: number;
-  level: number;
-  valve: number;
+/** Aviso obrigatório de simulação (AGENTS.md §11.1.4). */
+export const SIMULATION_BANNER_TEXT =
+  "MODO SIMULAÇÃO — DADOS ILUSTRATIVOS, NÃO ORIGINADOS DE EQUIPAMENTO FÍSICO.";
+
+const SAMPLE_MS = 250;
+const MAX_SCOPE_TAGS = 4;
+const SERIES_COLORS = [
+  "oklch(0.78 0.17 200)",
+  "oklch(0.66 0.22 25)",
+  "oklch(0.72 0.16 250)",
+  "oklch(0.80 0.17 85)",
+];
+
+type Sample = { t: number } & Record<string, number | null>;
+
+const RUN_STATE_LABEL: Record<string, string> = {
+  STOPPED: "Parado",
+  STARTING: "Partindo",
+  RUNNING: "Ligado",
+  STOPPING: "Parando",
+  TRIPPED: "Desarmado",
+};
+
+/** Id seguro para `url(#…)` (o rótulo pode ter espaço/parênteses). */
+export function chartGradientId(key: string): string {
+  return `sim-grad-${key.replace(/[^A-Za-z0-9_-]/g, "_")}`;
+}
+
+/** Valores numéricos/booleanos atuais das tags do projeto (canônico + Ladder + SCADA). */
+function readProjectTagValues(): Record<string, number> {
+  const out: Record<string, number> = {};
+  const add = (name: string, v: unknown) => {
+    if (typeof v === "number" && Number.isFinite(v)) out[name] = v;
+    else if (typeof v === "boolean") out[name] = v ? 1 : 0;
+  };
+  const unified = useUnifiedProjectStore.getState().doc;
+  const live = useRuntimeStore.getState().tagValuesById;
+  for (const tag of Object.values(unified.engineering.tags)) {
+    if (live[tag.id] !== undefined) add(tag.name, live[tag.id]);
+  }
+  for (const t of Object.values(useEditorStore.getState().editorTags)) add(t.name, t.value);
+  for (const [k, v] of Object.entries(useProjectStore.getState().tags)) add(k, v);
+  return out;
 }
 
 export function SimCanvas() {
-  const { t } = useI18n();
-  const [dataPoints, setDataPoints] = useState<DataPoint[]>([]);
-  const [paused, setPaused] = useState(false);
+  const doc = useDiagramStore((s) => s.doc);
+  const fleet = useMotorControlStore((s) => s.fleet);
+  const drives = useMotorControlStore((s) => s.drives);
+  const commands = useMotorControlStore((s) => s.commands);
+  const ticking = useMotorControlStore((s) => s.ticking);
+  const acknowledged = useMotorControlStore((s) => s.acknowledged);
+  const lastRejection = useMotorControlStore((s) => s.lastRejection);
+  const busVoltage = useMotorControlStore((s) => s.busVoltage_V);
+  const emergency = useSafetyStore((s) => s.emergencyLatched);
+
+  const [plotting, setPlotting] = useState(true);
   const [bufferSize, setBufferSize] = useState(60);
-  const [activeTab, setActiveTab] = useState<"all" | "speed" | "tank">("all");
+  const [samples, setSamples] = useState<Sample[]>([]);
+  const [motorId, setMotorId] = useState<string>("");
+  const [scopeTags, setScopeTags] = useState<string[]>([]);
+  const [tagNames, setTagNames] = useState<string[]>([]);
   const [showWatch, setShowWatch] = useState(false);
-  const [activeAlarms, setActiveAlarms] = useState<Alarm[]>([]);
-  const [showAlarms, setShowAlarms] = useState(false);
 
-  const projectTags = useProjectStore((s) => s.tags);
-  const editorTags = useEditorStore((s) => s.editorTags);
+  const lineVoltage = useMemo(() => systemLineVoltage(doc), [doc]);
 
-  const engineRef = useRef<ScadaEngine | null>(null);
-  const notifiedAlarmsRef = useRef<Set<string>>(new Set());
+  // A frota vem do unifilar (fonte única); acompanha a edição.
+  useEffect(() => {
+    useMotorControlStore.getState().syncFromDiagram(doc);
+  }, [doc]);
 
-  // Nenhuma regra de alarme inventada (motor ou reator fictício): os
-  // alarmes do projeto são os configurados pelo usuário e aparecem na aba
-  // Alarmes. Aqui o motor só existe para quando houver regras do projeto.
-  const alarmRules: AlarmRule[] = useMemo(() => [], []);
+  // Tensão de barramento do projeto (trafo/gerador); sem fonte, fica a premissa do motor.
+  useEffect(() => {
+    if (lineVoltage) useMotorControlStore.getState().setBusVoltage(lineVoltage);
+  }, [lineVoltage]);
 
   useEffect(() => {
-    const engine = new ScadaEngine(alarmRules);
-    engine.onAlarmsChange((alarms) => {
-      setActiveAlarms(alarms);
-      const newlyNotified = new Set(notifiedAlarmsRef.current);
-      for (const alarm of alarms) {
-        if (alarm.state === "unacknowledged" && !notifiedAlarmsRef.current.has(alarm.id)) {
-          newlyNotified.add(alarm.id);
-          const tag = alarm.tagName;
-          const priorityLabel =
-            alarm.priority === "CRITICAL"
-              ? "CRÍTICO"
-              : alarm.priority === "HIGH"
-                ? "Alto"
-                : alarm.priority === "MEDIUM"
-                  ? "Médio"
-                  : "Baixo";
-          pushNotification("alarm", `Alarme ${priorityLabel}: ${tag}`, alarm.message, {
-            tagName: tag,
-            priority: alarm.priority,
-          });
-        }
-      }
-      notifiedAlarmsRef.current = newlyNotified;
-    });
-    engineRef.current = engine;
-    return () => engine.reset();
-  }, [alarmRules]);
+    if (!fleet.some((m) => m.config.id === motorId)) setMotorId(fleet[0]?.config.id ?? "");
+  }, [fleet, motorId]);
 
-  // Poll active tag values from stores and buffer them in state
+  // Lista de tags disponíveis (atualizada devagar).
   useEffect(() => {
-    if (paused) return;
+    const refresh = () => {
+      const names = Object.keys(readProjectTagValues()).sort((a, b) => a.localeCompare(b));
+      setTagNames((prev) => (prev.join("|") === names.join("|") ? prev : names));
+    };
+    refresh();
+    const id = setInterval(refresh, 2000);
+    return () => clearInterval(id);
+  }, []);
 
-    const interval = setInterval(() => {
-      if (isDocumentHidden()) return; // aba oculta: não amostrar para exibição
-      const unifiedDoc = useUnifiedProjectStore.getState().doc;
-      const runtimeTagValues = useRuntimeStore.getState().tagValuesById;
-
-      const flatCanonical: Record<string, { value: number | boolean | string }> = {};
-      for (const tag of Object.values(unifiedDoc.engineering.tags)) {
-        const liveVal = runtimeTagValues[tag.id];
-        flatCanonical[tag.name] = {
-          value: liveVal !== undefined ? liveVal : tag.initialValue,
+  // Amostragem: motor selecionado + tags do osciloscópio. Sem fonte = null (sem sinal).
+  useEffect(() => {
+    if (!plotting) return;
+    const id = setInterval(() => {
+      if (isDocumentHidden()) return;
+      const st = useMotorControlStore.getState();
+      const d = motorId ? st.drives[motorId] : undefined;
+      const tags = readProjectTagValues();
+      setSamples((prev) => {
+        const t = prev.length > 0 ? prev[prev.length - 1].t + SAMPLE_MS / 1000 : 0;
+        const s: Sample = {
+          t: Math.round(t * 100) / 100,
+          speed: d ? Math.round(d.speed_rpm) : null,
+          current: d ? Math.round(d.current_A * 10) / 10 : null,
+          winding: d ? Math.round(d.winding_C * 10) / 10 : null,
         };
-      }
-
-      const flatEditor: Record<string, { value: number | boolean | string }> = {};
-      Object.values(useEditorStore.getState().editorTags).forEach((t) => {
-        flatEditor[t.name] = { value: t.value };
-      });
-      const flatProject: Record<string, { value: number | boolean | string }> = {};
-      Object.entries(useProjectStore.getState().tags).forEach(([k, v]) => {
-        flatProject[k] = { value: v };
-      });
-
-      const merged = { ...flatCanonical, ...flatEditor, ...flatProject };
-      engineRef.current?.evaluate(merged);
-
-      // 1. Gather live values from canonical bindings first, then legacy stores
-      // Sem fonte de dado, o valor é 0 — nunca um número plausível inventado.
-      let speed = 0;
-      let current = 0;
-      let level = 0;
-      let valve = 0;
-
-      // Canonical ControlBindings (Contract 4 & 5: resolve by tagId + role)
-      for (const binding of Object.values(unifiedDoc.engineering.controlBindings)) {
-        const tag = unifiedDoc.engineering.tags[binding.tagId];
-        const eq = unifiedDoc.engineering.equipments[binding.equipmentId];
-        const rawVal =
-          runtimeTagValues[binding.tagId] ?? (tag ? merged[tag.name]?.value : undefined);
-        if (rawVal === undefined) continue;
-
-        if (binding.role === "vfd_speed_ref" || binding.role === "vfd_run_feedback") {
-          speed = Number(rawVal);
-        } else if (binding.role === "sensor_process_value" && eq?.catalogType === "level") {
-          level = Number(rawVal);
-        }
-        // Bobina do contator energizada NÃO informa rotação nem corrente: esses
-        // valores só aparecem quando há tag medida (encoder/TC) ligada a eles.
-      }
-
-      // Extract from useProjectStore (SCADA/Physical twin)
-      Object.entries(projectTags).forEach(([key, val]) => {
-        const uKey = key.toUpperCase();
-        if (uKey.includes("SPEED") || uKey.includes("VELOCIDADE")) speed = Number(val);
-        else if (uKey.includes("CURRENT") || uKey.includes("CORRENTE")) current = Number(val);
-        else if (uKey.includes("NIVEL") || uKey.includes("LEVEL")) level = Number(val);
-        else if (uKey.includes("POS") || uKey.includes("VALVE")) valve = Number(val);
-      });
-
-      // Extract from useEditorStore (Ladder PLC variables)
-      Object.values(editorTags).forEach((tag) => {
-        const name = tag.name.toUpperCase();
-        if (name === "SP_SPEED" || name === "VELOCIDADE") speed = Number(tag.value);
-        else if (name === "TANQUE_NIVEL" || name === "NIVEL") level = Number(tag.value);
-        else if (name === "VALVE_OPEN" || name === "POS") valve = tag.value ? 100 : 0;
-      });
-
-      setDataPoints((prev) => {
-        const next = [...prev];
-        const nextTime = prev.length > 0 ? prev[prev.length - 1].t + 1 : 0;
-        next.push({
-          t: nextTime,
-          speed: parseFloat(speed.toFixed(1)),
-          current: parseFloat(current.toFixed(1)),
-          level: parseFloat(level.toFixed(1)),
-          valve: parseFloat(valve.toFixed(1)),
+        scopeTags.forEach((name, i) => {
+          s[`tag${i}`] = tags[name] ?? null;
         });
-
-        if (next.length > bufferSize) {
-          next.shift();
-        }
-        return next;
+        const next = [...prev, s];
+        const max = Math.round((bufferSize * 1000) / SAMPLE_MS);
+        return next.length > max ? next.slice(next.length - max) : next;
       });
-    }, 150); // tick rate matches simulation cycles
+    }, SAMPLE_MS);
+    return () => clearInterval(id);
+  }, [plotting, motorId, scopeTags, bufferSize]);
 
-    return () => clearInterval(interval);
-  }, [projectTags, editorTags, paused, bufferSize]);
+  const selected = fleet.find((m) => m.config.id === motorId);
+  const drive = motorId ? drives[motorId] : undefined;
+  const faults = fleet.filter((m) => drives[m.config.id]?.fault);
+  const mcc = useMotorControlStore.getState;
 
-  const clearBuffer = () => setDataPoints([]);
-
-  const isLive = useProjectStore((s) => s.runtime.connected);
+  const toggleTag = (name: string) => {
+    setScopeTags((prev) =>
+      prev.includes(name)
+        ? prev.filter((n) => n !== name)
+        : prev.length >= MAX_SCOPE_TAGS
+          ? prev
+          : [...prev, name],
+    );
+    setSamples([]);
+  };
 
   return (
-    <div className="relative h-full w-full overflow-auto p-3 pt-16 pb-6 md:p-6 md:pt-16 bg-[--canvas-bg]">
-      <FloatingLegend
-        title="Osciloscópio & Telemetria"
-        items={[
-          `Status: ${isLive ? "LIVE Ticks" : "PAUSED"}`,
-          "Solver: Determinístico",
-          `Buffer: ${bufferSize}s`,
-        ]}
-      />
-
-      {/* TOOLBAR CONTROLS */}
-      <div className="flex items-center gap-2 mb-4 shrink-0 bg-card/40 p-2 rounded border border-border/80">
-        <button
-          onClick={() => setPaused(!paused)}
-          className="h-8 px-3 rounded bg-primary/10 hover:bg-primary/20 text-[10px] font-bold uppercase tracking-wider text-primary border border-primary/20 inline-flex items-center gap-1.5 cursor-pointer"
-        >
-          {paused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
-          <span>{paused ? "Iniciar Plot" : "Pausar Plot"}</span>
-        </button>
-
-        <button
-          onClick={clearBuffer}
-          className="h-8 px-3 rounded border border-border bg-card/60 hover:bg-accent text-[10px] uppercase font-bold tracking-wider inline-flex items-center gap-1.5 cursor-pointer text-muted-foreground hover:text-foreground"
-        >
-          <ArrowsClockwise className="h-3.5 w-3.5" />
-          <span>Limpar</span>
-        </button>
-
-        <div className="h-4 w-px bg-border mx-2" />
-
-        <span className="text-[10px] text-muted-foreground uppercase font-semibold font-display">
-          Período do Buffer:
+    <div
+      className="relative h-full w-full overflow-auto bg-[--canvas-bg] p-3 md:p-6"
+      data-testid="sim-canvas"
+    >
+      <div
+        role="status"
+        className="mb-3 flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[11px] font-semibold text-amber-700 dark:text-amber-300"
+        data-testid="sim-banner"
+      >
+        <Warning className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+        <span>
+          {SIMULATION_BANNER_TEXT} Nenhum comando sai para o campo; não atesta aptidão para operação
+          (NR-10/NR-12).
         </span>
-        {[30, 60, 120].map((size) => (
+      </div>
+
+      {/* Controles da simulação */}
+      <div className="mb-4 flex flex-wrap items-center gap-2 rounded border border-border/80 bg-card/40 p-2">
+        <button
+          type="button"
+          onClick={() => mcc().setTicking(!ticking)}
+          disabled={fleet.length === 0 || emergency}
+          className="inline-flex h-9 items-center gap-1.5 rounded border border-primary/30 bg-primary/10 px-3 text-[11px] font-bold uppercase tracking-wider text-primary hover:bg-primary/20 disabled:cursor-not-allowed disabled:opacity-50"
+          data-testid="sim-toggle"
+        >
+          {ticking ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+          {ticking ? "Pausar simulação" : "Iniciar simulação"}
+        </button>
+        <button
+          type="button"
+          onClick={() => mcc().stopAll()}
+          disabled={fleet.length === 0}
+          className="inline-flex h-9 items-center gap-1.5 rounded border border-border bg-card/60 px-3 text-[11px] font-bold uppercase tracking-wider text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-50"
+        >
+          <Stop className="h-3.5 w-3.5" /> Parar todos
+        </button>
+        {emergency ? (
           <button
-            key={size}
-            onClick={() => {
-              setBufferSize(size);
-              clearBuffer();
-            }}
-            className={`h-7 px-2 rounded text-[10px] font-mono border cursor-pointer ${
-              bufferSize === size
-                ? "bg-primary/20 border-primary text-primary"
-                : "border-border bg-card/40 text-muted-foreground hover:bg-accent/40"
-            }`}
+            type="button"
+            onClick={() => useSafetyStore.getState().rearmEmergency("Simulação")}
+            className="inline-flex h-9 items-center gap-1.5 rounded border border-destructive bg-destructive/10 px-3 text-[11px] font-bold uppercase tracking-wider text-destructive hover:bg-destructive/20"
+            data-testid="sim-rearm"
           >
-            {size}s
+            <ArrowCounterClockwise className="h-3.5 w-3.5" /> Rearmar emergência
           </button>
-        ))}
-
-        <div className="h-4 w-px bg-border mx-2" />
-
-        <div className="flex gap-1">
-          {(["all", "speed", "tank"] as const).map((tab) => (
+        ) : (
+          <button
+            type="button"
+            onClick={() =>
+              useSafetyStore.getState().triggerEmergency({
+                source: "Simulação",
+                reason: "Parada de emergência simulada (SIMULATION_HALT)",
+              })
+            }
+            className="inline-flex h-9 items-center gap-1.5 rounded border border-destructive/50 px-3 text-[11px] font-bold uppercase tracking-wider text-destructive hover:bg-destructive/10"
+            data-testid="sim-estop"
+          >
+            <Power className="h-3.5 w-3.5" /> Emergência (simulada)
+          </button>
+        )}
+        <span className="mx-1 hidden h-5 w-px bg-border sm:block" />
+        <button
+          type="button"
+          onClick={() => setPlotting((p) => !p)}
+          className="inline-flex h-9 items-center gap-1.5 rounded border border-border bg-card/60 px-3 text-[11px] font-semibold text-muted-foreground hover:bg-accent hover:text-foreground"
+        >
+          {plotting ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+          {plotting ? "Congelar gráfico" : "Retomar gráfico"}
+        </button>
+        <button
+          type="button"
+          onClick={() => setSamples([])}
+          className="inline-flex h-9 items-center gap-1.5 rounded border border-border bg-card/60 px-3 text-[11px] font-semibold text-muted-foreground hover:bg-accent hover:text-foreground"
+        >
+          <ArrowsClockwise className="h-3.5 w-3.5" /> Limpar
+        </button>
+        <div className="flex items-center gap-1">
+          {[30, 60, 120].map((size) => (
             <button
-              key={tab}
-              onClick={() => setActiveTab(tab)}
-              className={`h-7 px-2.5 rounded text-[10px] font-bold uppercase tracking-wider cursor-pointer ${
-                activeTab === tab
-                  ? "bg-primary text-primary-foreground"
-                  : "border border-border bg-card/40 text-muted-foreground hover:bg-accent"
-              }`}
+              key={size}
+              type="button"
+              onClick={() => setBufferSize(size)}
+              aria-pressed={bufferSize === size}
+              className={cn(
+                "h-9 rounded border px-2.5 font-mono text-[11px]",
+                bufferSize === size
+                  ? "border-primary bg-primary/20 text-primary"
+                  : "border-border bg-card/40 text-muted-foreground hover:bg-accent/40",
+              )}
             >
-              {tab === "all"
-                ? "Todos"
-                : tab === "speed"
-                  ? "Velocidade e corrente"
-                  : "Nível e válvula"}
+              {size}s
             </button>
           ))}
         </div>
-
-        <div className="h-4 w-px bg-border mx-2" />
-
         <button
-          onClick={() => setShowWatch(!showWatch)}
+          type="button"
+          onClick={() => setShowWatch((v) => !v)}
+          aria-pressed={showWatch}
           className={cn(
-            "h-7 px-2.5 rounded text-[10px] font-bold uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer",
+            "inline-flex h-9 items-center gap-1.5 rounded px-3 text-[11px] font-semibold",
             showWatch
               ? "bg-primary text-primary-foreground"
               : "border border-border bg-card/40 text-muted-foreground hover:bg-accent",
           )}
         >
-          <Table className="h-3.5 w-3.5" />
-          Watch
-        </button>
-
-        <button
-          onClick={() => setShowAlarms(!showAlarms)}
-          className={cn(
-            "h-7 px-2.5 rounded text-[10px] font-bold uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer",
-            showAlarms
-              ? "bg-destructive text-destructive-foreground"
-              : "border border-border bg-card/40 text-muted-foreground hover:bg-accent",
-          )}
-        >
-          <Bell className="h-3.5 w-3.5" />
-          Alarmes
-          {activeAlarms.length > 0 && (
-            <span className="ml-1 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-destructive text-destructive-foreground text-[8px] font-bold px-1">
-              {activeAlarms.length}
-            </span>
-          )}
+          <Table className="h-3.5 w-3.5" /> Tabela de tags
         </button>
       </div>
 
-      {/* WATCH TABLE PANEL */}
+      {lastRejection && (
+        <div className="mb-3 flex items-start justify-between gap-2 rounded border border-destructive/40 bg-destructive/5 px-3 py-2 text-[11px] text-destructive">
+          <span>
+            Comando recusado{lastRejection.motorId !== "*" ? ` (${lastRejection.motorId})` : ""}:{" "}
+            {lastRejection.reason}
+          </span>
+          <button
+            type="button"
+            onClick={() => mcc().clearRejection()}
+            className="h-7 shrink-0 rounded px-2 font-semibold hover:bg-destructive/10"
+          >
+            Fechar
+          </button>
+        </div>
+      )}
+
       {showWatch && (
         <div className="mb-4 rounded-md border border-border bg-card shadow-lg">
           <div className="h-72 overflow-auto">
@@ -293,82 +298,224 @@ export function SimCanvas() {
         </div>
       )}
 
-      {/* ALARMS PANEL */}
-      {showAlarms && (
-        <div className="mb-4 rounded-md border border-border bg-card shadow-lg">
-          <AlarmPanel
-            alarms={activeAlarms}
-            onAck={(tagName) => engineRef.current?.acknowledge(tagName)}
-            onAckAll={() => engineRef.current?.acknowledgeAll()}
-          />
+      {/* Motores do unifilar */}
+      <section
+        className="mb-4 rounded-md border border-border/80 bg-card/60 p-3"
+        data-testid="sim-motors"
+      >
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+            Motores do unifilar ({fleet.length})
+          </h3>
+          <span className="text-[10px] text-muted-foreground">
+            Barramento: {busVoltage} V
+            {lineVoltage ? " (do projeto)" : " (premissa — sem trafo/gerador no unifilar)"}
+          </span>
         </div>
-      )}
-
-      {/* REAL-TIME CHARTS GRID */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {(activeTab === "all" || activeTab === "speed") && (
-          <>
-            {/* 1. Velocidade Motor Plot */}
-            <ChartCard
-              label="Velocidade Angular (rpm)"
-              color="oklch(0.78 0.17 200)" // Ciano
-              data={dataPoints}
-              dataKey="speed"
-              unit=" rpm"
-            />
-            {/* 2. Corrente Motor Plot */}
-            <ChartCard
-              label={t("editors.rmsCurrent")}
-              color="oklch(0.66 0.22 25)" // Vermelho
-              data={dataPoints}
-              dataKey="current"
-              unit=" A"
-            />
-          </>
+        {fleet.length === 0 ? (
+          <p className="rounded border border-dashed border-border/60 p-3 text-xs text-muted-foreground">
+            Nenhum motor no unifilar. Desenhe um ramal (biblioteca → Kits de partida) para simular a
+            partida, a corrente e as proteções.
+          </p>
+        ) : (
+          <ul className="grid grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-3">
+            {fleet.map((m) => {
+              const d = drives[m.config.id];
+              const run = commands[m.config.id] ?? false;
+              const flashing = isFaultUnacknowledged(d, acknowledged, m.config.id);
+              return (
+                <li
+                  key={m.config.id}
+                  className={cn(
+                    "rounded border p-2 text-xs",
+                    m.config.id === motorId ? "border-primary/60" : "border-border/60",
+                    d?.fault && "border-destructive/60 bg-destructive/5",
+                  )}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setMotorId(m.config.id)}
+                    className="flex w-full items-center justify-between gap-2 text-left"
+                  >
+                    <span className="truncate font-semibold">
+                      {m.config.tag}
+                      <span className="ml-1 font-normal text-muted-foreground">
+                        {m.config.power_kW} kW · {m.config.startMethod}
+                      </span>
+                    </span>
+                    <span
+                      className={cn(
+                        "shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase",
+                        d?.fault
+                          ? "bg-destructive text-destructive-foreground"
+                          : d?.runState === "RUNNING" || d?.runState === "STARTING"
+                            ? "bg-success/20 text-success"
+                            : "bg-muted text-muted-foreground",
+                        flashing && "animate-pulse motion-reduce:animate-none",
+                      )}
+                    >
+                      {RUN_STATE_LABEL[d?.runState ?? "STOPPED"]}
+                    </span>
+                  </button>
+                  <div className="mt-1 grid grid-cols-3 gap-1 font-mono text-[11px]">
+                    <span>{d ? Math.round(d.speed_rpm) : "—"} rpm</span>
+                    <span>{d ? d.current_A.toFixed(1) : "—"} A</span>
+                    <span>{d ? d.winding_C.toFixed(0) : "—"} °C</span>
+                  </div>
+                  {d?.fault && (
+                    <p className="mt-1 text-[11px] text-destructive">{d.fault.message}</p>
+                  )}
+                  <div className="mt-2 flex flex-wrap gap-1">
+                    <button
+                      type="button"
+                      onClick={() => mcc().commandMotor(m.config.id, !run)}
+                      disabled={!ticking || !!d?.fault}
+                      className="h-8 rounded border border-border px-2.5 text-[11px] font-semibold hover:bg-accent disabled:opacity-40"
+                      title={ticking ? undefined : "Inicie a simulação primeiro"}
+                    >
+                      {run ? "Desligar" : "Ligar"}
+                    </button>
+                    {d?.fault && flashing && (
+                      <button
+                        type="button"
+                        onClick={() => mcc().acknowledgeFault(m.config.id)}
+                        className="inline-flex h-8 items-center gap-1 rounded border border-border px-2.5 text-[11px] font-semibold hover:bg-accent"
+                      >
+                        <Check className="h-3 w-3" /> Reconhecer
+                      </button>
+                    )}
+                    {d?.fault && (
+                      <button
+                        type="button"
+                        onClick={() => mcc().resetMotor(m.config.id)}
+                        className="h-8 rounded border border-border px-2.5 text-[11px] font-semibold hover:bg-accent"
+                      >
+                        Rearmar
+                      </button>
+                    )}
+                  </div>
+                  {m.issues.length > 0 && (
+                    <p className="mt-1 text-[10px] text-amber-600 dark:text-amber-400">
+                      {m.issues[0]}
+                    </p>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
         )}
+      </section>
 
-        {(activeTab === "all" || activeTab === "tank") && (
-          <>
-            {/* 3. Nível (tag com NIVEL/LEVEL) */}
-            <ChartCard
-              label="Nível Hidrostático (%)"
-              color="oklch(0.72 0.16 250)" // Azul
-              data={dataPoints}
-              dataKey="level"
-              unit="%"
-            />
-            {/* 4. Abertura Válvula Plot */}
-            <ChartCard
-              label="Abertura da Válvula (%)"
-              color="oklch(0.86 0.20 90)" // Amarelo
-              data={dataPoints}
-              dataKey="valve"
-              unit="%"
-            />
-          </>
-        )}
+      {/* Gráficos */}
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <ChartCard
+          label={`Rotação ${selected ? selected.config.tag : ""} (rpm)`}
+          seriesKey="speed"
+          color={SERIES_COLORS[0]}
+          data={samples}
+          unit=" rpm"
+          empty={selected ? "Inicie a simulação e ligue o motor." : "Sem motor no unifilar."}
+        />
+        <ChartCard
+          label={`Corrente ${selected ? selected.config.tag : ""} (A)`}
+          seriesKey="current"
+          color={SERIES_COLORS[1]}
+          data={samples}
+          unit=" A"
+          empty={selected ? "Inicie a simulação e ligue o motor." : "Sem motor no unifilar."}
+        />
+        <ChartCard
+          label={`Enrolamento ${selected ? selected.config.tag : ""} (°C)`}
+          seriesKey="winding"
+          color={SERIES_COLORS[2]}
+          data={samples}
+          unit=" °C"
+          empty={selected ? "Inicie a simulação e ligue o motor." : "Sem motor no unifilar."}
+        />
+        <div className="rounded-md border border-border/80 bg-card/60 p-3" data-testid="sim-scope">
+          <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+            Osciloscópio de tags (até {MAX_SCOPE_TAGS})
+          </p>
+          {tagNames.length === 0 ? (
+            <p className="text-xs text-muted-foreground">
+              O projeto ainda não tem tags com valor (Ladder, CLP ou SCADA).
+            </p>
+          ) : (
+            <div className="flex max-h-28 flex-wrap gap-1 overflow-auto">
+              {tagNames.map((name) => {
+                const idx = scopeTags.indexOf(name);
+                return (
+                  <button
+                    key={name}
+                    type="button"
+                    onClick={() => toggleTag(name)}
+                    aria-pressed={idx >= 0}
+                    className={cn(
+                      "h-8 rounded border px-2 font-mono text-[11px]",
+                      idx >= 0
+                        ? "border-transparent text-background"
+                        : "border-border text-muted-foreground hover:bg-accent",
+                    )}
+                    style={idx >= 0 ? { background: SERIES_COLORS[idx] } : undefined}
+                  >
+                    {name}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {scopeTags.length > 0 && (
+            <div className="mt-2 h-36">
+              <ResponsiveContainer>
+                <AreaChart data={samples}>
+                  <XAxis dataKey="t" hide />
+                  <YAxis hide domain={["auto", "auto"]} />
+                  <Tooltip
+                    contentStyle={{
+                      background: "var(--color-card)",
+                      border: "1px solid var(--color-border)",
+                      fontSize: 10,
+                    }}
+                  />
+                  {scopeTags.map((name, i) => (
+                    <Area
+                      key={name}
+                      type="stepAfter"
+                      dataKey={`tag${i}`}
+                      name={name}
+                      stroke={SERIES_COLORS[i]}
+                      fill="transparent"
+                      connectNulls={false}
+                      isAnimationActive={false}
+                    />
+                  ))}
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </div>
       </div>
 
-      <BottomStrip
-        items={[
-          ["Atualização do gráfico", "150 ms"],
-          ["Visualização", paused ? "Pausada" : "Tempo Real"],
-          ["Amostras", `${dataPoints.length} pts`],
-          ["Sinal", isLive ? "Com dados" : "Sem sinal"],
-        ]}
-      />
+      {faults.length > 0 && (
+        <p className="mt-3 text-[11px] text-destructive" data-testid="sim-fault-count">
+          {faults.length} motor(es) desarmado(s): {faults.map((m) => m.config.tag).join(", ")}.
+        </p>
+      )}
 
-      {/* TEST SCENARIOS */}
+      <p className="mt-3 text-[10px] text-muted-foreground" data-testid="sim-status-line">
+        Simulação: {emergency ? "emergência travada" : ticking ? "rodando" : "parada"} · amostragem{" "}
+        {SAMPLE_MS} ms · Amostras <span data-testid="sim-sample-count">{samples.length}</span>
+        {selected
+          ? ` · ${selected.config.tag}: ${RUN_STATE_LABEL[drive?.runState ?? "STOPPED"]}`
+          : ""}
+      </p>
+
       <div className="mt-4" data-tour="sim-scenarios">
         <TestScenariosPanel />
       </div>
-
-      {/* PONTE UNIFILAR → LADDER */}
       <div className="mt-4" data-tour="sim-bridge">
         <UnifilarLadderBridgePanel />
       </div>
-
-      {/* ESTUDOS ELÉTRICOS DE POTÊNCIA */}
       <div className="mt-4" data-tour="sim-studies">
         <ElectricalStudyPanel />
       </div>
@@ -376,119 +523,45 @@ export function SimCanvas() {
   );
 }
 
-const PRIORITY_COLORS: Record<string, string> = {
-  CRITICAL: "text-destructive",
-  HIGH: "text-warning",
-  MEDIUM: "text-primary",
-  LOW: "text-muted-foreground",
-};
-
-function AlarmPanel({
-  alarms,
-  onAck,
-  onAckAll,
-}: {
-  alarms: Alarm[];
-  onAck: (tagName: string) => void;
-  onAckAll: () => void;
-}) {
-  return (
-    <div className="p-3">
-      <div className="flex items-center justify-between mb-3">
-        <span className="text-[11px] font-semibold uppercase tracking-wider flex items-center gap-2">
-          <Bell className="h-3.5 w-3.5 text-destructive" />
-          Alarmes Ativos ({alarms.length})
-        </span>
-        {alarms.length > 0 && (
-          <button
-            onClick={onAckAll}
-            className="h-6 px-2 rounded text-[10px] font-semibold bg-primary/10 text-primary hover:bg-primary/20 cursor-pointer"
-          >
-            Acknowledger Todos
-          </button>
-        )}
-      </div>
-      {alarms.length === 0 ? (
-        <div className="text-[11px] text-success flex items-center gap-2 py-2">
-          <span className="h-2 w-2 rounded-full bg-success energized" />
-          Nenhum alarme ativo
-        </div>
-      ) : (
-        <div className="space-y-1.5">
-          {alarms.map((alarm) => (
-            <div
-              key={alarm.id}
-              className="flex items-center gap-2 p-2 rounded border border-border bg-card text-[11px]"
-            >
-              <span
-                className={`h-2 w-2 rounded-full shrink-0 ${alarm.priority === "CRITICAL" ? "bg-destructive energized" : alarm.priority === "HIGH" ? "bg-warning" : alarm.priority === "MEDIUM" ? "bg-primary" : "bg-muted-foreground"}`}
-              />
-              <span
-                className={`text-[9px] font-bold uppercase w-16 shrink-0 ${PRIORITY_COLORS[alarm.priority]}`}
-              >
-                {alarm.priority}
-              </span>
-              <span className="flex-1 font-mono">{alarm.message}</span>
-              <span className="text-[9px] text-muted-foreground font-mono">
-                {alarm.triggeredAt ? new Date(alarm.triggeredAt).toLocaleTimeString() : ""}
-              </span>
-              {alarm.state === "unacknowledged" && (
-                <button
-                  onClick={() => onAck(alarm.tagName)}
-                  className="h-5 px-2 rounded text-[9px] font-semibold bg-accent hover:bg-accent/70 cursor-pointer"
-                >
-                  Ack
-                </button>
-              )}
-              {alarm.state === "acknowledged" && (
-                <span className="text-[9px] text-success font-mono">✓ Ack</span>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
 function ChartCard({
   label,
+  seriesKey,
   color,
   data,
-  dataKey,
   unit,
+  empty,
 }: {
   label: string;
+  seriesKey: string;
   color: string;
-  data: DataPoint[];
-  dataKey: keyof DataPoint;
+  data: Sample[];
   unit: string;
+  empty: string;
 }) {
-  const currentVal = data.length > 0 ? data[data.length - 1][dataKey] : 0;
-
+  const last = data.length > 0 ? data[data.length - 1][seriesKey] : null;
+  const hasSignal = data.some((d) => typeof d[seriesKey] === "number");
+  const gid = chartGradientId(seriesKey);
   return (
-    <div className="rounded-md border border-border/80 bg-card/60 p-4 shadow-lg hover:border-border transition-colors">
-      <div className="flex items-center justify-between text-[11px] mb-2 font-mono">
-        <span className="text-muted-foreground uppercase tracking-widest font-semibold flex items-center gap-1.5">
-          <Pulse className="h-3.5 w-3.5 animate-pulse" style={{ color }} />
+    <div className="rounded-md border border-border/80 bg-card/60 p-3">
+      <div className="mb-2 flex items-center justify-between gap-2 font-mono text-[11px]">
+        <span className="flex min-w-0 items-center gap-1.5 truncate font-semibold uppercase tracking-wider text-muted-foreground">
+          <Pulse className="h-3.5 w-3.5 shrink-0" style={{ color }} />
           {label}
         </span>
-        <span className="font-display font-bold text-sm tracking-wide" style={{ color }}>
-          {currentVal}
-          {unit}
+        <span className="shrink-0 text-sm font-bold" style={{ color }}>
+          {typeof last === "number" ? `${last}${unit}` : "sem sinal"}
         </span>
       </div>
-      <div className="h-44">
-        {data.length === 0 ? (
-          <div className="h-full w-full flex flex-col items-center justify-center border border-dashed border-border/50 rounded bg-background/20 text-muted-foreground text-[10px] uppercase font-mono tracking-wider gap-1.5">
-            <Disc className="h-5 w-5 animate-spin text-primary" />
-            Aguardando sinal elétrico...
+      <div className="h-40">
+        {!hasSignal ? (
+          <div className="flex h-full w-full items-center justify-center rounded border border-dashed border-border/50 bg-background/20 px-3 text-center text-[11px] text-muted-foreground">
+            {empty}
           </div>
         ) : (
           <ResponsiveContainer>
             <AreaChart data={data}>
               <defs>
-                <linearGradient id={label} x1="0" y1="0" x2="0" y2="1">
+                <linearGradient id={gid} x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stopColor={color} stopOpacity={0.4} />
                   <stop offset="100%" stopColor={color} stopOpacity={0} />
                 </linearGradient>
@@ -497,19 +570,18 @@ function ChartCard({
               <YAxis hide domain={["auto", "auto"]} />
               <Tooltip
                 contentStyle={{
-                  background: "oklch(0.20 0.015 250)",
+                  background: "var(--color-card)",
                   border: "1px solid var(--color-border)",
-                  borderRadius: 6,
                   fontSize: 10,
-                  fontFamily: "monospace",
                 }}
               />
               <Area
                 type="monotone"
-                dataKey={dataKey}
+                dataKey={seriesKey}
                 stroke={color}
-                fill={`url(#${label})`}
-                animationDuration={0} // real-time immediate plotting
+                fill={`url(#${gid})`}
+                connectNulls={false}
+                isAnimationActive={false}
               />
             </AreaChart>
           </ResponsiveContainer>

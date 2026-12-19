@@ -12,6 +12,7 @@ import {
   type HmiDoc,
   type HmiEquipment,
   type HmiLink,
+  type LimitAlarm,
 } from "./hmi-model";
 import {
   applyCommand,
@@ -42,6 +43,9 @@ interface HmiState {
   select: (id: string | null) => void;
   /** Substitui o documento inteiro (código, IA). Entra no desfazer. */
   replaceDoc: (doc: HmiDoc) => void;
+  /** Alarmes de limite (ISA-18.2) salvos com a tela: cria ou substitui pelo id. */
+  upsertAlarm: (alarm: LimitAlarm) => void;
+  removeAlarm: (id: string) => void;
   addEquipment: (type: string, x: number, y: number) => string | null;
   moveEquipment: (id: string, x: number, y: number) => void;
   updateEquipment: (id: string, patch: Partial<Omit<HmiEquipment, "id" | "type">>) => void;
@@ -94,7 +98,25 @@ export const useHmiStore = create<HmiState>((set, get) => ({
   setMode: (mode) => set({ mode }),
   select: (selectedId) => set({ selectedId }),
 
-  replaceDoc: (doc) => set((s) => ({ ...commit(s, doc), selectedId: null })),
+  // Código e IA não conhecem os alarmes: substituir a tela os preserva.
+  replaceDoc: (doc) =>
+    set((s) => ({
+      ...commit(s, { ...doc, alarms: doc.alarms ?? s.doc.alarms }),
+      selectedId: null,
+    })),
+  upsertAlarm: (alarm) =>
+    set((s) => {
+      const list = s.doc.alarms ?? [];
+      const next = list.some((a) => a.id === alarm.id)
+        ? list.map((a) => (a.id === alarm.id ? alarm : a))
+        : [...list, alarm];
+      return { doc: { ...s.doc, alarms: next }, dirty: true };
+    }),
+  removeAlarm: (id) =>
+    set((s) => ({
+      doc: { ...s.doc, alarms: (s.doc.alarms ?? []).filter((a) => a.id !== id) },
+      dirty: true,
+    })),
 
   addEquipment: (type, x, y) => {
     const def = equipmentDef(type);

@@ -217,7 +217,8 @@ export const en: TranslationCatalog = {
       acknowledge: "Acknowledge Alarm",
       acknowledgeAll: "Acknowledge all ({count})",
       noneActive: "No active alarms",
-      emptyHint: "Alarms will appear here when ScadaEngine rules are violated.",
+      emptyHint:
+        "Alarms appear here when a configured limit is exceeded, a script raises one, or the virtual E-STOP is pressed.",
       clear: "Clear",
       severity: "Severity",
       alert: "Alert",

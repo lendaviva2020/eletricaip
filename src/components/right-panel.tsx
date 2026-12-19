@@ -13,6 +13,8 @@ import { NormativeCompliancePanel } from "@/components/diagnostics/normative-com
 import { useProjectStore } from "@/lib/project-store";
 import { useEditorStore } from "@/lib/editor/store";
 import { RightPropertyPanel } from "@/components/editor/right-property-panel";
+import { PlcPropertyPanel } from "@/components/plc/plc-property-panel";
+import { SimPropsPanel } from "@/components/simulation/sim-props-panel";
 import { RevisionHistory } from "@/components/revision-history";
 import { useI18n } from "@/lib/i18n";
 import { useDiagramStore } from "@/lib/diagram/store";
@@ -77,6 +79,12 @@ function PropsPanel() {
   if (STRUCTURED_MODES.has(activeMode)) {
     return <RightPropertyPanel />;
   }
+
+  // Editor CLP: módulo/variável/bloco selecionado (antes mostrava o aviso do SCADA).
+  if (activeMode === "plc") return <PlcPropertyPanel />;
+
+  // Simulação: motor simulado do unifilar (antes mostrava o aviso do SCADA).
+  if (activeMode === "sim") return <SimPropsPanel />;
 
   // Nós do editor HMI (Konva) e demais nós genéricos do projeto
   return <LegacyProjectNodeProps />;

@@ -20,6 +20,65 @@ import type {
   RepeatStatement,
 } from "./st-ast";
 import type { CompilerDiagnostic } from "../../canonical/types";
+import type { InvocationStatement } from "./st-ast";
+import {
+  STANDARD_FUNCTION_BLOCKS,
+  STANDARD_FUNCTIONS,
+  type StdPin,
+} from "../runtime/standard-library";
+
+/** Assinatura de um FUNCTION_BLOCK do usuário (pinos declarados em VAR_INPUT/VAR_OUTPUT). */
+export interface UserFbSignature {
+  name: string;
+  inputs: StdPin[];
+  outputs: StdPin[];
+}
+
+const ELEMENTARY_TYPES = new Set([
+  "BOOL",
+  "BYTE",
+  "WORD",
+  "DWORD",
+  "LWORD",
+  "SINT",
+  "INT",
+  "DINT",
+  "LINT",
+  "USINT",
+  "UINT",
+  "UDINT",
+  "ULINT",
+  "REAL",
+  "LREAL",
+  "TIME",
+  "DATE",
+  "TOD",
+  "DT",
+  "STRING",
+  "WSTRING",
+]);
+
+export function isElementaryType(t: string): boolean {
+  return ELEMENTARY_TYPES.has(t.toUpperCase());
+}
+
+function integerRank(t: string): number {
+  const ranks: Record<string, number> = {
+    SINT: 1,
+    USINT: 1,
+    BYTE: 1,
+    INT: 2,
+    UINT: 2,
+    WORD: 2,
+    DINT: 3,
+    UDINT: 3,
+    DWORD: 3,
+    LINT: 4,
+    ULINT: 4,
+    LWORD: 4,
+  };
+  return ranks[t] ?? 0;
+}
 import { generateUuid as uuidv4 } from "../../canonical/uuid";
 
 export interface SymbolInfo {
@@ -33,16 +92,20 @@ export interface SymbolInfo {
 export class StSemanticAnalyzer {
   private symbols: Map<string, SymbolInfo> = new Map();
   private diagnostics: CompilerDiagnostic[] = [];
+  /** Erros de declaração (ex.: variável duplicada), preservados em cada análise. */
+  private declarationDiagnostics: CompilerDiagnostic[] = [];
 
   constructor(
     private readonly ast: POUDeclaration,
     private readonly externalSymbols: Map<string, string> = new Map(), // Global Tags & GVL
+    /** Blocos de função do usuário: nome (minúsculo) → pinos de entrada/saída. */
+    private readonly userFunctionBlocks: Map<string, UserFbSignature> = new Map(),
   ) {
     this.populateSymbolTable();
   }
 
   public analyze(): CompilerDiagnostic[] {
-    this.diagnostics = [];
+    this.diagnostics = [...this.declarationDiagnostics];
 
     for (const stmt of this.ast.body) {
       this.checkStatement(stmt);
@@ -61,7 +124,7 @@ export class StSemanticAnalyzer {
       for (const decl of block.declarations) {
         const lower = decl.name.toLowerCase();
         if (this.symbols.has(lower)) {
-          this.diagnostics.push({
+          this.declarationDiagnostics.push({
             id: uuidv4(),
             line: decl.loc.line,
             column: decl.loc.column,
@@ -70,9 +133,26 @@ export class StSemanticAnalyzer {
             message: `Variável '${decl.name}' já foi declarada anteriormente neste POU.`,
           });
         } else {
+          const upperType = decl.dataType.toUpperCase();
+          const known =
+            isElementaryType(upperType) ||
+            upperType in STANDARD_FUNCTION_BLOCKS ||
+            this.userFunctionBlocks.has(decl.dataType.toLowerCase());
+          if (!known) {
+            this.declarationDiagnostics.push({
+              id: uuidv4(),
+              line: decl.loc.line,
+              column: decl.loc.column,
+              severity: "ERROR",
+              code: "IEC_TYPE_UNKNOWN",
+              message: `Tipo desconhecido '${decl.dataType}' na variável '${decl.name}'.`,
+            });
+          }
           this.symbols.set(lower, {
             name: decl.name,
-            dataType: decl.dataType.toUpperCase(),
+            dataType: this.userFunctionBlocks.has(decl.dataType.toLowerCase())
+              ? (this.userFunctionBlocks.get(decl.dataType.toLowerCase())?.name ?? upperType)
+              : upperType,
             scope: block.scope,
             isConstant: block.isConstant,
             isRetain: block.isRetain,
@@ -103,7 +183,7 @@ export class StSemanticAnalyzer {
         this.checkRepeat(stmt);
         break;
       case "INVOCATION_STMT":
-        // Invocação de FB ou Função
+        this.checkInvocation(stmt);
         break;
       case "RETURN_STMT":
       case "EXIT_STMT":
@@ -138,6 +218,79 @@ export class StSemanticAnalyzer {
         code: "IEC_TYPE_MISMATCH",
         message: `Incompatibilidade de tipos na atribuição: '${targetType}' não pode receber '${valueType}'.`,
       });
+    }
+  }
+
+  /** Pinos de entrada/saída do tipo de bloco de uma instância declarada. */
+  public fbPinsOfInstance(
+    instanceName: string,
+  ): { typeName: string; inputs: StdPin[]; outputs: StdPin[] } | null {
+    const sym = this.symbols.get(instanceName.toLowerCase());
+    if (!sym) return null;
+    const std = STANDARD_FUNCTION_BLOCKS[sym.dataType];
+    if (std) return { typeName: std.name, inputs: std.inputs, outputs: std.outputs };
+    const user = this.userFunctionBlocks.get(sym.dataType.toLowerCase());
+    if (user) return { typeName: user.name, inputs: user.inputs, outputs: user.outputs };
+    return null;
+  }
+
+  private checkInvocation(stmt: InvocationStatement): void {
+    const pins = this.fbPinsOfInstance(stmt.callee);
+    if (!pins) {
+      const isFn = stmt.callee.toUpperCase() in STANDARD_FUNCTIONS;
+      this.diagnostics.push({
+        id: uuidv4(),
+        line: stmt.loc.line,
+        column: stmt.loc.column,
+        severity: "ERROR",
+        code: "IEC_FB_UNDECLARED",
+        message: isFn
+          ? `'${stmt.callee}' é uma função: use o resultado numa atribuição (ex.: x := ${stmt.callee}(...);).`
+          : `Instância de bloco '${stmt.callee}' não declarada (declare em VAR, ex.: ${stmt.callee} : TON;).`,
+      });
+      return;
+    }
+    for (const arg of stmt.arguments) {
+      if (!arg.name) {
+        this.diagnostics.push({
+          id: uuidv4(),
+          line: stmt.loc.line,
+          column: stmt.loc.column,
+          severity: "ERROR",
+          code: "IEC_FB_POSITIONAL",
+          message: `Chamada de '${stmt.callee}' deve usar parâmetros nomeados (ex.: IN := x).`,
+        });
+        continue;
+      }
+      const list = arg.isOutput ? pins.outputs : pins.inputs;
+      const pin = list.find((p) => p.name.toLowerCase() === arg.name?.toLowerCase());
+      if (!pin) {
+        this.diagnostics.push({
+          id: uuidv4(),
+          line: arg.value.loc.line,
+          column: arg.value.loc.column,
+          severity: "ERROR",
+          code: "IEC_FB_PIN",
+          message: `${pins.typeName} não tem ${arg.isOutput ? "saída" : "entrada"} '${arg.name}' (${arg.isOutput ? "saídas" : "entradas"}: ${list.map((p) => p.name).join(", ") || "nenhuma"}).`,
+        });
+        continue;
+      }
+      const valueType = this.resolveExpressionType(arg.value);
+      if (valueType) {
+        const ok = arg.isOutput
+          ? this.isTypeCompatible(valueType, pin.dataType)
+          : this.isTypeCompatible(pin.dataType, valueType);
+        if (!ok) {
+          this.diagnostics.push({
+            id: uuidv4(),
+            line: arg.value.loc.line,
+            column: arg.value.loc.column,
+            severity: "ERROR",
+            code: "IEC_TYPE_MISMATCH",
+            message: `'${arg.name}' de ${pins.typeName} é ${pin.dataType}, mas recebeu ${valueType}.`,
+          });
+        }
+      }
     }
   }
 
@@ -308,22 +461,66 @@ export class StSemanticAnalyzer {
       }
 
       case "FUNCTION_CALL_EXPR": {
-        // Funções padrão IEC
-        const func = expr.callee.toUpperCase();
-        if (["ABS", "SQRT", "LN", "LOG", "EXP", "SIN", "COS", "TAN"].includes(func)) {
-          return "REAL";
+        const fn = STANDARD_FUNCTIONS[expr.callee.toUpperCase()];
+        if (!fn) {
+          this.diagnostics.push({
+            id: uuidv4(),
+            line: expr.loc.line,
+            column: expr.loc.column,
+            severity: "ERROR",
+            code: "IEC_FN_UNKNOWN",
+            message: this.fbPinsOfInstance(expr.callee)
+              ? `Bloco '${expr.callee}' deve ser chamado como instrução (ex.: ${expr.callee}(IN := x);) e lido por '${expr.callee}.Q'.`
+              : `Função desconhecida '${expr.callee}'. Disponíveis: ${Object.keys(STANDARD_FUNCTIONS).join(", ")}.`,
+          });
+          return null;
         }
-        if (["LEN"].includes(func)) {
-          return "INT";
+        const argTypes = expr.arguments.map((a) => this.resolveExpressionType(a));
+        if (expr.arguments.length < fn.minArgs || expr.arguments.length > fn.maxArgs) {
+          this.diagnostics.push({
+            id: uuidv4(),
+            line: expr.loc.line,
+            column: expr.loc.column,
+            severity: "ERROR",
+            code: "IEC_FN_ARGS",
+            message: `${fn.name} espera ${fn.minArgs === fn.maxArgs ? fn.minArgs : `${fn.minArgs} a ${fn.maxArgs}`} argumento(s): ${fn.signature}.`,
+          });
         }
-        return "ANY";
+        if (fn.returnType === "ARG") {
+          const numeric = fn.name === "SEL" ? argTypes.slice(1) : argTypes;
+          if (numeric.some((t) => t === "REAL" || t === "LREAL")) return "REAL";
+          return numeric.find((t): t is string => Boolean(t)) ?? "ANY";
+        }
+        return fn.returnType;
       }
 
       case "ARRAY_ACCESS_EXPR":
         return "ANY";
 
-      case "MEMBER_ACCESS_EXPR":
-        return "ANY";
+      case "MEMBER_ACCESS_EXPR": {
+        if (expr.target.type !== "IDENTIFIER_EXPR") return "ANY";
+        const pins = this.fbPinsOfInstance(expr.target.name);
+        if (!pins) {
+          // Sem tipo estruturado conhecido: confere ao menos se a base existe.
+          this.resolveExpressionType(expr.target);
+          return "ANY";
+        }
+        const pin = [...pins.outputs, ...pins.inputs].find(
+          (p) => p.name.toLowerCase() === expr.member.toLowerCase(),
+        );
+        if (!pin) {
+          this.diagnostics.push({
+            id: uuidv4(),
+            line: expr.loc.line,
+            column: expr.loc.column,
+            severity: "ERROR",
+            code: "IEC_FB_PIN",
+            message: `${pins.typeName} não tem o membro '${expr.member}' (saídas: ${pins.outputs.map((p) => p.name).join(", ")}).`,
+          });
+          return null;
+        }
+        return pin.dataType;
+      }
 
       default:
         return null;
@@ -332,9 +529,13 @@ export class StSemanticAnalyzer {
 
   private isTypeCompatible(target: string, value: string): boolean {
     if (target === value) return true;
-    if (target === "REAL" && this.isIntegerType(value)) return true; // Promoção implícita int -> real
-    if (target === "DINT" && (value === "INT" || value === "SINT")) return true;
     if (target === "ANY" || value === "ANY") return true;
+    const isReal = (t: string) => t === "REAL" || t === "LREAL";
+    if (isReal(target) && (this.isIntegerType(value) || isReal(value))) return true; // int/real -> real
+    // Literal inteiro (tipo "INT") e alargamento entre inteiros.
+    if (this.isIntegerType(target) && this.isIntegerType(value)) {
+      return integerRank(target) >= integerRank(value) || value === "INT";
+    }
     return false;
   }
 

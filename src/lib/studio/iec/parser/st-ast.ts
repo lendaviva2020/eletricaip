@@ -72,10 +72,22 @@ export interface LiteralExpression extends ASTNode {
   raw: string;
 }
 
+/** Argumento nomeado de chamada IEC: `IN := x` (entrada) ou `Q => y` (saída). */
+export interface NamedArgument {
+  name: string;
+  value: Expression;
+  /** `=>`: a saída do bloco é copiada para a variável indicada em `value`. */
+  isOutput: boolean;
+  loc: SourceLocation;
+}
+
 export interface FunctionCallExpression extends ASTNode {
   type: "FUNCTION_CALL_EXPR";
   callee: string;
+  /** Argumentos posicionais. */
   arguments: Expression[];
+  /** Argumentos nomeados (`IN := x`, `Q => y`). */
+  namedArguments?: NamedArgument[];
 }
 
 export interface ArrayAccessExpression extends ASTNode {
@@ -161,7 +173,7 @@ export interface RepeatStatement extends ASTNode {
 export interface InvocationStatement extends ASTNode {
   type: "INVOCATION_STMT";
   callee: string;
-  arguments: { name?: string; value: Expression }[];
+  arguments: { name?: string; value: Expression; isOutput?: boolean }[];
 }
 
 export interface ReturnStatement extends ASTNode {

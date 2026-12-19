@@ -64,6 +64,15 @@ import { useI18n } from "@/lib/i18n";
 import { useStudioNavigation } from "@/lib/compact-studio/integration/plc-block-pages";
 import { StructuredTextPanel } from "./structured-text-panel";
 import { nextUniqueInstanceName } from "@/lib/compact-studio/editor/library";
+import {
+  addConnection,
+  addPage,
+  defaultStudioProgram,
+  deleteConnections,
+  deletePage,
+  findFreeBlockPosition,
+} from "@/lib/compact-studio/editor/fbd-editing";
+import { forceKey } from "./fbd-properties-panel";
 
 type StudioSubTab = "logic" | "st" | "hardware" | "udfs" | "docs" | "simulator" | "network";
 
@@ -84,10 +93,7 @@ export function CompactStudioWorkspace({ projectId: _projectId }: CompactStudioW
 
   const model = useMemo<CompactProgramModel>(() => {
     if (storedCompact) return storedCompact;
-    return createEmptyCompactProgramModel({
-      id: "compact-prog-main",
-      name: `${PRODUCT_NAME} Projeto`,
-    });
+    return defaultStudioProgram();
   }, [storedCompact]);
 
   const [activeTab, setActiveTab] = useState<StudioSubTab>("logic");
@@ -220,7 +226,7 @@ export function CompactStudioWorkspace({ projectId: _projectId }: CompactStudioW
     commitModel({ ...model, preferredNotation: notation }, `Alternar notação para ${notation}`);
   };
 
-  const handleAddBlock = (blockType: string) => {
+  const handleAddBlock = (blockType: string, position?: { x: number; y: number }) => {
     const count = model.nodes.filter((n) => n.blockType === blockType).length + 1;
     const prefix =
       blockType === "INPUT_DI"
@@ -252,8 +258,10 @@ export function CompactStudioWorkspace({ projectId: _projectId }: CompactStudioW
             // Posição pela quantidade de blocos NA PÁGINA (antes era por tipo:
             // blocos de tipos diferentes caíam um em cima do outro).
             [id]: {
-              x: 80 + (pageBlockCount % 5) * 190,
-              y: 80 + Math.floor(pageBlockCount / 5) * 130,
+              ...findFreeBlockPosition(model, validPageId, {
+                x: position?.x ?? 80 + (pageBlockCount % 5) * 190,
+                y: position?.y ?? 80 + Math.floor(pageBlockCount / 5) * 130,
+              }),
               width: 176,
               height: 108,
             },
@@ -278,43 +286,51 @@ export function CompactStudioWorkspace({ projectId: _projectId }: CompactStudioW
     toNodeId: string;
     toPortId: string;
   }) => {
-    const srcNode = model.nodes.find((n) => n.id === conn.fromNodeId);
-    const sig = srcNode?.outputs.find((o) => o.id === conn.fromPortId)?.signalType ?? "BOOL";
     const id = `c_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
-    commitModel(
-      {
-        ...model,
-        connections: [
-          ...model.connections,
-          {
-            id,
-            pageId: validPageId,
-            fromNodeId: conn.fromNodeId,
-            fromPortId: conn.fromPortId,
-            toNodeId: conn.toNodeId,
-            toPortId: conn.toPortId,
-            signalType: sig,
-          },
-        ],
-      },
-      "Conectar portas",
-    );
+    const r = addConnection(model, conn, id);
+    if (!r.ok) {
+      toast.error("Ligação recusada", { description: r.error });
+      return;
+    }
+    commitModel(r.model, "Conectar portas");
   };
 
-  const handleDeleteSelected = () => {
-    if (selectedNodeIds.length === 0) return;
-    const delSet = new Set(selectedNodeIds);
+  const handleDeleteSelection = (nodeIds: readonly string[], edgeIds: readonly string[]) => {
+    if (nodeIds.length === 0 && edgeIds.length === 0) return;
+    const delSet = new Set(nodeIds);
+    const withoutEdges = deleteConnections(model, edgeIds);
+    const fbd = { ...withoutEdges.layout.fbd };
+    for (const id of delSet) delete fbd[id];
     commitModel(
       {
-        ...model,
-        nodes: model.nodes.filter((n) => !delSet.has(n.id)),
-        connections: model.connections.filter(
+        ...withoutEdges,
+        nodes: withoutEdges.nodes.filter((n) => !delSet.has(n.id)),
+        connections: withoutEdges.connections.filter(
           (c) => !delSet.has(c.fromNodeId) && !delSet.has(c.toNodeId),
         ),
+        layout: { ...withoutEdges.layout, fbd },
       },
-      `Excluir ${selectedNodeIds.length} bloco(s)`,
+      nodeIds.length > 0
+        ? `Excluir ${nodeIds.length} bloco(s)`
+        : `Excluir ${edgeIds.length} ligação(ões)`,
     );
     setSelectedNodeIds([]);
+  };
+
+  /** Forçamento SÓ na simulação (runtime local); nada sai para equipamento real. */
+  const handleForceOutput = (nodeId: string, portName: string, value: boolean | null) => {
+    const key = forceKey(nodeId, portName);
+    if (value === null) {
+      setForcedNodes((prev) => {
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      });
+      void runtimeClientRef.current?.unforce(nodeId, portName).catch(reportRuntimeError);
+    } else {
+      setForcedNodes((prev) => ({ ...prev, [key]: value }));
+      void runtimeClientRef.current?.force(nodeId, portName, value).catch(reportRuntimeError);
+    }
   };
 
   const handleSyncFromUnifilar = () => {
@@ -355,7 +371,9 @@ export function CompactStudioWorkspace({ projectId: _projectId }: CompactStudioW
       },
     ]);
     const res = bus.stepAll(model.cycleTimeMs);
-    setNetworkTickOutput(`Ciclo ${res.cycleCount} OK · 2 estações sincronizadas (NI/NQ/NAI/NAQ).`);
+    setNetworkTickOutput(
+      `Teste de barramento: ciclo ${res.cycleCount} OK entre este programa e uma estação de teste vazia (NI/NQ/NAI/NAQ).`,
+    );
   };
 
   return (
@@ -452,32 +470,39 @@ export function CompactStudioWorkspace({ projectId: _projectId }: CompactStudioW
             diagnostics={diagnostics}
             canUndo={history.past.length > 0}
             canRedo={history.future.length > 0}
-            onSelectPage={setActivePageId}
+            simRunning={simRunning}
+            forcedNodes={forcedNodes}
+            onToggleSim={() => setSimRunning((r) => !r)}
+            onForce={handleForceOutput}
+            onChangeModel={(next, label) => commitModel(next, label)}
+            onSelectPage={(pageId) => {
+              setActivePageId(pageId);
+              setSelectedNodeIds([]);
+            }}
             onAddPage={() => {
-              const pNum = model.pages.length + 1;
               const newId = `page-${Date.now()}`;
-              commitModel(
-                {
-                  ...model,
-                  pages: [
-                    ...model.pages,
-                    {
-                      id: newId,
-                      name: `Página ${pNum}`,
-                      order: pNum - 1,
-                      gridCols: 24,
-                      gridRows: 20,
-                    },
-                  ],
-                },
-                `Criar Página ${pNum}`,
-              );
+              const r = addPage(model, newId);
+              if (!r.ok) {
+                toast.error(r.error);
+                return;
+              }
+              commitModel(r.model, "Criar página");
               setActivePageId(newId);
+            }}
+            onDeletePage={(pageId) => {
+              const r = deletePage(model, pageId);
+              if (!r.ok) {
+                toast.error(r.error);
+                return;
+              }
+              commitModel(r.model, "Excluir página");
+              setSelectedNodeIds([]);
+              setActivePageId(r.model.pages[0]?.id ?? "page-1");
             }}
             onSelectNodes={setSelectedNodeIds}
             onMoveNodes={handleMoveNodes}
             onConnectPorts={handleConnectPorts}
-            onDeleteSelected={handleDeleteSelected}
+            onDeleteSelection={handleDeleteSelection}
             onCopy={() => setClipboard(copySelectionToClipboard(model, selectedNodeIds, "FBD"))}
             onPaste={() => {
               if (!clipboard) return;

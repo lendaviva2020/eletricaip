@@ -15,6 +15,7 @@ import type {
   IdentifierExpression,
   LiteralExpression,
   FunctionCallExpression,
+  NamedArgument,
   ArrayAccessExpression,
   MemberAccessExpression,
   AssignmentStatement,
@@ -54,6 +55,15 @@ export class StParser {
   public parse(): ParseResult {
     try {
       const ast = this.parsePOU();
+      if (!this.isAtEnd()) {
+        const tok = this.peek();
+        this.diagnostics.push({
+          line: tok.line,
+          column: tok.column,
+          message: `Texto depois do fim da POU ('${tok.value}'): escreva a lógica antes de END_${ast.pouType}.`,
+          severity: "ERROR",
+        });
+      }
       return {
         ast,
         diagnostics: this.diagnostics,
@@ -75,6 +85,10 @@ export class StParser {
   private parsePOU(): POUDeclaration {
     const startTok = this.peek();
     let pouType: "PROGRAM" | "FUNCTION_BLOCK" | "FUNCTION" = "PROGRAM";
+    const startedWithKeyword =
+      this.checkKeyword("PROGRAM") ||
+      this.checkKeyword("FUNCTION_BLOCK") ||
+      this.checkKeyword("FUNCTION");
 
     if (this.matchKeyword("PROGRAM")) {
       pouType = "PROGRAM";
@@ -106,15 +120,59 @@ export class StParser {
 
     const body: Statement[] = [];
     while (!this.isAtEnd() && !this.isPOUEndKeyword(pouType)) {
-      const stmt = this.parseStatement();
-      if (stmt) {
-        body.push(stmt);
+      const before = this.current;
+      // Fechamento de bloco (`END_IF;`) que sobrou de uma instrução com erro já
+      // relatada: descarta sem gerar um segundo erro em cascata.
+      if (
+        this.diagnostics.length > 0 &&
+        this.peek().type === "KEYWORD" &&
+        this.peek().value.startsWith("END_")
+      ) {
+        this.advance();
+        this.matchPunctuation(";");
+        continue;
+      }
+      try {
+        const stmt = this.parseStatement();
+        if (stmt) {
+          body.push(stmt);
+        }
+      } catch (err) {
+        // Registra o erro com linha/coluna e continua: o usuário vê TODOS os erros.
+        const message = err instanceof Error ? err.message : "Erro sintático";
+        // `;` faltando: aponta o fim do token anterior (a linha onde ele falta),
+        // não o começo da linha seguinte.
+        const prev = this.current > 0 ? this.previous() : this.peek();
+        const at = message.includes("';'")
+          ? { line: prev.line, column: prev.column + Math.max(1, prev.raw.length) }
+          : { line: this.peek().line, column: this.peek().column };
+        this.diagnostics.push({ ...at, message, severity: "ERROR" });
+        if (this.current === before) this.advance();
+        this.synchronize();
+        // `END_IF` etc. órfãos depois do erro não são instrução: descarta.
+        while (
+          !this.isAtEnd() &&
+          this.peek().type === "KEYWORD" &&
+          this.peek().value.startsWith("END_") &&
+          !this.isPOUEndKeyword(pouType)
+        ) {
+          this.advance();
+          this.matchPunctuation(";");
+        }
       }
     }
 
-    // Consome END_PROGRAM / END_FUNCTION_BLOCK / END_FUNCTION se existir
+    // Consome END_PROGRAM / END_FUNCTION_BLOCK / END_FUNCTION
     if (!this.isAtEnd()) {
       this.advance();
+    } else if (startedWithKeyword) {
+      const endKw = `END_${pouType}`;
+      this.diagnostics.push({
+        line: this.peek().line,
+        column: this.peek().column,
+        message: `Esperado '${endKw}' ao final da POU`,
+        severity: "ERROR",
+      });
     }
 
     return {
@@ -252,14 +310,47 @@ export class StParser {
       return {
         type: "INVOCATION_STMT",
         callee: expr.callee,
-        arguments: expr.arguments.map((a) => ({ value: a })),
+        arguments: [
+          ...expr.arguments.map((a) => ({ value: a })),
+          ...(expr.namedArguments ?? []).map((a) => ({
+            name: a.name,
+            value: a.value,
+            isOutput: a.isOutput,
+          })),
+        ],
         loc: expr.loc,
       };
     }
 
-    // Pula token para evitar loop infinito
-    this.advance();
-    return null;
+    // Antes o token era descartado em silêncio (ex.: `x = 1;` sumia sem erro).
+    throw new Error(
+      `Instrução inválida: esperado ':=' (atribuição) ou chamada de bloco após '${this.tokenText(expr)}'`,
+    );
+  }
+
+  private tokenText(expr: Expression): string {
+    if (expr.type === "IDENTIFIER_EXPR") return expr.name;
+    if (expr.type === "LITERAL_EXPR") return expr.raw;
+    if (expr.type === "MEMBER_ACCESS_EXPR") return `${this.tokenText(expr.target)}.${expr.member}`;
+    return this.previous().value;
+  }
+
+  /** Pula tokens até o fim da instrução com erro, para seguir analisando o resto. */
+  private synchronize(): void {
+    while (!this.isAtEnd()) {
+      const tok = this.advance();
+      if (tok.type === "PUNCTUATION" && tok.value === ";") return;
+      const next = this.peek();
+      if (
+        next.type === "KEYWORD" &&
+        (next.value.startsWith("END_") ||
+          ["IF", "CASE", "FOR", "WHILE", "REPEAT", "RETURN", "EXIT", "ELSIF", "ELSE"].includes(
+            next.value,
+          ))
+      ) {
+        return;
+      }
+    }
   }
 
   private parseIfStatement(): IfStatement {
@@ -318,6 +409,32 @@ export class StParser {
     };
   }
 
+  /**
+   * Próximos tokens formam um rótulo de CASE (`10:`, `1, 2:`, `-1:`, `A..B:`)?
+   * Antes qualquer identificador encerrava o ramo, e `x := 1;` dentro do CASE falhava.
+   */
+  private isCaseLabelAhead(): boolean {
+    let i = this.current;
+    let sawValue = false;
+    while (i < this.tokens.length) {
+      const t = this.tokens[i];
+      if (t.type === "INT_LITERAL" || t.type === "IDENTIFIER" || t.type === "BOOL_LITERAL") {
+        sawValue = true;
+      } else if (
+        (t.type === "OPERATOR" && t.value === "-") ||
+        (t.type === "PUNCTUATION" && (t.value === "," || t.value === ".."))
+      ) {
+        // continua no rótulo
+      } else if (t.type === "PUNCTUATION" && t.value === ":") {
+        return sawValue;
+      } else {
+        return false;
+      }
+      i++;
+    }
+    return false;
+  }
+
   private parseCaseStatement(): CaseStatement {
     const loc = this.previousLoc();
     const selector = this.parseExpression();
@@ -338,8 +455,7 @@ export class StParser {
         !this.isAtEnd() &&
         !this.checkKeyword("ELSE") &&
         !this.checkKeyword("END_CASE") &&
-        this.peek().type !== "INT_LITERAL" &&
-        this.peek().type !== "IDENTIFIER"
+        !this.isCaseLabelAhead()
       ) {
         const s = this.parseStatement();
         if (s) stmts.push(s);
@@ -582,17 +698,45 @@ export class StParser {
       this.advance();
       let expr: Expression = { type: "IDENTIFIER_EXPR", name: tok.value, loc };
 
-      // Pode ser chamada de função: IDENT(...)
+      // Pode ser chamada de função/bloco: IDENT(...), com argumentos posicionais
+      // ou nomeados (`IN := x`, `Q => y`).
       if (this.matchPunctuation("(")) {
         const args: Expression[] = [];
-        if (!this.checkPunctuation(")")) {
-          args.push(this.parseExpression());
-          while (this.matchPunctuation(",")) {
+        const named: NamedArgument[] = [];
+        const parseArgument = () => {
+          const next = this.tokens[this.current + 1];
+          if (
+            this.peek().type === "IDENTIFIER" &&
+            next &&
+            next.type === "OPERATOR" &&
+            (next.value === ":=" || next.value === "=>")
+          ) {
+            const nameTok = this.advance();
+            const isOutput = this.advance().value === "=>";
+            named.push({
+              name: nameTok.value,
+              value: this.parseExpression(),
+              isOutput,
+              loc: { line: nameTok.line, column: nameTok.column },
+            });
+          } else {
             args.push(this.parseExpression());
+          }
+        };
+        if (!this.checkPunctuation(")")) {
+          parseArgument();
+          while (this.matchPunctuation(",")) {
+            parseArgument();
           }
         }
         this.consumePunctuation(")", "Esperado ')' ao final dos argumentos");
-        expr = { type: "FUNCTION_CALL_EXPR", callee: tok.value, arguments: args, loc };
+        expr = {
+          type: "FUNCTION_CALL_EXPR",
+          callee: tok.value,
+          arguments: args,
+          namedArguments: named,
+          loc,
+        };
       }
 
       // Membro (.field) ou Array ([index])

@@ -233,6 +233,8 @@ describe("filtro de período das tendências", () => {
   it("define as janelas de tempo", async () => {
     const { TIME_RANGE_MS } = await import("@/components/scada/views/scada-trends-view");
     expect(TIME_RANGE_MS["1m"]).toBe(60_000);
-    expect(TIME_RANGE_MS["24h"]).toBe(86_400_000);
+    // A sessão guarda até 1 h (3600 pontos): não há janela de 24 h sem dados.
+    expect(TIME_RANGE_MS["1h"]).toBe(3_600_000);
+    expect(Object.keys(TIME_RANGE_MS)).not.toContain("24h");
   });
 });

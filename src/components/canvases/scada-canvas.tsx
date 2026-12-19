@@ -17,14 +17,17 @@ import {
   Terminal,
   Warning,
   CodeBlock,
-  CaretLeft,
-  CaretRight,
   Bell,
   CheckCircle,
   ArrowsClockwise,
   Tag as TagIcon,
   ShieldCheck,
+  SquaresFour,
+  Trash,
+  X,
 } from "@phosphor-icons/react";
+import { WidgetPaletteList } from "@/components/editor/sidebars/editor-scada-sidebar";
+import { widgetExpectedTagType } from "@/lib/hmi/widget-binding";
 
 // Script inicial VAZIO: nenhuma tag nem processo é inventado. O usuário
 // escreve a própria lógica com as tags do projeto.
@@ -191,7 +194,13 @@ export function ScadaCanvas() {
   const [livePreview, setLivePreview] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lastLiveResult, setLastLiveResult] = useState<string | null>(null);
-  const [editorOpen, setEditorOpen] = useState(true);
+  // Script aberto só em tela larga; em tablet/celular cobriria a tela inteira.
+  const [editorOpen, setEditorOpen] = useState(
+    () => typeof window === "undefined" || window.innerWidth >= 1600,
+  );
+  const [paletteOpen, setPaletteOpen] = useState(
+    () => typeof window === "undefined" || window.innerWidth >= 768,
+  );
   const [bindOpen, setBindOpen] = useState(false);
   const [scriptLogs, setScriptLogs] = useState<string[]>([]);
   const [scanDuration, setScanDuration] = useState(0);
@@ -461,13 +470,92 @@ export function ScadaCanvas() {
     });
   };
 
+  const expectedType = selectedNode ? widgetExpectedTagType(selectedNode.kind) : "ANY";
+
   return (
-    <div className="flex h-full w-full overflow-hidden select-none">
+    <div className="flex h-full w-full overflow-hidden select-none relative">
+      {/* PALETA DE WIDGETS: coluna no desktop, gaveta sobre a tela no celular */}
+      {paletteOpen && (
+        <div
+          className="absolute inset-y-0 left-0 z-40 w-[min(240px,85vw)] border-r border-border bg-panel shadow-xl md:static md:z-auto md:w-[220px] md:shadow-none flex flex-col"
+          data-testid="hmi-widget-panel"
+        >
+          <div className="flex items-center justify-between border-b border-border px-2 py-1.5">
+            <span className="text-[11px] font-mono uppercase tracking-wider text-muted-foreground">
+              Biblioteca
+            </span>
+            <button
+              type="button"
+              onClick={() => setPaletteOpen(false)}
+              className="h-8 w-8 grid place-items-center rounded hover:bg-accent text-muted-foreground"
+              aria-label="Fechar biblioteca de widgets"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          <WidgetPaletteList
+            className="flex-1"
+            onInserted={(nodeId) => {
+              const node = useProjectStore.getState().nodes.find((n) => n.id === nodeId);
+              // Vínculo guiado: widget que usa tag já abre a escolha da tag.
+              if (node && widgetExpectedTagType(node.kind) !== "NONE") setBindOpen(true);
+              if (typeof window !== "undefined" && window.innerWidth < 768) setPaletteOpen(false);
+            }}
+          />
+        </div>
+      )}
+
       {/* AREA DO CANVAS */}
       <div className="flex-1 min-w-0 relative flex flex-col">
+        <div className="shrink-0 flex items-center gap-1.5 border-b border-border bg-card/30 px-2 py-1">
+          <Button
+            size="sm"
+            variant={paletteOpen ? "secondary" : "outline"}
+            onClick={() => setPaletteOpen((o) => !o)}
+            className="h-8 gap-1.5 text-[11px]"
+            data-testid="hmi-toggle-palette"
+          >
+            <SquaresFour className="h-3.5 w-3.5" /> Widgets
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={!selectedNode}
+            onClick={() => setBindOpen(true)}
+            className="h-8 gap-1.5 text-[11px]"
+            data-testid="hmi-bind-selected"
+          >
+            <TagIcon className="h-3.5 w-3.5" /> Vincular tag
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={!selectedNode}
+            onClick={() => {
+              if (!selectedNode) return;
+              useProjectStore.getState().removeNode(selectedNode.id);
+            }}
+            className="h-8 gap-1.5 text-[11px]"
+            aria-label="Excluir widget selecionado"
+            data-testid="hmi-remove-selected"
+          >
+            <Trash className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Excluir</span>
+          </Button>
+          <Button
+            size="sm"
+            variant={editorOpen ? "secondary" : "outline"}
+            onClick={() => setEditorOpen((o) => !o)}
+            className="h-8 gap-1.5 text-[11px] ml-auto"
+            data-testid="hmi-toggle-script"
+          >
+            <CodeBlock className="h-3.5 w-3.5" /> Script
+          </Button>
+        </div>
+
         {isAlarmActive && <AlarmBanner message={alarmMsg} onAcknowledge={acknowledgeAlarm} />}
 
-        {selectedNode && "tag" in selectedNode.params && (
+        {selectedNode && (
           <SelectedTagBadge
             label={selectedNode.label}
             tagValue={String(selectedNode.params.tag ?? "")}
@@ -481,37 +569,35 @@ export function ScadaCanvas() {
       </div>
 
       <BindTagDialog
+        key={`${selectedId ?? "none"}-${bindOpen ? "open" : "closed"}`}
         open={bindOpen}
         onOpenChange={setBindOpen}
         currentTag={selectedNode ? String(selectedNode.params.tag ?? "") : ""}
         title={selectedNode ? `Vincular tag · ${selectedNode.label}` : "Vincular tag"}
+        expectedType={expectedType === "NONE" ? "ANY" : expectedType}
         onConfirm={(tagName) => {
           if (selectedNode) updateNodeParam(selectedNode.id, "tag", tagName);
         }}
       />
 
-      {/* SCRIPTER SIDEBAR */}
-      <div
-        className={`shrink-0 border-l border-border bg-panel flex flex-col transition-all duration-300 relative ${
-          editorOpen ? "w-[400px]" : "w-0 overflow-hidden border-l-0"
-        }`}
-      >
-        <button
-          onClick={() => setEditorOpen((o) => !o)}
-          aria-label={editorOpen ? "Ocultar Editor Script" : "Mostrar Editor Script"}
-          className={`absolute top-1/2 -translate-y-1/2 z-30 h-12 w-4 bg-panel border border-border rounded-l flex items-center justify-center hover:bg-accent text-muted-foreground hover:text-foreground cursor-pointer shadow-sm hover:h-16 hover:w-5 transition-all ${
-            editorOpen ? "-left-4" : "-left-4 border-r-0"
-          }`}
-          title={editorOpen ? "Ocultar Editor Script" : "Mostrar Editor Script"}
+      {/* SCRIPT: coluna no desktop largo, painel sobre a tela em telas menores */}
+      {editorOpen && (
+        <div
+          className="absolute inset-0 z-40 flex flex-col bg-panel xl:static xl:z-auto xl:w-[400px] xl:shrink-0 xl:border-l xl:border-border"
+          data-testid="hmi-script-panel"
         >
-          {editorOpen ? <CaretRight className="h-3 w-3" /> : <CaretLeft className="h-3 w-3" />}
-        </button>
-
-        {editorOpen && (
           <>
             {/* Header */}
             <div className="flex items-center justify-between border-b border-border bg-card/20 px-3 py-2">
               <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEditorOpen(false)}
+                  className="h-8 w-8 grid place-items-center rounded hover:bg-accent text-muted-foreground xl:hidden"
+                  aria-label="Fechar editor de script"
+                >
+                  <X className="h-4 w-4" />
+                </button>
                 <CodeBlock className="h-4 w-4 text-primary" />
                 <span className="text-[11px] font-mono uppercase tracking-wider text-muted-foreground">
                   Scripting de Animação
@@ -577,8 +663,8 @@ export function ScadaCanvas() {
               scanDuration={scanDuration}
             />
           </>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -28,6 +28,7 @@ export type IROpCode =
   | "JUMP_IF_TRUE" // rCond, targetLabel
   | "JUMP_IF_FALSE" // rCond, targetLabel
   | "CALL_FB" // fbInstanceId, inArgs, outArgs
+  | "CALL_FN" // nome da função padrão, registradores dos argumentos, rDest
   | "RETURN"
   | "NOP";
 

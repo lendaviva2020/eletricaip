@@ -128,6 +128,8 @@ export interface ScadaAlarmItem {
   timestamp: number;
   acknowledgedAt?: number | null;
   acknowledgedBy?: string | null;
+  /** Comentário do operador ao reconhecer (ISA-18.2). */
+  ackComment?: string | null;
   clearedAt?: number | null;
   /**
    * ENGINE = gerado pelo motor de alarmes (some quando o motor o encerra);

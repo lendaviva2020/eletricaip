@@ -2,6 +2,7 @@
 // Tudo atrás de server functions autenticadas; nada de dados mockados.
 import { Fragment, useCallback, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { isDemoProject } from "@/lib/use-project-persistence";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import {
@@ -109,11 +110,19 @@ function StatusBadge({ result }: { result: Record<string, unknown> | null }) {
 
 function RunHistory({ scenarioId }: { scenarioId: string }) {
   const listRuns = useServerFn(listScenarioRuns);
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error } = useQuery({
     queryKey: ["scenario-runs", scenarioId],
     queryFn: () => listRuns({ data: { scenarioId } }) as Promise<RunSummary[]>,
     enabled: Boolean(scenarioId),
+    retry: 1,
   });
+  if (isError) {
+    return (
+      <p className="py-4 text-sm text-destructive">
+        Não foi possível carregar as execuções: {(error as Error).message}
+      </p>
+    );
+  }
 
   if (isLoading) {
     return (
@@ -340,12 +349,14 @@ function RunResultCard({ result, onClose }: { result: RunResult; onClose: () => 
           </p>
           <p className="font-mono text-lg font-bold">{result.metrics.motorsRunning}</p>
         </div>
-        <div className="rounded border border-border/50 p-2">
-          <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
-            Ciclos exaustor
-          </p>
-          <p className="font-mono text-lg font-bold">{result.metrics.exhaustCycles}</p>
-        </div>
+        {result.metrics.exhaustCycles > 0 && (
+          <div className="rounded border border-border/50 p-2">
+            <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
+              Ciclos exaustor
+            </p>
+            <p className="font-mono text-lg font-bold">{result.metrics.exhaustCycles}</p>
+          </div>
+        )}
       </div>
 
       {result.metrics.trips.length > 0 && (
@@ -390,10 +401,12 @@ export function TestScenariosPanel() {
   const runScenario = useServerFn(runTestScenario);
   const removeScenario = useServerFn(deleteTestScenario);
 
-  const { data, isLoading, refetch } = useQuery({
+  const localProject = isDemoProject(projectId);
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["test-scenarios", projectId],
     queryFn: () => listScenarios({ data: { projectId } }) as Promise<ScenarioSummary[]>,
-    enabled: Boolean(projectId),
+    enabled: Boolean(projectId) && !localProject,
+    retry: 1,
   });
 
   const scenarios = useMemo(() => data ?? [], [data]);
@@ -467,7 +480,19 @@ export function TestScenariosPanel() {
       </CardHeader>
 
       <CardContent className="space-y-4">
-        {isLoading ? (
+        {localProject ? (
+          <p className="py-6 text-sm text-muted-foreground">
+            Projeto local de demonstração: cenários são gravados no servidor e exigem um projeto
+            salvo na sua conta.
+          </p>
+        ) : isError ? (
+          <div className="py-6 text-sm text-destructive">
+            Não foi possível carregar os cenários: {(error as Error).message}{" "}
+            <Button variant="outline" size="sm" className="ml-2 h-9" onClick={() => refetch()}>
+              Tentar de novo
+            </Button>
+          </div>
+        ) : isLoading ? (
           <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
             <CircleNotch className="h-4 w-4 animate-spin" /> {t("editors.loadingScenarios")}
           </div>

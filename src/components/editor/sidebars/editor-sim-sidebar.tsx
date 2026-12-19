@@ -1,48 +1,39 @@
-import { useState, useEffect } from "react";
-import {
-  Play,
-  Square,
-  Eye,
-  Sliders,
-  ArrowsClockwise,
-  ShieldWarning,
-  Sparkle,
-} from "@phosphor-icons/react";
+import { useState } from "react";
+import { Play, Square, ArrowsClockwise } from "@phosphor-icons/react";
 import { SidebarShell } from "./sidebar-primitives";
 import { useEditorStore } from "@/lib/editor/store";
 import { useProjectStore } from "@/lib/project-store";
 import { startLocalSimulation, disconnect, isLocalRunning } from "@/lib/runtime-client";
+import { useMotorControlStore } from "@/lib/simulation/motor-control-store";
+import { useSafetyStore } from "@/lib/simulation/safety-core";
 import { useI18n } from "@/lib/i18n";
 
 export function EditorSimSidebar() {
   const { t } = useI18n();
-  const [running, setRunning] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
 
   const editorTags = useEditorStore((s) => s.editorTags);
   const forceTagValue = useEditorStore((s) => s.forceTagValue);
   const releaseTag = useEditorStore((s) => s.releaseTag);
 
   const projectTags = useProjectStore((s) => s.tags);
-  const runtime = useProjectStore((s) => s.runtime);
-
-  // Keep simulation running state synced with the runtime client
-  useEffect(() => {
-    const checkState = () => {
-      setRunning(isLocalRunning() || runtime.connected);
-    };
-    checkState();
-    const interval = setInterval(checkState, 250);
-    return () => clearInterval(interval);
-  }, [runtime]);
+  // Simulação = motor de proteção dos motores do unifilar (mesmo do canvas/CCM).
+  const running = useMotorControlStore((s) => s.ticking);
+  const motorCount = useMotorControlStore((s) => s.fleet.length);
+  const rejection = useMotorControlStore((s) => s.lastRejection);
+  const emergency = useSafetyStore((s) => s.emergencyLatched);
 
   const toggleSimulation = async () => {
+    const mcc = useMotorControlStore.getState();
     if (running) {
-      await disconnect();
-      setRunning(false);
+      mcc.setTicking(false);
+      if (isLocalRunning()) await disconnect();
     } else {
-      startLocalSimulation();
-      setRunning(true);
+      mcc.setTicking(true);
+      // Publica os valores dos motores simulados nas tags (sem sinal inventado).
+      if (useMotorControlStore.getState().ticking && !useProjectStore.getState().runtime.connected)
+        startLocalSimulation();
     }
   };
 
@@ -93,25 +84,28 @@ export function EditorSimSidebar() {
       forceTagValue(tagId, !currentVal);
     } else {
       const tagName = tagId.replace("scada-", "");
-      useProjectStore.getState().tags[tagName] = !currentVal;
-      useProjectStore.setState((s) => ({ tags: { ...s.tags } }));
+      useProjectStore.setState((s) => ({ tags: { ...s.tags, [tagName]: !currentVal } }));
     }
   };
 
-  const handleSliderChange = (tagId: string, val: number, source: "plc" | "scada") => {
+  const commitNumber = (tagId: string, raw: string, source: "plc" | "scada") => {
+    const val = Number(raw.replace(",", "."));
+    setDrafts((d) => {
+      const next = { ...d };
+      delete next[tagId];
+      return next;
+    });
+    if (raw.trim() === "" || !Number.isFinite(val)) return;
     if (source === "plc") {
       forceTagValue(tagId, val);
     } else {
       const tagName = tagId.replace("scada-", "");
-      useProjectStore.getState().tags[tagName] = val;
-      useProjectStore.setState((s) => ({ tags: { ...s.tags } }));
+      useProjectStore.setState((s) => ({ tags: { ...s.tags, [tagName]: val } }));
     }
   };
 
-  const handleRelease = (tagId: string, source: "plc" | "scada") => {
-    if (source === "plc") {
-      releaseTag(tagId);
-    }
+  const handleRelease = (tagId: string) => {
+    releaseTag(tagId);
   };
 
   return (
@@ -124,9 +118,12 @@ export function EditorSimSidebar() {
 
         {/* Start / Stop Trigger */}
         <button
+          type="button"
           onClick={toggleSimulation}
+          disabled={!running && (motorCount === 0 || emergency)}
+          data-testid="sim-sidebar-toggle"
           style={{ background: running ? "none" : "var(--gradient-primary)" }}
-          className={`w-full h-9 rounded flex items-center justify-center gap-2 text-[11px] font-bold uppercase tracking-wider cursor-pointer border transition-all ${
+          className={`w-full h-9 rounded flex items-center justify-center gap-2 text-[11px] font-bold uppercase tracking-wider cursor-pointer border transition-all disabled:cursor-not-allowed disabled:opacity-50 ${
             running
               ? "border-destructive text-destructive hover:bg-destructive/10"
               : "border-primary text-primary-foreground hover:opacity-90"
@@ -135,7 +132,7 @@ export function EditorSimSidebar() {
           {running ? (
             <>
               <Square className="h-3.5 w-3.5 fill-current" />
-              <span>Parar Simulação</span>
+              <span>Parar simulação</span>
             </>
           ) : (
             <>
@@ -144,6 +141,14 @@ export function EditorSimSidebar() {
             </>
           )}
         </button>
+        <p className="mt-2 text-[10px] leading-snug text-muted-foreground">
+          {emergency
+            ? "Emergência simulada travada — rearme no canvas."
+            : motorCount === 0
+              ? "Sem motores no unifilar: desenhe um ramal para simular."
+              : `${motorCount} motor(es) do unifilar. Simulação local, sem comando de campo.`}
+        </p>
+        {rejection && <p className="mt-1 text-[10px] text-destructive">{rejection.reason}</p>}
       </div>
 
       <div className="px-3 py-3 space-y-4 overflow-auto scrollbar-thin flex-1">
@@ -156,7 +161,7 @@ export function EditorSimSidebar() {
             type="text"
             aria-label="Buscar variavel ou tag"
             title="Buscar variavel ou tag"
-            placeholder="M01.SPEED, %I0.0..."
+            placeholder="Nome da tag"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="w-full h-8 px-2 rounded bg-input border border-border text-[11px] outline-none focus:ring-1 focus:ring-primary font-mono"
@@ -174,7 +179,9 @@ export function EditorSimSidebar() {
 
           {filteredTags.length === 0 ? (
             <div className="text-[10px] text-muted-foreground italic text-center p-3 border border-dashed border-border/40 rounded bg-card/20">
-              Nenhuma variável ativa.
+              {allTags.length === 0
+                ? "O projeto ainda não tem tags (Ladder, CLP ou SCADA)."
+                : "Nenhuma tag com esse nome."}
             </div>
           ) : (
             <div className="space-y-2">
@@ -211,7 +218,7 @@ export function EditorSimSidebar() {
                       {isBool ? (
                         <button
                           onClick={() => handleToggleBool(tag.id, Boolean(tag.value), tag.source)}
-                          className={`h-6 px-2 rounded text-[10px] font-bold uppercase tracking-wider cursor-pointer border transition-all ${
+                          className={`h-8 px-2 rounded text-[10px] font-bold uppercase tracking-wider cursor-pointer border transition-all ${
                             tag.value
                               ? "bg-success/20 border-success text-success"
                               : "bg-muted-foreground/10 border-border text-muted-foreground"
@@ -220,30 +227,27 @@ export function EditorSimSidebar() {
                           {tag.value ? "TRUE" : "FALSE"}
                         </button>
                       ) : (
-                        <div className="flex-1 flex items-center gap-2">
-                          <input
-                            type="range"
-                            aria-label={`Forcar valor de ${tag.name}`}
-                            title={`Forcar valor de ${tag.name}`}
-                            min="0"
-                            max="100"
-                            value={numVal}
-                            onChange={(e) =>
-                              handleSliderChange(tag.id, Number(e.target.value), tag.source)
-                            }
-                            className="flex-1 accent-primary h-1 bg-input rounded-lg appearance-none cursor-pointer"
-                          />
-                          <span className="text-[10px] font-mono text-muted-foreground min-w-[30px] text-right">
-                            {numVal.toFixed(0)}
-                          </span>
-                        </div>
+                        <input
+                          type="number"
+                          inputMode="decimal"
+                          aria-label={`Valor de ${tag.name}`}
+                          title={`Valor de ${tag.name} (Enter aplica)`}
+                          value={drafts[tag.id] ?? String(numVal)}
+                          onChange={(e) => setDrafts((d) => ({ ...d, [tag.id]: e.target.value }))}
+                          onBlur={(e) => commitNumber(tag.id, e.target.value, tag.source)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+                          }}
+                          className="h-8 w-full min-w-0 flex-1 rounded border border-border bg-input px-2 font-mono text-[11px] outline-none focus:ring-1 focus:ring-primary"
+                        />
                       )}
 
-                      {tag.forced && (
+                      {tag.forced && tag.source === "plc" && (
                         <button
-                          onClick={() => handleRelease(tag.id, tag.source)}
+                          type="button"
+                          onClick={() => handleRelease(tag.id)}
                           title="Liberar Forçamento (Release)"
-                          className="h-6 w-6 rounded bg-warning/20 border border-warning/40 text-warning flex items-center justify-center cursor-pointer hover:bg-warning/35 transition-all"
+                          className="h-8 w-8 shrink-0 rounded bg-warning/20 border border-warning/40 text-warning flex items-center justify-center cursor-pointer hover:bg-warning/35 transition-all"
                         >
                           <ArrowsClockwise className="h-3 w-3" />
                         </button>

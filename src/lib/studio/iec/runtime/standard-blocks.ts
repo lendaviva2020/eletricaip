@@ -101,6 +101,22 @@ export class CtuBlock {
   }
 }
 
+export class CtdBlock {
+  public Q = false;
+  public CV = 0;
+  private lastCD = false;
+
+  public execute(CD: boolean, LOAD: boolean, PV: number): void {
+    if (LOAD) {
+      this.CV = PV;
+    } else if (CD && !this.lastCD && this.CV > -32768) {
+      this.CV--;
+    }
+    this.Q = this.CV <= 0;
+    this.lastCD = CD;
+  }
+}
+
 export class RTrigBlock {
   public Q = false;
   private lastCLK = false;

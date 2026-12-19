@@ -33,11 +33,36 @@ export const HmiLinkSchema = z.object({
 });
 export type HmiLink = z.infer<typeof HmiLinkSchema>;
 
+/**
+ * Alarme de limite configurado pelo engenheiro (ISA-18.2: todo alarme nasce de
+ * uma configuração racionalizada; nenhum é criado automaticamente). Salvo junto
+ * da tela de processo, no projeto.
+ */
+export const HMI_MAX_ALARMS = 200;
+export const LimitAlarmSchema = z
+  .object({
+    id: z.string().regex(/^ALM[0-9]{1,6}$/),
+    tag: z.string().regex(/^[A-Za-z0-9_.-]{1,64}$/),
+    kind: z.enum(["HIGH", "LOW", "DIGITAL"]),
+    limit: z.number().finite().min(-1e9).max(1e9).optional(),
+    trigger: z.boolean().optional(),
+    deadband: z.number().finite().min(0).max(1e6).default(0),
+    delayS: z.number().int().min(0).max(600).default(0),
+    priority: z.enum(["CRITICAL", "HIGH", "MEDIUM", "LOW"]),
+    description: z.string().min(3).max(120),
+    enabled: z.boolean().default(true),
+  })
+  .refine((a) => (a.kind === "DIGITAL" ? typeof a.trigger === "boolean" : a.limit !== undefined), {
+    message: "limite ausente",
+  });
+export type LimitAlarm = z.infer<typeof LimitAlarmSchema>;
+
 export const HmiDocSchema = z.object({
   version: z.literal(HMI_DOC_VERSION).default(HMI_DOC_VERSION),
   title: z.string().max(120).default("Tela de processo"),
   equipment: z.array(HmiEquipmentSchema).max(HMI_MAX_EQUIPMENT).default([]),
   links: z.array(HmiLinkSchema).max(HMI_MAX_LINKS).default([]),
+  alarms: z.array(LimitAlarmSchema).max(HMI_MAX_ALARMS).optional(),
 });
 export type HmiDoc = z.infer<typeof HmiDocSchema>;
 

@@ -56,53 +56,48 @@ describe("SimCanvas — estabilidade contra React #185 e sem planta pronta", () 
     vi.restoreAllMocks();
   });
 
-  it("monta o SimCanvas sem loop de renderização e sem planta de exemplo", () => {
+  it("monta o SimCanvas sem loop de renderização, sem planta de exemplo e com o aviso de simulação", () => {
     expect(() => {
       renderWithQuery(<SimCanvas />);
     }).not.toThrow();
 
     expect(screen.queryByText(/8 motores/i)).toBeNull();
-    expect(screen.getByText(/Pausar Plot/i)).toBeTruthy();
+    expect(screen.getByTestId("sim-banner").textContent).toMatch(/MODO SIMULAÇÃO/);
+    expect(screen.getByTestId("sim-motors").textContent).toMatch(/Nenhum motor no unifilar/);
+    // Sem motor e sem tag: gráfico mostra "sem sinal", nunca 0 plausível.
+    expect(screen.getAllByText("sem sinal").length).toBeGreaterThan(0);
   });
 
-  it("alimenta os gráficos do SimCanvas com amostras periódicas e permite pausar/iniciar plot", () => {
+  it("amostra periodicamente e permite congelar/retomar o gráfico", () => {
     renderWithQuery(<SimCanvas />);
-
-    expect(screen.getByText("0 pts")).toBeTruthy();
-
-    // Avança 450ms (3 ciclos de 150ms do osciloscópio)
+    const count = () => {
+      return Number(screen.getByTestId("sim-sample-count").textContent ?? "NaN");
+    };
+    expect(count()).toBe(0);
     act(() => {
-      vi.advanceTimersByTime(450);
+      vi.advanceTimersByTime(750);
     });
-    expect(screen.getByText("3 pts")).toBeTruthy();
-
-    // Pausa o plot
-    const pausePlotBtn = screen.getByRole("button", { name: /Pausar Plot/i });
-    act(() => {
-      fireEvent.click(pausePlotBtn);
-    });
-    expect(screen.getByRole("button", { name: /Iniciar Plot/i })).toBeTruthy();
+    expect(count()).toBe(3);
 
     act(() => {
-      vi.advanceTimersByTime(450);
+      fireEvent.click(screen.getByRole("button", { name: /Congelar gráfico/i }));
     });
-    // Contagem de amostras não deve aumentar enquanto pausado
-    expect(screen.getByText("3 pts")).toBeTruthy();
+    act(() => {
+      vi.advanceTimersByTime(750);
+    });
+    expect(count()).toBe(3);
 
-    // Retoma o plot
-    const startPlotBtn = screen.getByRole("button", { name: /Iniciar Plot/i });
     act(() => {
-      fireEvent.click(startPlotBtn);
+      fireEvent.click(screen.getByRole("button", { name: /Retomar gráfico/i }));
     });
     act(() => {
-      vi.advanceTimersByTime(300);
+      vi.advanceTimersByTime(500);
     });
-    expect(screen.getByText("5 pts")).toBeTruthy();
+    expect(count()).toBe(5);
   });
 
-  it("não dispara alarme inventado (motor M-01, reator R-401) para tag qualquer", () => {
+  it("não inventa alarme (motor M-01, reator R-401) para tag qualquer; tag vira opção do osciloscópio", () => {
     renderWithQuery(<SimCanvas />);
-
     act(() => {
       useEditorStore.getState().upsertTag({
         id: "t1",
@@ -113,14 +108,10 @@ describe("SimCanvas — estabilidade contra React #185 e sem planta pronta", () 
       });
     });
     act(() => {
-      vi.advanceTimersByTime(150);
-    });
-
-    const alarmsBtn = screen.getByRole("button", { name: /Alarmes/i });
-    act(() => {
-      fireEvent.click(alarmsBtn);
+      vi.advanceTimersByTime(2100);
     });
     expect(screen.queryByText(/M-01/i)).toBeNull();
     expect(screen.queryByText(/R-401/i)).toBeNull();
+    expect(screen.getByRole("button", { name: "TEMP_M01" })).toBeTruthy();
   });
 });

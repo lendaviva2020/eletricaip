@@ -5,6 +5,7 @@ import {
   type RealtimePostgresChangesPayload,
 } from "@supabase/supabase-js";
 import { useProjectStore, type TickPayload } from "./project-store";
+import { useMotorControlStore } from "./simulation/motor-control-store";
 
 const STORAGE_KEY = "eletricai.runtime.config";
 const CHANNEL_NAME = "eletricai:runtime";
@@ -131,9 +132,9 @@ export async function disconnect(): Promise<void> {
   useProjectStore.getState().setRuntime({ connected: false, source: "off" });
 }
 
-// Simulador local (fonte "local", rotulado SIM) — sinais de EXEMPLO quando não
-// há runtime real conectado. Não emite alarmes de proteção: a proteção de
-// motores com modelo físico (IEC 60947-4-1) fica no CCM supervisório.
+// Simulador local (fonte "local", rotulado SIM) — publica os valores do modelo
+// de motores do CCM (derivado do unifilar) quando não há runtime real. Não
+// inventa sinais e não emite alarmes: a proteção fica no CCM supervisório.
 export function startLocalSimulation(): void {
   if (localTimer) return;
   const store = useProjectStore.getState();
@@ -162,25 +163,21 @@ export function startLocalSimulation(): void {
     const energized: Record<string, boolean> = {};
     const logs: import("./project-store").RuntimeLog[] = [];
 
-    for (const n of s.nodes) {
-      if (n.kind === "tank") {
-        const lvl = 50 + Math.sin(localTick / 30) * 30;
-        tags[`${n.id}.NIVEL`] = +lvl.toFixed(1);
-        params[n.id] = { nivel: `${lvl.toFixed(1)}%` };
-      }
-      if (n.kind === "motor" || n.kind === "pump") {
-        const speed = 1450 + Math.sin(localTick / 8 + n.id.length) * 40;
-        const current = 14 + Math.abs(Math.sin(localTick / 10)) * 4;
-        tags[`${n.id}.SPEED`] = Math.round(speed);
-        tags[`${n.id}.CURRENT`] = +current.toFixed(1);
-        params[n.id] = { Speed: `${Math.round(speed)} rpm`, I: `${current.toFixed(1)}A` };
-        energized[n.id] = current > 12;
-      }
-      if (n.kind === "valve") {
-        const pos = 50 + Math.sin(localTick / 20) * 40;
-        tags[`${n.id}.POS`] = +pos.toFixed(0);
-        params[n.id] = { pos: `${pos.toFixed(0)}%` };
-      }
+    // Valores dos motores vêm do modelo de proteção do CCM (alimentado pelo
+    // unifilar). Sem motor simulado, nada é publicado — nunca uma senoide de
+    // exemplo (antes: 1450 rpm ±40, 14–18 A, nível e válvula inventados).
+    const mcc = useMotorControlStore.getState();
+    for (const m of mcc.fleet) {
+      const d = mcc.drives[m.config.id];
+      if (!d) continue;
+      const tag = m.config.tag;
+      tags[`${tag}.SPEED`] = Math.round(d.speed_rpm);
+      tags[`${tag}.CURRENT`] = Math.round(d.current_A * 10) / 10;
+      params[m.nodeId] = {
+        Speed: `${Math.round(d.speed_rpm)} rpm`,
+        I: `${d.current_A.toFixed(1)}A`,
+      };
+      energized[m.nodeId] = d.runState === "RUNNING" || d.runState === "STARTING";
     }
 
     if (localTick % 80 === 0 && scanSamples > 0) {

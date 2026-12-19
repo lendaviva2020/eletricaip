@@ -124,7 +124,7 @@ describe("busca na paleta SCADA", () => {
   it("SCADA: filtra widgets pelo nome", () => {
     render(<EditorScadaSidebar />);
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "alarm" } });
-    expect(screen.getByText("Alarm Banner")).toBeTruthy();
-    expect(screen.queryByText("Gauge")).toBeNull();
+    expect(screen.getByText("Faixa de alarme")).toBeTruthy();
+    expect(screen.queryByText("Mostrador (gauge)")).toBeNull();
   });
 });

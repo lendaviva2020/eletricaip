@@ -21,6 +21,7 @@ import { useScadaStore } from "@/lib/scada/scada-store";
 import { summarizeDrivers } from "@/lib/scada/types";
 import type { ScadaViewId } from "@/lib/scada/types";
 import { cn } from "@/lib/utils";
+import { effectiveScanCycleMs, formatScanCycle } from "@/lib/scada/supervisory-settings";
 
 interface NavItemDef {
   id: ScadaViewId;
@@ -39,6 +40,7 @@ export function ScadaSidebar() {
   const gatewayStatus = useScadaStore((s) => s.gatewayStatus);
   const isDemoProject = useScadaStore((s) => s.isDemoProject);
   const drivers = summarizeDrivers(gatewayStatus, isDemoProject);
+  const scanCycleMs = useScadaStore((s) => effectiveScanCycleMs(s.settings.scanCycleMs));
 
   const navItems: NavItemDef[] = [
     { id: "overview", label: "Visão Geral", icon: Gauge },
@@ -179,7 +181,7 @@ export function ScadaSidebar() {
         </div>
 
         <div className="flex items-center justify-between text-[10px] text-zinc-500 pt-0.5">
-          <span>Ciclo de atualização: 1 s</span>
+          <span>Ciclo de atualização: {formatScanCycle(scanCycleMs)}</span>
         </div>
       </div>
     </aside>

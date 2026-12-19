@@ -89,13 +89,21 @@ export type EarthingSystem = "TN-S" | "TN-C" | "TN-C-S" | "TT" | "IT";
 export interface ShortCircuitResult {
   /** Corrente de curtocircuito trifásica de symmetria (kA rms). */
   Ik3ph_kA: number;
-  /** Corrente de curto monofásica (terra) em regime permanente (kA rms). */
+  /**
+   * Corrente inicial simétrica de curto fase-terra nos terminais do trafo (kA rms).
+   * Só vale para TN (laço fechado pelo condutor de proteção). Em TT o laço passa
+   * por RA + RB e em IT a 1ª falta não é limitada pelo trafo: `Ik1ph_applicable`
+   * fica `false` e o valor é 0 (não calculável aqui — nunca presumido).
+   */
   Ik1ph_kA: number;
+  Ik1ph_applicable: boolean;
+  /** Motivo quando `Ik1ph_applicable` é falso. */
+  Ik1ph_note?: string;
   /** Corrente de pico da primeira meia-onda (kA). */
   ip_kA: number;
   /** Fator X/R da rede (equivalente do trafo). */
   X_R: number;
-  /** Fator de tensão c da IEC 60909-0 (1,1 em BT; 1,05 em MT). */
+  /** Fator de tensão cmax da IEC 60909-0 Tab. 1 (1,10 em BT com tolerância +10 %; 1,10 em MT). */
   c_factor: number;
   /** Fator de curto monofásico Z0/Z1 derivado do grupo vetorial. */
   k0_ratio: number;
@@ -127,11 +135,18 @@ export function zeroSequenceRatio(vectorGroup?: string): number {
 }
 
 /**
- * Fator de tensão c (IEC 60909-0 §3.6.1):
- * 1,10 em BT (Un ≤ 1 kV) e 1,05 em MT (1 kV < Un ≤ 35 kV).
+ * Fator de tensão cmax (IEC 60909-0 Tab. 1), usado no curto MÁXIMO:
+ * BT (Un ≤ 1 kV) com tolerância de +10 % → 1,10; MT/AT (Un > 1 kV) → 1,10.
+ * (Versão anterior usava 1,05 em MT — esse é o cmax de BT com tolerância +6 %,
+ * não o de MT; subestimava o curto de MT em 4,5 %.)
  */
-export function voltageFactorC(voltage_V: number): number {
-  return voltage_V <= 1000 ? 1.1 : 1.05;
+export function voltageFactorC(_voltage_V: number): number {
+  return 1.1;
+}
+
+/** Fator de tensão cmin (IEC 60909-0 Tab. 1) para o curto MÍNIMO: 0,95 em BT, 1,00 em MT. */
+export function voltageFactorCmin(voltage_V: number): number {
+  return voltage_V <= 1000 ? 0.95 : 1.0;
 }
 
 /**
@@ -164,13 +179,19 @@ export function shortCircuitIEC60909(
   if (uk <= 0 || uk > 30) throw new Error("transformer_impedance_out_of_range");
 
   const c = voltageFactorC(U);
-  const Z = ((uk / 100) * (U * U)) / (Sn * 1000); // ohm/fase (Sn em VA)
+  // IEC 60909-0 eq. (7): ZT = ukr/100 · UrT²/SrT — com a tensão NOMINAL do trafo
+  // (UrT), não a tensão do barramento; a tensão de serviço Un entra só no numerador.
+  const UrT = trafo.secondary_V;
+  const Z = ((uk / 100) * (UrT * UrT)) / (Sn * 1000); // ohm/fase (Sn em VA)
   const Ik3ph = (c * U) / (SQRT3 * Z); // A rms
 
   const k0 = zeroSequenceRatio(trafo.vector_group);
-  // IT aterrado por impedância reduz a corrente monofásica pela metade.
-  const earthPenalty = opts.earthing === "IT" ? 2 : 1;
-  const Ik1ph = (Ik3ph * 3) / ((2 + k0) * earthPenalty);
+  // Fase-terra nos terminais (IEC 60909-0 eq. 52): I"k1 = √3·c·Un/|2Z1 + Z0| = Ik3·3/(2 + k0).
+  // Só no TN o laço fecha pelo PE/PEN. TT (laço por RA + RB) e IT (1ª falta capacitiva)
+  // não são limitados pelo trafo: não calculável aqui.
+  const earthing = opts.earthing;
+  const ik1Applicable = earthing !== "TT" && earthing !== "IT";
+  const Ik1ph = ik1Applicable ? (Ik3ph * 3) / (2 + k0) : 0;
 
   const xr = trafo.x_r_ratio ?? typicalXR(Sn);
   // IEC 60909-0 §8.1: ip = κ · √2 · I''k (√2 = rms→crista; usar √3 superestimava ip em 22,5 %).
@@ -179,6 +200,12 @@ export function shortCircuitIEC60909(
   return {
     Ik3ph_kA: round2(Ik3ph / 1000),
     Ik1ph_kA: round2(Ik1ph / 1000),
+    Ik1ph_applicable: ik1Applicable,
+    Ik1ph_note: ik1Applicable
+      ? undefined
+      : earthing === "TT"
+        ? "TT: a falta fase-terra fecha pela resistência de aterramento (RA + RB), não pelo trafo — proteção por DR (NBR 5410 §5.1.2.2.4.3)."
+        : "IT: a 1ª falta não produz corrente significativa (só capacitiva); exige DSI e verificação da 2ª falta (NBR 5410 §5.1.2.2.4.4).",
     ip_kA: round2(ip / 1000),
     X_R: round2(xr),
     c_factor: c,
@@ -234,7 +261,7 @@ export interface CircuitFeederShortCircuitResult {
   Z_loop_min_mOhm: number;
   /** Resistência do cabo a 20 °C (frio, máximo defeito) (mΩ). */
   R_cable_20C_mOhm: number;
-  /** Resistência do cabo a 70 °C (quente, mínimo defeito para desarme) (mΩ). */
+  /** Resistência do cabo na temperatura final do curto (IEC 60909-0 eq. 34) — curto mínimo (mΩ). */
   R_cable_hot_mOhm: number;
   /** Reatância indutiva do cabo (mΩ). */
   X_cable_mOhm: number;
@@ -262,9 +289,14 @@ export function calculateCircuitFeederShortCircuit(
   const insulation = spec.insulation ?? "PVC";
   const t_clearing = spec.clearingTime_s ?? 0.04;
 
-  // Resistividade: Cobre (0,017241 a 20°C, 0,0178 a 70°C); Alumínio (0,02826 a 20°C, 0,034 a 70°C)
+  // Resistividade a 20 °C (IEC 60228): cobre 0,017241; alumínio 0,028264 Ω·mm²/m.
+  // Curto MÍNIMO: condutor na temperatura final do curto (IEC 60909-0 §5.3.1, eq. 34):
+  // R = R20·[1 + 0,004·(θe − 20)], θe = 160 °C (PVC) / 250 °C (EPR/XLPE).
+  // (Antes: 0,0178 rotulado "70 °C" para o cobre — na verdade ≈ 30 °C; o curto
+  // mínimo ficava otimista e o seccionamento automático podia ser aprovado indevidamente.)
   const rho20 = material === "copper" ? 0.017241 : 0.028264;
-  const rhoHot = material === "copper" ? 0.0178 : 0.034;
+  const thetaEnd = insulation === "PVC" ? 160 : 250;
+  const rhoHot = rho20 * (1 + 0.004 * (thetaEnd - 20));
   const x_unit = 0.08e-3; // 0,08 mΩ/m = 0,08 × 10^-3 Ω/m
 
   // 1. Impedância a montante (R_up e X_up em ohm)
@@ -305,7 +337,7 @@ export function calculateCircuitFeederShortCircuit(
 
   // 4. Curto-Circuito Mínimo Fase-Neutro/Fase-Terra (Cabo quente, c_min = 0,95)
   // Impedância de loop: condutor de fase + condutor de retorno neutro/PE
-  const c_min = 0.95;
+  const c_min = voltageFactorCmin(U);
   const U_fase = U / SQRT3;
   const loopMultiplier = phases === 1 ? 2 : 2; // ida e volta no defeito fase-neutro/terra
   const R_loop = R_up + loopMultiplier * R_c_hot;
@@ -363,7 +395,7 @@ export interface ProtectionDevice {
   instantaneous_A?: number;
   /** Capacidade de ruptura (kA). Ausente → assume 25 kA (comum em BT). */
   breaking_kA?: number;
-  /** Atraso térmico (s) a 6×In, usado só na comparação qualitativa. */
+  /** @deprecated Não é mais usado: a seletividade é amperimétrica (ver `selectivityIEC60947`). */
   thermal_delay_s?: number;
 }
 
@@ -413,31 +445,55 @@ export function checkBreakingCapacity(devices: ProtectionDevice[], Ik_kA: number
   });
 }
 
-export type SelectivityMode = "total" | "partial" | "none";
+export type SelectivityMode = "total" | "partial" | "none" | "indeterminate";
 
 export interface SelectivityResult {
   upstreamId: string;
   downstreamId: string;
   mode: SelectivityMode;
   selective: boolean;
-  /** Corrente máxima (A) até a qual o montante isola o defeito sozinho. */
+  /** Limite de seletividade Is (A): até essa corrente só o jusante atua. 0 = nenhuma no curto. */
   maxDiscriminatingCurrent_A: number;
+  /** In(montante) / In(jusante). Abaixo de 1,6 a sobrecarga pode desligar os dois. */
+  overloadRatio: number;
   reasons: string[];
 }
 
+/** Faixa do disparo magnético instantâneo [mínimo, máximo] em A, ou null se desconhecida. */
+export function magneticBand(device: ProtectionDevice): [number, number] | null {
+  if (device.instantaneous_A) {
+    // IEC 60947-2 §8.3.3.1.2: tolerância de ±20 % sobre o ajuste do instantâneo.
+    return [device.instantaneous_A * 0.8, device.instantaneous_A * 1.2];
+  }
+  // IEC 60898-1 Tab. 7 (MCB): B 3–5, C 5–10, D 10–20 × In; IEC 60947-2 (K 8–14, Z 2–3).
+  const bands: Record<string, [number, number]> = {
+    B: [3, 5],
+    C: [5, 10],
+    D: [10, 20],
+    K: [8, 14],
+    Z: [2, 3],
+  };
+  const b = device.curve ? bands[device.curve] : undefined;
+  return b ? [device.rating_A * b[0], device.rating_A * b[1]] : null;
+}
+
+/** Relação mínima de correntes nominais para seletividade na sobrecarga (prática usual). */
+export const SELECTIVITY_OVERLOAD_RATIO = 1.6;
+
 /**
- * Seletividade corrente-tempo entre dois dispositivos em série.
+ * Seletividade amperimétrica entre dois dispositivos em série (método dos guias
+ * de coordenação; mesmo critério do unifilar em `trip-curves.ts`):
  *
- * Regras aplicadas (conservadoras, derivadas das curvas da IEC 60947-1):
- * 1. Magnética: exige I_inst(montante) ≥ 1,5 × I_inst(jusante). Sem isso o
- *    montante pode disparar no mesmo defeito → "none".
- * 2. Térmica: exige que o tempo do montante a 1,5×In(jusante) seja maior que
- *    o do jusante. Aproximado pelo atraso térmico informado.
- * 3. Ruptura: se o montante não rompe a corrente disponível, a seletividade
- *    é irrelevantemente nula.
+ * 1. In(montante) ≤ In(jusante) → nenhuma.
+ * 2. Sobrecarga: exige In(montante) ≥ 1,6 × In(jusante) (aviso quando não).
+ * 3. Curto: o montante não dispara instantaneamente abaixo do seu magnético
+ *    MÍNIMO (Is). Se Is não supera o magnético mínimo do jusante, os dois
+ *    podem disparar juntos → nenhuma no curto. Senão: curto no ponto ≤ Is →
+ *    total; > Is → parcial até Is.
+ * 4. Sem ajuste/curva do instantâneo (MCCB/ACB/fusível sem dado) → indeterminada.
  *
- * Isto é uma análise de coordenação simplificada. A seletividade total
- * definitiva depende das tabelas do fabricante.
+ * A seletividade definitiva acima de Is depende das tabelas do fabricante
+ * (seletividade energética), que este cálculo não presume.
  */
 export function selectivityIEC60947(
   upstream: ProtectionDevice,
@@ -445,60 +501,55 @@ export function selectivityIEC60947(
   faultCurrent_A: number,
 ): SelectivityResult {
   const reasons: string[] = [];
-  const iUp = defaultInstantaneous(upstream);
-  const iDown = defaultInstantaneous(downstream);
-
-  const magRatio = iDown > 0 ? iUp / iDown : 0;
-  const magOk = magRatio >= 1.5;
-  reasons.push(
-    `instantâneo montante ${round1(iUp)}A vs jusante ${round1(iDown)}A (razão ${round2(magRatio)})`,
-  );
-
-  const thermalUp = upstream.thermal_delay_s ?? defaultThermalDelay(upstream.rating_A);
-  const thermalDown = downstream.thermal_delay_s ?? defaultThermalDelay(downstream.rating_A);
-  // Razão de tempos: proteção montante precisa ser bem mais lenta.
-  const thermalRatio = thermalDown > 0 ? thermalUp / thermalDown : 0;
-  const thermalOk = thermalRatio >= 3;
-  reasons.push(`atraso térmico ${round1(thermalUp)}s vs ${round1(thermalDown)}s`);
-
-  const rUp = upstream.rating_A;
-  const rDown = downstream.rating_A;
-  const ratingOk = rUp >= rDown * 2;
-  reasons.push(`classificação ${rUp}A vs ${rDown}A`);
-
-  const ratioFaultUpstream = iUp > 0 ? faultCurrent_A / iUp : Infinity;
-  const ratioFaultDownstream = iDown > 0 ? faultCurrent_A / iDown : Infinity;
-
-  let mode: SelectivityMode;
-  if (!magOk) {
-    mode = "none";
-  } else if (ratingOk && thermalOk) {
-    // Se o defeito excede o instantâneo do jusante, quem manda é o tempo.
-    mode = ratioFaultDownstream <= 1.2 ? "total" : ratioFaultUpstream >= 1.2 ? "partial" : "total";
-  } else if (ratingOk) {
-    mode = "partial";
-  } else {
-    mode = "none";
-  }
-
-  const maxDiscriminating = mode === "total" ? iUp : mode === "partial" ? iDown * 3 : 0;
-
-  return {
+  const ratio = downstream.rating_A > 0 ? upstream.rating_A / downstream.rating_A : 0;
+  const base = {
     upstreamId: upstream.id,
     downstreamId: downstream.id,
-    mode,
-    selective: mode !== "none",
-    maxDiscriminatingCurrent_A: round1(maxDiscriminating),
-    reasons,
+    overloadRatio: round2(ratio),
   };
-}
-
-/** Atraso térmico típico (s) a 6×In, escala aproximada por classificação. */
-function defaultThermalDelay(rating_A: number): number {
-  if (rating_A <= 32) return 8;
-  if (rating_A <= 125) return 15;
-  if (rating_A <= 400) return 30;
-  return 60;
+  reasons.push(
+    `In montante ${upstream.rating_A} A × jusante ${downstream.rating_A} A (razão ${round2(ratio)})`,
+  );
+  if (upstream.rating_A <= downstream.rating_A) {
+    reasons.push("In do montante não é maior que o do jusante: sem seletividade.");
+    return { ...base, mode: "none", selective: false, maxDiscriminatingCurrent_A: 0, reasons };
+  }
+  if (ratio < SELECTIVITY_OVERLOAD_RATIO) {
+    reasons.push(
+      `Razão < ${SELECTIVITY_OVERLOAD_RATIO}: na sobrecarga os dois podem desligar (faixas térmicas sobrepostas).`,
+    );
+  }
+  const up = magneticBand(upstream);
+  const down = magneticBand(downstream);
+  if (!up || !down) {
+    reasons.push(
+      "Ajuste do disparo instantâneo não informado (curva B/C/D ou valor em A) — seletividade no curto indeterminada.",
+    );
+    return {
+      ...base,
+      mode: "indeterminate",
+      selective: false,
+      maxDiscriminatingCurrent_A: 0,
+      reasons,
+    };
+  }
+  const Is = up[0];
+  reasons.push(
+    `Magnético montante ${round1(up[0])}–${round1(up[1])} A; jusante ${round1(down[0])}–${round1(down[1])} A`,
+  );
+  if (Is <= down[0]) {
+    reasons.push(
+      "O magnético mínimo do montante não supera o do jusante: no curto os dois disparam.",
+    );
+    return { ...base, mode: "none", selective: false, maxDiscriminatingCurrent_A: 0, reasons };
+  }
+  const mode: SelectivityMode = faultCurrent_A <= Is ? "total" : "partial";
+  reasons.push(
+    mode === "total"
+      ? `Curto no ponto ${round1(faultCurrent_A)} A ≤ Is ${round1(Is)} A: seletividade total.`
+      : `Curto no ponto ${round1(faultCurrent_A)} A > Is ${round1(Is)} A: seletiva só até Is (confira a tabela do fabricante acima disso).`,
+  );
+  return { ...base, mode, selective: true, maxDiscriminatingCurrent_A: round1(Is), reasons };
 }
 
 // ---------------- Arco elétrico (IEEE 1584) ----------------
@@ -624,64 +675,95 @@ function defaultGap(config: ElectrodeConfiguration): number {
   return config.startsWith("H") ? 19 : 32;
 }
 
-/** Categorias PPE da NFPA 70E (kcal/cm²): <1,2 | <4 | <8 | <25 | ≥25. */
+/**
+ * Categoria de EPI pela NFPA 70E (método da energia incidente): a vestimenta
+ * da categoria N tem ATPV mínimo de 4/8/25/40 cal/cm² — atende energia ATÉ esse
+ * valor (≤). Abaixo de 1,2 cal/cm² não há risco de queimadura de 2º grau (0).
+ * Acima de 40 cal/cm² não há categoria: use `arcEnergyExceedsPpe` e desenergize.
+ */
 export function ppeFromEnergy(cal_cm2: number): 0 | 1 | 2 | 3 | 4 {
   if (cal_cm2 < 1.2) return 0;
-  if (cal_cm2 < 4) return 1;
-  if (cal_cm2 < 8) return 2;
-  if (cal_cm2 < 25) return 3;
+  if (cal_cm2 <= 4) return 1;
+  if (cal_cm2 <= 8) return 2;
+  if (cal_cm2 <= 25) return 3;
   return 4;
+}
+
+/** Energia acima de 40 cal/cm²: nenhuma categoria de EPI da NFPA 70E protege. */
+export function arcEnergyExceedsPpe(cal_cm2: number): boolean {
+  return cal_cm2 > 40;
 }
 
 // ---------------- Esforço térmico de partida de motor ----------------
 
-/** Constante térmica do enrolamento (s) — partida tipo N, IEC 60947-4-5. */
-const THERMAL_TIME_CONSTANT_S = 120;
-/** Elevação admissível da partida acima da temperatura inicial (°C). */
-const ALLOWABLE_RISE_C = 60;
+/** Classe de disparo do relé térmico (IEC 60947-4-1 Tab. 3). */
+export type RelayTripClass = "10A" | "10" | "20" | "30";
+
+/**
+ * IEC 60947-4-1 Tab. 3: tempo de disparo Tp a 7,2 × Ir, a frio — [mínimo, máximo] em s.
+ * Classe 10A: 2 < Tp ≤ 10; 10: 4 < Tp ≤ 10; 20: 6 < Tp ≤ 20; 30: 9 < Tp ≤ 30.
+ */
+export const RELAY_TRIP_CLASS_TP: Record<RelayTripClass, [number, number]> = {
+  "10A": [2, 10],
+  "10": [4, 10],
+  "20": [6, 20],
+  "30": [9, 30],
+};
+
+export function parseRelayTripClass(raw: string | undefined): RelayTripClass | undefined {
+  const v = (raw ?? "").trim().toUpperCase();
+  return v === "10A" || v === "10" || v === "20" || v === "30" ? v : undefined;
+}
 
 export interface MotorStartThermalResult {
   motorId: string;
   Istart_A: number;
   In_A: number;
   duration_s: number;
-  /** Energia adiabática I²t (A²·s). */
+  /** Energia I²t da partida (A²·s). */
   i2t_A2s: number;
-  /** Razão Istart/In usada na modelagem. */
+  /** Razão Istart/Ir usada na verificação (Ir = ajuste do relé; ausente = In). */
   currentRatio: number;
-  /** Estimativa de elevação de temperatura do condutor (°C). */
-  estimatedRise_C: number;
+  tripClass: RelayTripClass;
+  /** Tempo mínimo de disparo da classe a 7,2·Ir (s). */
+  relayMinTrip_s: number;
+  /**
+   * Uso térmico da partida em relação ao disparo MAIS RÁPIDO permitido pela
+   * classe: (Istart/Ir)²·t ÷ (7,2²·Tp,mín) × 100 %. ≥ 100 % = o relé pode
+   * disparar durante a partida.
+   */
+  thermalUsage_pct: number;
   tripRisk: "LOW" | "MEDIUM" | "HIGH";
 }
 
 /**
- * Partida de motor em regime adiabático sobre o elemento térmico do relé.
+ * Verifica se a partida passa pelo relé térmico sem disparo (IEC 60947-4-1).
  *
- * - I²t = Istart² · t (energia absoluta, independente do enrolamento)
- * - ΔT = (Istart/In)² · (t/τ) · ΔT_adm, com τ = 120 s (constante térmica do
- *   enrolamento, partida tipo N da IEC 60947-4-5) e ΔT_adm = 60 °C (elevação
- *   admissível da partida acima da temperatura inicial, com margem sobre a
- *   classe F).
+ * O relé de classe X garante NÃO disparar a 7,2·Ir antes de Tp,mín. Com a
+ * imagem térmica a frio (I²t ≈ constante na região de partida), a partida com
+ * Istart por t segundos equivale a (Istart/Ir)²·t; o limite é 7,2²·Tp,mín.
+ * Uso ≥ 100 % → HIGH (pode disparar); ≥ 70 % → MEDIUM (pouca margem; partida
+ * a quente reduz o tempo); senão LOW.
  *
- * Modelar só a razão I²t sem normalizar por τ faz qualquer partida DOL típica
- * (≈7·In por 2–4 s) cair em "HIGH", tornando a classificação um gerador de
- * falso alarme. A normalização por τ é o que separa uma partida normal de uma
- * partida prolongada.
- *
- * O risco usa limiares de 90 °C (HIGH) e 60 °C (MEDIUM).
+ * (Versão anterior estimava "ΔT do enrolamento" com τ = 120 s e 60 °C fixos —
+ * valores sem base normativa; substituída pela verificação de classe.)
  */
 export function motorStartThermal(
   motorId: string,
   In_A: number,
   Istart_A: number,
   duration_s: number,
+  opts: { tripClass?: RelayTripClass; relaySetting_A?: number } = {},
 ): MotorStartThermalResult {
   if (In_A <= 0) throw new Error("nominal_current_must_be_positive");
-  const ratio = Istart_A / In_A;
+  const tripClass = opts.tripClass ?? "10A";
+  const Ir = opts.relaySetting_A && opts.relaySetting_A > 0 ? opts.relaySetting_A : In_A;
+  const ratio = Istart_A / Ir;
   const i2t = Istart_A * Istart_A * duration_s;
-  const rise = ratio * ratio * (duration_s / THERMAL_TIME_CONSTANT_S) * ALLOWABLE_RISE_C;
+  const tpMin = RELAY_TRIP_CLASS_TP[tripClass][0];
+  const usage = (ratio * ratio * duration_s) / (7.2 * 7.2 * tpMin);
   const tripRisk: MotorStartThermalResult["tripRisk"] =
-    rise > 90 ? "HIGH" : rise > 60 ? "MEDIUM" : "LOW";
+    usage >= 1 ? "HIGH" : usage >= 0.7 ? "MEDIUM" : "LOW";
 
   return {
     motorId,
@@ -690,7 +772,9 @@ export function motorStartThermal(
     duration_s: round1(duration_s),
     i2t_A2s: round0(i2t),
     currentRatio: round2(ratio),
-    estimatedRise_C: round1(rise),
+    tripClass,
+    relayMinTrip_s: tpMin,
+    thermalUsage_pct: round1(usage * 100),
     tripRisk,
   };
 }
@@ -718,7 +802,7 @@ export interface VoltageDropResult {
   voltage_drop_pct: number;
   resistance_ohm: number;
   reactance_ohm: number;
-  /** NBR 5410: ≤3% em iluminação, ≤5% em força. */
+  /** NBR 5410:2004 §6.2.7.2: circuito terminal ≤ 4 % (limites totais de 5 %/7 % em §6.2.7.1). */
   limit_pct: number;
   within_limit: boolean;
   /** Capacidade de condução corrigida I'_z (A) segundo NBR 5410. */
@@ -736,7 +820,7 @@ export function voltageDropCircuit(
   cable_mm2: number,
   opts: VoltageDropCircuitOptions = {},
 ): VoltageDropResult {
-  const limit = opts.limit_pct ?? 5;
+  const limit = opts.limit_pct ?? 4;
   const voltage_V = opts.voltage_V ?? 380;
   const cosphi = opts.cosphi ?? 0.86;
   const vd = calcVoltageDrop(current_A, length_m, cable_mm2, voltage_V, cosphi, {

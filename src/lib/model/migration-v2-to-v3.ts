@@ -1084,14 +1084,19 @@ export function projectLegacyViewsFromV3(doc: UnifiedProjectDoc): LegacyStorePro
       value: t.initialValue,
       forced: t.forced,
     };
+    // Endereço ausente fica vazio (antes virava `%M0.0`/`%I0.0` inventado, que
+    // colidia entre todas as variáveis sem endereço). O uso (entrada/saída/
+    // memória) vive só no projeto do CLP: preservado daqui.
+    const prevPlcVar = doc.plc.project.variables.find((pv) => pv.id === t.id);
     plcVariables.push({
       id: t.id,
       name: t.name,
-      address: t.address || `%${t.area}0.0`,
+      address: t.address ?? "",
       type: t.dataType,
       initialValue: t.initialValue,
       comment: t.description,
       retentive: t.retentive,
+      ...(prevPlcVar?.usage ? { usage: prevPlcVar.usage } : {}),
     });
   }
 

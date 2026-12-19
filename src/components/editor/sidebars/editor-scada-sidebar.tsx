@@ -3,6 +3,7 @@ import { SidebarSearch, SidebarShell, normalizeSearch } from "./sidebar-primitiv
 import { useI18n } from "@/lib/i18n";
 import { useProjectStore } from "@/lib/project-store";
 import { toast } from "sonner";
+import { cn } from "@/lib/utils";
 
 /**
  * Posição livre para widget inserido por toque/clique (celular não tem arrastar).
@@ -14,15 +15,71 @@ export function nextFreeWidgetPosition(count: number): { x: number; y: number } 
   return { x: 40 + col * 180, y: 40 + row * 120 };
 }
 
-const WIDGET_GROUPS: { title: string; widgets: string[] }[] = [
-  { title: "Indicadores", widgets: ["Gauge", "Numeric Display", "Level Indicator", "Trend"] },
-  { title: "Controles", widgets: ["Button", "Switch", "Slider", "Input Field"] },
-  { title: "Alarmes", widgets: ["Alarm Banner", "Alarm Table"] },
-  { title: "Máquinas", widgets: ["Motor", "Bomba", "Válvula"] },
-  { title: "Enfeites", widgets: ["Pipe", "Tanque", "Texto"] },
+/**
+ * Widgets HMI. `id` é a chave do catálogo do editor (KIND_CATALOG, não muda:
+ * projetos salvos usam esses nomes); `label` é o nome exibido.
+ */
+export const WIDGET_GROUPS: { title: string; widgets: { id: string; label: string }[] }[] = [
+  {
+    title: "Indicadores",
+    widgets: [
+      { id: "Gauge", label: "Mostrador (gauge)" },
+      { id: "Numeric Display", label: "Valor numérico" },
+      { id: "Level Indicator", label: "Indicador de nível" },
+      { id: "Trend", label: "Tendência" },
+    ],
+  },
+  {
+    title: "Controles",
+    widgets: [
+      { id: "Button", label: "Botão" },
+      { id: "Switch", label: "Chave liga/desliga" },
+      { id: "Slider", label: "Controle deslizante" },
+      { id: "Input Field", label: "Campo de entrada" },
+    ],
+  },
+  {
+    title: "Alarmes",
+    widgets: [
+      { id: "Alarm Banner", label: "Faixa de alarme" },
+      { id: "Alarm Table", label: "Tabela de alarmes" },
+    ],
+  },
+  {
+    title: "Máquinas",
+    widgets: [
+      { id: "Motor", label: "Motor" },
+      { id: "Bomba", label: "Bomba" },
+      { id: "Válvula", label: "Válvula" },
+    ],
+  },
+  {
+    title: "Enfeites",
+    widgets: [
+      { id: "Pipe", label: "Tubulação" },
+      { id: "Tanque", label: "Tanque" },
+      { id: "Texto", label: "Texto" },
+    ],
+  },
 ];
 
-export function EditorScadaSidebar() {
+/** Insere o widget numa posição livre e devolve o id criado ("" se o tipo não existe). */
+export function insertWidget(id: string): string {
+  const store = useProjectStore.getState();
+  const nodeId = store.addNode(id, nextFreeWidgetPosition(store.nodes.length));
+  if (nodeId) store.select(nodeId);
+  return nodeId;
+}
+
+/** Lista de widgets com busca: arrastar (desktop) ou tocar (celular) para inserir. */
+export function WidgetPaletteList({
+  onInserted,
+  className,
+}: {
+  /** Chamado após inserir por toque/clique (ex.: abrir o vínculo de tag). */
+  onInserted?: (nodeId: string, label: string) => void;
+  className?: string;
+}) {
   const { t } = useI18n();
   const [query, setQuery] = useState("");
   const groups = useMemo(() => {
@@ -32,15 +89,17 @@ export function EditorScadaSidebar() {
       ...g,
       widgets: normalizeSearch(g.title).includes(q)
         ? g.widgets
-        : g.widgets.filter((w) => normalizeSearch(w).includes(q)),
+        : g.widgets.filter(
+            (w) => normalizeSearch(w.label).includes(q) || normalizeSearch(w.id).includes(q),
+          ),
     })).filter((g) => g.widgets.length > 0);
   }, [query]);
 
   return (
-    <SidebarShell>
+    <div className={cn("flex min-h-0 flex-col", className)} data-testid="hmi-widget-palette">
       <SidebarSearch
         title="Widgets HMI"
-        placeholder="Gauge, Motor, Alarm..."
+        placeholder="Mostrador, motor, alarme..."
         value={query}
         onChange={setQuery}
       />
@@ -58,28 +117,41 @@ export function EditorScadaSidebar() {
             <div className="grid gap-1">
               {group.widgets.map((widget) => (
                 <button
-                  key={widget}
+                  key={widget.id}
                   type="button"
                   draggable
-                  title="Arraste para o canvas ou toque para inserir"
+                  title="Arraste para a tela ou toque para inserir"
                   onClick={() => {
-                    const store = useProjectStore.getState();
-                    store.addNode(widget, nextFreeWidgetPosition(store.nodes.length));
-                    toast.success(`${widget} inserido no canvas`);
+                    const nodeId = insertWidget(widget.id);
+                    if (!nodeId) {
+                      toast.error(`Não foi possível inserir ${widget.label}.`);
+                      return;
+                    }
+                    toast.success(`${widget.label} inserido na tela`);
+                    onInserted?.(nodeId, widget.label);
                   }}
                   onDragStart={(event) => {
-                    event.dataTransfer.setData("application/scada-widget", widget);
+                    event.dataTransfer.setData("application/scada-widget", widget.id);
                     event.dataTransfer.effectAllowed = "move";
                   }}
-                  className="w-full text-left px-2 py-2 rounded border border-border bg-card/60 text-[11px] hover:bg-accent cursor-grab active:cursor-grabbing"
+                  className="w-full min-h-9 text-left px-2 py-2 rounded border border-border bg-card/60 text-[11px] hover:bg-accent cursor-grab active:cursor-grabbing"
+                  data-testid={`hmi-widget-${widget.id}`}
                 >
-                  {widget}
+                  {widget.label}
                 </button>
               ))}
             </div>
           </div>
         ))}
       </div>
+    </div>
+  );
+}
+
+export function EditorScadaSidebar() {
+  return (
+    <SidebarShell>
+      <WidgetPaletteList />
     </SidebarShell>
   );
 }

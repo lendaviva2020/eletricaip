@@ -149,6 +149,7 @@ export class StLexer {
         twoChar === "<=" ||
         twoChar === ">=" ||
         twoChar === "<>" ||
+        twoChar === "=>" ||
         twoChar === ".."
       ) {
         const token: Token = {

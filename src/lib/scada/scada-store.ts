@@ -37,6 +37,8 @@ import {
   scadaTagRuntime,
 } from "./scada-core";
 import { computeScadaTick } from "./scada-tick";
+import { mergeEquipmentFleet } from "./equipment-state";
+import { sanitizeOperatorComment } from "./alarm-list";
 import type { ForceRequest, PublishedTagValue } from "./scada-core";
 
 // Re-export do núcleo: quem importa estes nomes de "@/lib/scada/scada-store"
@@ -106,6 +108,8 @@ export interface ScadaState {
     tags?: Record<string, ScadaTagDefinition>;
   }) => void;
   clearProjectContext: () => void;
+  /** Atualiza a frota com o diagrama do editor, preservando estado e medições. */
+  syncDiagramEquipments: (equipments: Record<string, EquipmentTelemetry>) => void;
   setActiveView: (view: ScadaViewId) => void;
   setSelectedSector: (sector: ScadaSynopticSector) => void;
   selectEquipment: (id: string | null) => void;
@@ -119,7 +123,7 @@ export interface ScadaState {
     action: "START" | "STOP" | "OPEN" | "CLOSE" | "AUTO" | "MANUAL",
     operator?: string,
   ) => void;
-  acknowledgeAlarm: (alarmId: string, operator?: string) => void;
+  acknowledgeAlarm: (alarmId: string, operator?: string, comment?: string) => void;
   acknowledgeAllAlarms: (operator?: string) => void;
   clearAlarm: (alarmId: string) => void;
   /**
@@ -217,7 +221,7 @@ export const useScadaStore = create<ScadaState>()(
       gatewayTelemetry: null,
       gatewayStatus: NO_FIELD_DRIVERS,
       settings: {
-        scanCycleMs: 100,
+        scanCycleMs: 1000,
         audioAlarmsEnabled: true,
         audioVolume: 80,
         historianRetentionDays: 30,
@@ -237,7 +241,13 @@ export const useScadaStore = create<ScadaState>()(
       }) => {
         const state = get();
         // If same project already active and matching, avoid wiping active simulation
-        if (state.currentProjectId === projectId && state.currentTenantId === tenantId && !isDemo) {
+        // Mesmo projeto já aberto (inclusive o local): trocar de modo ou reabrir
+        // o SCADA não apaga alarmes, tendência nem o que as fontes publicaram.
+        if (
+          state.currentProjectId === projectId &&
+          state.currentTenantId === tenantId &&
+          state.isDemoProject === isDemo
+        ) {
           if (equipments || tags) {
             if (tags) scadaTagRuntime.registerTags(Object.values(tags));
             set((s) => ({
@@ -321,6 +331,14 @@ export const useScadaStore = create<ScadaState>()(
           bufferedHistoricalSamples: [],
         });
       },
+
+      syncDiagramEquipments: (equipments) =>
+        set((s) => {
+          const merged = mergeEquipmentFleet(equipments, s.equipments);
+          const selected =
+            s.selectedEquipmentId && !merged[s.selectedEquipmentId] ? null : s.selectedEquipmentId;
+          return { equipments: merged, selectedEquipmentId: selected };
+        }),
 
       setActiveView: (view) => set({ activeView: view }),
       setSelectedSector: (sector) => set({ selectedSector: sector }),
@@ -506,14 +524,10 @@ export const useScadaStore = create<ScadaState>()(
         }));
       },
 
-      acknowledgeAlarm: (alarmId, operator = "OPERADOR") => {
+      acknowledgeAlarm: (alarmId, operator = "OPERADOR", comment) => {
         const timestamp = Date.now();
-        scadaAlarmEngine.acknowledgeAlarm(
-          alarmId,
-          operator,
-          "Reconhecido na tela de alarmes",
-          timestamp,
-        );
+        const note = comment ? sanitizeOperatorComment(comment) : "";
+        scadaAlarmEngine.acknowledgeAlarm(alarmId, operator, note || undefined, timestamp);
         set((state) => {
           let wasWarning = false;
           let wasCritical = false;
@@ -527,6 +541,7 @@ export const useScadaStore = create<ScadaState>()(
                 state: "ACK" as const,
                 acknowledgedAt: timestamp,
                 acknowledgedBy: operator,
+                ackComment: note || null,
               };
             }
             return a;
@@ -547,7 +562,9 @@ export const useScadaStore = create<ScadaState>()(
                 category: "ALARM",
                 operator,
                 action: "ALARM_ACK",
-                details: `Alarme [${alarmId}] reconhecido pelo operador.`,
+                details: note
+                  ? `Alarme [${alarmId}] reconhecido pelo operador. Comentário: ${note}`
+                  : `Alarme [${alarmId}] reconhecido pelo operador.`,
                 severity: "INFO",
               },
               ...state.auditLogs,

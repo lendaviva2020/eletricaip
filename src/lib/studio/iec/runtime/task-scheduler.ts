@@ -14,7 +14,9 @@ import {
   SrBlock,
   RsBlock,
   PidBlock,
+  CtdBlock,
 } from "./standard-blocks";
+import { evaluateStandardFunction } from "./standard-library";
 import { IS_PHYSICAL_CONTROL_ALLOWED } from "../../canonical/types";
 import { MultiTypeTaskManager } from "../task/task-manager";
 
@@ -60,6 +62,7 @@ export class IECTaskScheduler {
   private tofBlocks: Map<string, TofBlock> = new Map();
   private tpBlocks: Map<string, TpBlock> = new Map();
   private ctuBlocks: Map<string, CtuBlock> = new Map();
+  private ctdBlocks: Map<string, CtdBlock> = new Map();
   private rtrigBlocks: Map<string, RTrigBlock> = new Map();
   private ftrigBlocks: Map<string, FTrigBlock> = new Map();
   private srBlocks: Map<string, SrBlock> = new Map();
@@ -97,6 +100,7 @@ export class IECTaskScheduler {
     this.tofBlocks.clear();
     this.tpBlocks.clear();
     this.ctuBlocks.clear();
+    this.ctdBlocks.clear();
     this.rtrigBlocks.clear();
     this.ftrigBlocks.clear();
     this.srBlocks.clear();
@@ -377,6 +381,29 @@ export class IECTaskScheduler {
           break;
         }
 
+        case "MOD": {
+          const d = Number(resolveVal(inst.arg2));
+          if (inst.dest) registers[inst.dest] = d !== 0 ? Number(resolveVal(inst.arg1)) % d : 0;
+          break;
+        }
+
+        case "CALL_FN": {
+          const args = Array.isArray(inst.arg2) ? inst.arg2.map((a) => resolveVal(a)) : [];
+          if (inst.dest) registers[inst.dest] = evaluateStandardFunction(String(inst.arg1), args);
+          break;
+        }
+
+        case "JUMP_IF_TRUE": {
+          if (resolveVal(inst.arg1)) {
+            const targetIndex = instructions.findIndex((i) => i.label === inst.arg2);
+            if (targetIndex !== -1) {
+              pc = targetIndex;
+              continue;
+            }
+          }
+          break;
+        }
+
         case "JUMP_IF_FALSE": {
           const cond = Boolean(resolveVal(inst.arg1));
           if (!cond) {
@@ -401,7 +428,7 @@ export class IECTaskScheduler {
               this.tonBlocks.set(fbInstanceName, ton);
             }
             const inVal = Boolean(resolveVal(inst.arg2?.IN ?? false));
-            const ptMs = typeof inst.arg2?.PT === "number" ? inst.arg2.PT : 5000;
+            const ptMs = Number(resolveVal(inst.arg2?.PT ?? 0)) || 0;
             ton.execute(inVal, ptMs, deltaMs);
             locals[`${fbInstanceName}.Q`] = ton.Q;
             locals[`${fbInstanceName}.ET`] = ton.ET;
@@ -413,7 +440,7 @@ export class IECTaskScheduler {
               this.tofBlocks.set(fbInstanceName, tof);
             }
             const inVal = Boolean(resolveVal(inst.arg2?.IN ?? false));
-            const ptMs = typeof inst.arg2?.PT === "number" ? inst.arg2.PT : 5000;
+            const ptMs = Number(resolveVal(inst.arg2?.PT ?? 0)) || 0;
             tof.execute(inVal, ptMs, deltaMs);
             locals[`${fbInstanceName}.Q`] = tof.Q;
             locals[`${fbInstanceName}.ET`] = tof.ET;
@@ -425,7 +452,7 @@ export class IECTaskScheduler {
               this.tpBlocks.set(fbInstanceName, tp);
             }
             const inVal = Boolean(resolveVal(inst.arg2?.IN ?? false));
-            const ptMs = typeof inst.arg2?.PT === "number" ? inst.arg2.PT : 5000;
+            const ptMs = Number(resolveVal(inst.arg2?.PT ?? 0)) || 0;
             tp.execute(inVal, ptMs, deltaMs);
             locals[`${fbInstanceName}.Q`] = tp.Q;
             locals[`${fbInstanceName}.ET`] = tp.ET;
@@ -438,11 +465,25 @@ export class IECTaskScheduler {
             }
             const cuVal = Boolean(resolveVal(inst.arg2?.CU ?? false));
             const resetVal = Boolean(resolveVal(inst.arg2?.RESET ?? false));
-            const pvVal = Number(resolveVal(inst.arg2?.PV ?? 10));
+            const pvVal = Number(resolveVal(inst.arg2?.PV ?? 0));
             ctu.execute(cuVal, resetVal, pvVal);
             locals[`${fbInstanceName}.Q`] = ctu.Q;
             locals[`${fbInstanceName}.CV`] = ctu.CV;
             if (inst.dest) registers[inst.dest] = ctu.Q;
+          } else if (fbType === "CTD") {
+            let ctd = this.ctdBlocks.get(fbInstanceName);
+            if (!ctd) {
+              ctd = new CtdBlock();
+              this.ctdBlocks.set(fbInstanceName, ctd);
+            }
+            ctd.execute(
+              Boolean(resolveVal(inst.arg2?.CD ?? false)),
+              Boolean(resolveVal(inst.arg2?.LOAD ?? false)),
+              Number(resolveVal(inst.arg2?.PV ?? 0)),
+            );
+            locals[`${fbInstanceName}.Q`] = ctd.Q;
+            locals[`${fbInstanceName}.CV`] = ctd.CV;
+            if (inst.dest) registers[inst.dest] = ctd.Q;
           } else if (fbType === "R_TRIG") {
             let rtrig = this.rtrigBlocks.get(fbInstanceName);
             if (!rtrig) {

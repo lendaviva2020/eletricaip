@@ -61,9 +61,9 @@ function asDraft(raw: unknown): Draft {
 
 const cell = "px-2 py-1 border-b border-border/60";
 const input =
-  "h-7 w-full rounded border border-border bg-input/60 px-1.5 text-[11px] font-mono outline-none focus:ring-1 focus:ring-ring";
+  "h-8 w-full rounded border border-border bg-input/60 px-1.5 text-[11px] font-mono outline-none focus:ring-1 focus:ring-ring";
 const btn =
-  "inline-flex items-center gap-1 rounded border border-border px-2 py-1 text-[10px] font-mono uppercase tracking-wider hover:bg-accent disabled:opacity-40";
+  "inline-flex min-h-8 items-center gap-1 rounded border border-border px-2 py-1 text-[10px] font-mono uppercase tracking-wider hover:bg-accent disabled:opacity-40";
 
 function num(v: string): number | undefined {
   if (v.trim() === "") return undefined;

@@ -238,7 +238,7 @@ describe("PROJETO C: Partida com Inversor de Frequência (VFD)", () => {
 
     const thermal = motorStartThermal("M_VFD", In, iStart, 10.0);
     expect(thermal.tripRisk).toBe("LOW");
-    expect(thermal.estimatedRise_C).toBeLessThan(15);
+    expect(thermal.thermalUsage_pct).toBeLessThan(15);
   });
 });
 

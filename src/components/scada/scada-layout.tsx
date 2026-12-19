@@ -38,12 +38,15 @@ import {
   listAccessibleScadaProjects,
 } from "@/lib/scada/scada.functions";
 import { syncUnifiedDocToScada } from "@/lib/scada/canonical-bridge";
+import { useScadaDiagramSync } from "@/lib/scada/use-scada-diagram-sync";
+import { useLimitAlarmRegistration } from "@/lib/scada/use-limit-alarms";
 import { SnapshotSchema } from "@/lib/projects.functions";
 import { upgradeSnapshotV2ToV3 } from "@/lib/model/migration-v2-to-v3";
 import { useUnifiedProjectStore } from "@/lib/model/unified-store";
 import { Button } from "@/components/ui/button";
 import { ScadaSimTickDriver } from "@/hooks/use-scada-sim-tick";
 import { ScadaHeader } from "./scada-header";
+import { AlarmAnnunciator } from "./alarm-annunciator";
 import { ScadaMobileNav, ScadaSidebar } from "./scada-sidebar";
 import { ScadaOsStatusBar } from "./scada-os-status-bar";
 import { EquipmentInspectorDrawer } from "./equipment-inspector-drawer";
@@ -153,6 +156,11 @@ export function ScadaLayout({ projectId }: ScadaLayoutProps) {
       }
     }
   }, [projectContext, projectId, setProjectContext, clearProjectContext]);
+
+  // O que o usuário desenha no unifilar aparece na Visão Geral, Equipamentos e
+  // Sinóticos sem precisar recarregar o projeto.
+  useScadaDiagramSync();
+  useLimitAlarmRegistration();
 
   // ── Render: Loading State ────────────────────────────────────────────────
   if (projectId && !isLocalDemo && isContextLoading) {
@@ -313,6 +321,7 @@ export function ScadaLayout({ projectId }: ScadaLayoutProps) {
     >
       {/* Ciclo da simulação — montado só quando a tela supervisória aparece */}
       <ScadaSimTickDriver />
+      <AlarmAnnunciator />
 
       {/* Top SCADA Header */}
       <ScadaHeader />

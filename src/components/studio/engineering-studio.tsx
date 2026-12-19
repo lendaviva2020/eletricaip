@@ -8,7 +8,8 @@ import { HmiEditor } from "./hmi-editor";
 import { SafetyPanel } from "./safety-panel";
 import { MotionPanel } from "./motion-panel";
 import { SimulationMonitor } from "./simulation-monitor";
-import { IS_PHYSICAL_CONTROL_ALLOWED } from "../../lib/studio/canonical/types";
+import type { IntegrityCheckResult } from "../../lib/studio/canonical/project-service";
+import { isDemoProject } from "@/lib/use-project-persistence";
 import {
   Code,
   TreeStructure,
@@ -17,12 +18,10 @@ import {
   Compass,
   Play,
   Hammer,
-  Bug,
   ArrowClockwise,
   CheckCircle,
   WarningCircle,
   X,
-  FileCode,
   CaretUp,
   CaretDown,
   FloppyDisk,
@@ -46,11 +45,41 @@ export const EngineeringStudio: React.FC<EngineeringStudioProps> = ({ projectId 
     persistenceState,
     saveProject,
     initProject,
+    isSimulating,
+    simulationCycleMs,
+    stepSimulation,
+    autosave,
+    loadError,
+    selectPou,
   } = useStudioStore();
 
   React.useEffect(() => {
     initProject(projectId);
   }, [projectId, initProject]);
+
+  // Projeto local (demonstração ou sem projeto aberto) não grava no servidor:
+  // a gravação nunca é confirmada, então o estado "Salvando..." não fica preso.
+  const localOnly = !projectId || isDemoProject(projectId);
+  React.useEffect(() => {
+    if (localOnly && persistenceState === "saving") {
+      useStudioStore.setState({ persistenceState: "idle" });
+    }
+  }, [localOnly, persistenceState]);
+
+  // Laço da simulação: executa um ciclo do programa a cada período configurado.
+  React.useEffect(() => {
+    if (!isSimulating) return;
+    const period = Math.max(10, simulationCycleMs || 20);
+    const id = window.setInterval(() => stepSimulation(period), period);
+    return () => window.clearInterval(id);
+  }, [isSimulating, simulationCycleMs, stepSimulation]);
+
+  // Gravação automática 2 s depois da última alteração (sem criar versão).
+  React.useEffect(() => {
+    if (!isDirty || loadError || localOnly) return;
+    const id = window.setTimeout(() => autosave(), 2000);
+    return () => window.clearTimeout(id);
+  }, [isDirty, loadError, localOnly, autosave, project]);
 
   const [bottomDockTab, setBottomDockTab] = useState<"SIMULATION" | "BUILD" | "INTEGRITY">(
     "SIMULATION",
@@ -62,7 +91,7 @@ export const EngineeringStudio: React.FC<EngineeringStudioProps> = ({ projectId 
   React.useEffect(() => {
     setExplorerOpen(false);
   }, [activePouId, activeTab]);
-  const [integrityReport, setIntegrityReport] = useState<any>(null);
+  const [integrityReport, setIntegrityReport] = useState<IntegrityCheckResult | null>(null);
 
   const handleBuild = () => {
     compileProject();
@@ -78,6 +107,29 @@ export const EngineeringStudio: React.FC<EngineeringStudioProps> = ({ projectId 
   };
 
   const currentPou = project.pous.find((p) => p.id === activePouId);
+  const isGraphicalPou = currentPou?.language === "LD" || currentPou?.language === "FBD";
+
+  const revealDiagnostic = (pouId: string | undefined, line: number, column: number) => {
+    if (!pouId) return;
+    selectPou(pouId);
+    window.setTimeout(() => {
+      window.dispatchEvent(
+        new CustomEvent("studio:reveal-line", { detail: { pouId, line, column } }),
+      );
+    }, 50);
+  };
+
+  const saveLabel = loadError
+    ? "Não salvo (conteúdo ilegível)"
+    : localOnly
+      ? "Só neste navegador"
+      : persistenceState === "saving"
+        ? "Salvando..."
+        : persistenceState === "error"
+          ? "Falha ao salvar"
+          : isDirty
+            ? "Salvar *"
+            : "Salvo";
 
   return (
     <div className="flex flex-col h-full w-full min-h-0 min-w-0 bg-[#101013] text-zinc-100 overflow-hidden font-sans select-none">
@@ -122,21 +174,23 @@ export const EngineeringStudio: React.FC<EngineeringStudioProps> = ({ projectId 
         <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
           <button
             onClick={() => saveProject()}
-            disabled={persistenceState === "saving"}
+            disabled={persistenceState === "saving" || Boolean(loadError) || localOnly}
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold border transition-colors shadow-sm ${
               isDirty
                 ? "bg-amber-600/30 text-amber-200 border-amber-500/60 hover:bg-amber-600/50"
                 : "bg-zinc-800 text-zinc-300 border-zinc-700 hover:bg-zinc-700"
             }`}
-            title="Salvar projeto e persistir no SSOT do workspace"
+            title={
+              localOnly
+                ? "Projeto local: o conteúdo não é gravado no servidor"
+                : "Salvar uma nova versão do projeto"
+            }
           >
             <FloppyDisk
               className={`w-4 h-4 ${isDirty ? "text-amber-400" : "text-emerald-400"}`}
               weight="bold"
             />
-            <span className="whitespace-nowrap">
-              {persistenceState === "saving" ? "Salvando..." : isDirty ? "Salvar *" : "Salvo"}
-            </span>
+            <span className="whitespace-nowrap">{saveLabel}</span>
           </button>
 
           <button
@@ -173,6 +227,14 @@ export const EngineeringStudio: React.FC<EngineeringStudioProps> = ({ projectId 
 
       {/* 2. CORPO PRINCIPAL COM EXPLORADOR + ÁREA DE EDIÇÃO */}
       <div className="flex-1 min-h-0 flex overflow-hidden relative">
+        {explorerOpen && (
+          <button
+            type="button"
+            aria-label="Fechar explorador do projeto"
+            onClick={() => setExplorerOpen(false)}
+            className="md:hidden absolute inset-0 z-20 bg-black/50"
+          />
+        )}
         {/* Painel Esquerdo: Explorador do Projeto Canônico (gaveta no celular) */}
         <div
           className={`${explorerOpen ? "flex" : "hidden"} md:flex absolute md:static inset-y-0 left-0 z-30 w-[min(18rem,85%)] md:w-60 lg:w-72 border-r border-zinc-800 bg-[#121215] flex-col shrink-0 shadow-2xl md:shadow-none`}
@@ -264,17 +326,21 @@ export const EngineeringStudio: React.FC<EngineeringStudioProps> = ({ projectId 
                 Selecione um programa (POU) no explorador do projeto para editar.
               </div>
             )}
-            {activeTab === "ST_EDITOR" && activePouId && <StEditor pouId={activePouId} />}
-            {activeTab === "SFC_EDITOR" && activePouId && <SfcEditor pouId={activePouId} />}
+            {activeTab === "ST_EDITOR" && currentPou && isGraphicalPou && (
+              <div className="h-full flex items-center justify-center p-6 text-center text-zinc-400 text-sm">
+                A POU &quot;{currentPou.name}&quot; é{" "}
+                {currentPou.language === "LD" ? "Ladder" : "FBD"}. Edite-a no editor Ladder ou no FB
+                Electric Studio.
+              </div>
+            )}
+            {activeTab === "ST_EDITOR" && currentPou && !isGraphicalPou && (
+              <StEditor pouId={currentPou.id} />
+            )}
+            {activeTab === "SFC_EDITOR" && currentPou && <SfcEditor pouId={currentPou.id} />}
             {activeTab === "DEVICE_TREE" && <DeviceTreeView />}
             {activeTab === "HMI_VIEW" && <HmiEditor />}
             {activeTab === "SAFETY_ADVISOR" && <SafetyPanel />}
             {activeTab === "MOTION_CONTROLLER" && <MotionPanel />}
-            {activeTab === "POU_LIST" && (
-              <div className="flex-1 h-full flex items-center justify-center text-zinc-500 text-sm">
-                Selecione uma POU no Navegador de Projeto à esquerda para editar.
-              </div>
-            )}
           </div>
 
           {/* 3. DOCK INFERIOR (Simulação, Diagnósticos, Integridade) */}
@@ -298,7 +364,8 @@ export const EngineeringStudio: React.FC<EngineeringStudioProps> = ({ projectId 
                   }`}
                 >
                   <Play className="w-3.5 h-3.5 text-emerald-400" />
-                  Simulador & Forcing
+                  Simulação
+                  {isSimulating && <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />}
                 </button>
 
                 <button
@@ -313,7 +380,7 @@ export const EngineeringStudio: React.FC<EngineeringStudioProps> = ({ projectId 
                   }`}
                 >
                   <Hammer className="w-3.5 h-3.5 text-indigo-400" />
-                  Build & Diagnósticos (
+                  Compilação (
                   {compilationResult?.diagnostics.filter((d) => d.severity === "ERROR").length ||
                     0}{" "}
                   erros)
@@ -331,14 +398,17 @@ export const EngineeringStudio: React.FC<EngineeringStudioProps> = ({ projectId 
                   }`}
                 >
                   <CheckCircle className="w-3.5 h-3.5 text-cyan-400" />
-                  Integridade Canônica
+                  Integridade
                 </button>
               </div>
 
               <button
                 onClick={() => setIsDockCollapsed(!isDockCollapsed)}
-                className="p-1 text-zinc-400 hover:text-zinc-200"
-                title={isDockCollapsed ? "Expandir Dock" : "Recolher Dock"}
+                className="h-7 w-7 grid place-items-center text-zinc-400 hover:text-zinc-200"
+                title={isDockCollapsed ? "Expandir painel" : "Recolher painel"}
+                aria-label={
+                  isDockCollapsed ? "Expandir painel inferior" : "Recolher painel inferior"
+                }
               >
                 {isDockCollapsed ? (
                   <CaretUp className="w-4 h-4" />
@@ -360,49 +430,50 @@ export const EngineeringStudio: React.FC<EngineeringStudioProps> = ({ projectId 
                         <div className="flex items-center gap-2 pb-2 border-b border-zinc-800 font-bold">
                           {compilationResult.success ? (
                             <span className="text-emerald-400 flex items-center gap-1.5">
-                              <CheckCircle className="w-4 h-4" /> COMPILAÇÃO IEC CONCLUÍDA COM
-                              SUCESSO
+                              <CheckCircle className="w-4 h-4" /> Compilação concluída
                             </span>
                           ) : (
                             <span className="text-rose-400 flex items-center gap-1.5">
-                              <WarningCircle className="w-4 h-4" /> FALHA NA COMPILAÇÃO IEC
+                              <WarningCircle className="w-4 h-4" /> Compilação com erros
                             </span>
                           )}
                           <span className="text-zinc-500 font-normal">
-                            ({compilationResult.irBytecodeSize} bytes IR)
+                            ({compilationResult.irBytecodeSize} bytes de código intermediário)
                           </span>
                         </div>
 
                         {compilationResult.diagnostics.length === 0 ? (
                           <div className="text-zinc-400 py-3">
-                            0 erros, 0 avisos. Bytecode IR pronto para execução.
+                            0 erros, 0 avisos. Pronto para simular.
                           </div>
                         ) : (
                           <div className="space-y-1.5 pt-2">
                             {compilationResult.diagnostics.map((d, i) => (
-                              <div
+                              <button
+                                type="button"
                                 key={i}
-                                className={`flex items-start gap-2 p-1.5 rounded ${
+                                onClick={() => revealDiagnostic(d.pouId, d.line, d.column)}
+                                title="Ir para a linha"
+                                className={`w-full text-left flex items-start gap-2 p-1.5 rounded ${
                                   d.severity === "ERROR"
                                     ? "bg-rose-950/40 text-rose-300 border border-rose-900"
                                     : "bg-amber-950/40 text-amber-300 border border-amber-900"
                                 }`}
                               >
-                                <span className="font-bold uppercase text-[10px] px-1 py-0.5 rounded bg-black/40">
-                                  {d.severity}
+                                <span className="font-bold uppercase text-[10px] px-1 py-0.5 rounded bg-black/40 shrink-0">
+                                  {d.severity === "ERROR" ? "Erro" : "Aviso"}
                                 </span>
                                 <span>
-                                  [L{d.line}:{d.column}] {d.message}
+                                  Linha {d.line}, col. {d.column}: {d.message}
                                 </span>
-                              </div>
+                              </button>
                             ))}
                           </div>
                         )}
                       </div>
                     ) : (
                       <div className="text-zinc-500 py-4 text-center">
-                        Nenhuma compilação executada recentemente. Clique em &quot;Build All&quot;
-                        para compilar.
+                        Nenhuma compilação ainda. Clique em &quot;Compilar&quot;.
                       </div>
                     )}
                   </div>
@@ -415,12 +486,12 @@ export const EngineeringStudio: React.FC<EngineeringStudioProps> = ({ projectId 
                         <div className="flex items-center gap-2 pb-2 border-b border-zinc-800 font-bold">
                           {integrityReport.isValid ? (
                             <span className="text-emerald-400 flex items-center gap-1.5">
-                              <CheckCircle className="w-4 h-4" /> MODELO CANÔNICO 100% ÍNTEGRO
-                              (UUIDs VÁLIDOS)
+                              <CheckCircle className="w-4 h-4" /> Nenhuma referência quebrada
                             </span>
                           ) : (
                             <span className="text-rose-400 flex items-center gap-1.5">
-                              <WarningCircle className="w-4 h-4" /> INCONSISTÊNCIA DETECTADA
+                              <WarningCircle className="w-4 h-4" /> Referências quebradas
+                              encontradas
                             </span>
                           )}
                         </div>
@@ -455,7 +526,8 @@ export const EngineeringStudio: React.FC<EngineeringStudioProps> = ({ projectId 
                       </div>
                     ) : (
                       <div className="text-zinc-500 py-4 text-center">
-                        Clique em &quot;Validar Integridade&quot; para analisar o grafo canônico.
+                        Clique em &quot;Validar integridade&quot; para conferir as referências do
+                        projeto.
                       </div>
                     )}
                   </div>

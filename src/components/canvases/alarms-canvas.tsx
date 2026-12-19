@@ -9,6 +9,8 @@ import { toast } from "sonner";
 import { useNotificationStore } from "@/lib/notification-store";
 import { useI18n } from "@/lib/i18n";
 import { formatDate } from "@/lib/i18n/format";
+import { useScadaDiagramSync } from "@/lib/scada/use-scada-diagram-sync";
+import { useLimitAlarmRegistration } from "@/lib/scada/use-limit-alarms";
 
 const SEV_CONF = {
   critical: {
@@ -66,6 +68,9 @@ export function AlarmsCanvas() {
   const acknowledgeAll = useScadaStore((s) => s.acknowledgeAllAlarms);
   const pushNotification = useNotificationStore((s) => s.addNotification);
   const seen = useRef<Set<string> | null>(null);
+  // Dono do alarme (faceplate) = equipamento do diagrama aberto.
+  useScadaDiagramSync();
+  useLimitAlarmRegistration();
 
   // Notifica só alarmes NOVOS (não os restaurados ao abrir a página).
   useEffect(() => {

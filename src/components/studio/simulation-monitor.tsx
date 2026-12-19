@@ -32,15 +32,16 @@ export const SimulationMonitor: React.FC = () => {
 
   const [forceInputs, setForceInputs] = useState<Record<string, string>>({});
 
-  const handleToggleForce = (varName: string, currentVal: any) => {
+  const handleToggleForce = (varName: string, currentVal: unknown) => {
     if (forcedVariables[varName] !== undefined) {
       unforceVariable(varName);
     } else {
       const inputVal = forceInputs[varName] ?? String(currentVal);
-      let parsedVal: any = inputVal;
-      if (inputVal === "true") parsedVal = true;
-      else if (inputVal === "false") parsedVal = false;
-      else if (!isNaN(Number(inputVal))) parsedVal = Number(inputVal);
+      let parsedVal: boolean | number | string = inputVal;
+      const lower = inputVal.trim().toLowerCase();
+      if (lower === "true") parsedVal = true;
+      else if (lower === "false") parsedVal = false;
+      else if (inputVal.trim() !== "" && !isNaN(Number(inputVal))) parsedVal = Number(inputVal);
 
       forceVariable(varName, parsedVal);
     }
@@ -59,8 +60,8 @@ export const SimulationMonitor: React.FC = () => {
   return (
     <div className="flex flex-col h-full bg-[#141417] text-zinc-200 border-t border-zinc-800">
       {/* Barra de Controle de Simulação */}
-      <div className="flex items-center justify-between px-4 py-2.5 bg-[#101013] border-b border-zinc-800">
-        <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-2 sm:px-4 py-2 bg-[#101013] border-b border-zinc-800">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
           <div className="flex items-center gap-1.5">
             {isSimulating ? (
               <button
@@ -74,7 +75,7 @@ export const SimulationMonitor: React.FC = () => {
                 onClick={startSimulation}
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition-colors"
               >
-                <Play className="w-4 h-4" weight="fill" /> Executar Simulação
+                <Play className="w-4 h-4" weight="fill" /> Simular
               </button>
             )}
 
@@ -82,15 +83,16 @@ export const SimulationMonitor: React.FC = () => {
               onClick={() => stepSimulation(simulationCycleMs)}
               disabled={isSimulating}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold bg-zinc-800 hover:bg-zinc-700 text-zinc-200 transition-colors disabled:opacity-40"
-              title="Executar exatamente 1 ciclo de varredura (Scan Cycle)"
+              title="Executar exatamente 1 ciclo de varredura"
             >
               <ArrowRight className="w-4 h-4" /> Passo (1 Ciclo)
             </button>
 
             <button
               onClick={resetSimulation}
-              className="p-1.5 rounded text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 transition-colors"
-              title="Resetar Simulação"
+              className="h-8 w-8 grid place-items-center rounded text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 transition-colors"
+              title="Reiniciar simulação"
+              aria-label="Reiniciar simulação"
             >
               <ArrowCounterClockwise className="w-4 h-4" />
             </button>
@@ -100,11 +102,12 @@ export const SimulationMonitor: React.FC = () => {
 
           {/* Configuração do Ciclo de Varredura */}
           <div className="flex items-center gap-2 text-xs font-mono">
-            <span className="text-zinc-400">Scan Cycle:</span>
+            <span className="text-zinc-400">Ciclo:</span>
             <select
               value={simulationCycleMs}
               onChange={(e) => setCycleInterval(Number(e.target.value))}
-              className="bg-zinc-900 border border-zinc-700 text-zinc-200 rounded px-2 py-1 text-xs focus:outline-none"
+              aria-label="Período do ciclo de varredura"
+              className="bg-zinc-900 border border-zinc-700 text-zinc-200 rounded px-2 h-8 text-xs focus:outline-none"
             >
               <option value={10}>10 ms (100 Hz)</option>
               <option value={20}>20 ms (50 Hz)</option>
@@ -115,7 +118,7 @@ export const SimulationMonitor: React.FC = () => {
         </div>
 
         {/* Métricas do Runtime Determinístico */}
-        <div className="flex items-center gap-4 text-xs font-mono">
+        <div className="flex flex-wrap items-center gap-3 sm:gap-4 text-xs font-mono">
           <div className="flex items-center gap-1 text-zinc-400">
             <span>Ciclos:</span>
             <span className="text-zinc-100 font-bold">{metrics.cycleCount}</span>

@@ -216,7 +216,8 @@ export const ptBR = {
       acknowledge: "Reconhecer Alarme",
       acknowledgeAll: "Reconhecer todos ({count})",
       noneActive: "Nenhum alarme ativo",
-      emptyHint: "Os alarmes aparecerão aqui quando as regras do ScadaEngine forem violadas.",
+      emptyHint:
+        "Os alarmes aparecem aqui quando um limite configurado é ultrapassado, um script levanta um alarme ou o E-STOP virtual é acionado.",
       clear: "Limpar",
       severity: "Severidade",
       alert: "Alerta",

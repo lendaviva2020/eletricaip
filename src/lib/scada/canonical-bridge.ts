@@ -2,11 +2,16 @@
 // Standards: IEC 61131-3, ISA-101, IEC 60617
 // Bridges CanonicalEngineeringModel (UnifiedProjectDoc) with ScadaStore
 
-import type {
-  CanonicalEquipment,
-  CanonicalTag,
-  UnifiedProjectDoc,
+import {
+  defaultCategoryForKind,
+  defaultPhasesForKind,
+  defaultTerminalsForEquipment,
+  type CanonicalEquipment,
+  type CanonicalTag,
+  type UnifiedProjectDoc,
 } from "@/lib/model/unified-schema";
+import { extractSpecsFromDiagramParams } from "@/lib/model/migration-v2-to-v3";
+import type { DiagramDoc } from "@/lib/diagram/schema";
 import { canonicalIndustrialDataService } from "@/lib/industrial/canonical-data-service";
 import type { EquipmentTelemetry, ScadaTagDefinition } from "./types";
 import { useScadaStore } from "./scada-store";
@@ -179,4 +184,44 @@ export function syncUnifiedDocToScada(
   } catch {
     // Non-blocking if custom tenant/plant identifiers in legacy tests do not match strict slugs
   }
+}
+
+/**
+ * Equipamentos do SCADA a partir do diagrama ABERTO no editor (folha unifilar).
+ * Antes a frota só era montada ao carregar o projeto: o que o usuário desenhava
+ * depois não aparecia na Visão Geral, Equipamentos nem Sinóticos.
+ * Mesma identidade da migração v2→v3 (`ui.equipmentId` ou id do nó).
+ */
+export function canonicalEquipmentsFromDiagram(doc: DiagramDoc): CanonicalEquipment[] {
+  const out: CanonicalEquipment[] = [];
+  for (const n of Object.values(doc.nodes ?? {})) {
+    if (!n || n.sheet !== "unifilar") continue;
+    const specs = extractSpecsFromDiagramParams(n.params);
+    const tagCode = n.params.tag || n.label || n.id;
+    const equipmentId =
+      typeof n.ui?.equipmentId === "string" && n.ui.equipmentId.length > 0
+        ? n.ui.equipmentId
+        : n.id;
+    out.push({
+      id: equipmentId,
+      tagCode,
+      displayName: n.label || tagCode,
+      catalogType: n.params.kind,
+      category: defaultCategoryForKind(n.params.kind),
+      phases: defaultPhasesForKind(n.params.kind, specs.poles),
+      terminals: defaultTerminalsForEquipment(equipmentId, n.params.kind),
+      specs,
+      diagramParams: n.params,
+    });
+  }
+  return out;
+}
+
+/** Telemetria (zerada) dos equipamentos do diagrama, indexada por id. */
+export function scadaEquipmentsFromDiagram(doc: DiagramDoc): Record<string, EquipmentTelemetry> {
+  const result: Record<string, EquipmentTelemetry> = {};
+  for (const eq of canonicalEquipmentsFromDiagram(doc)) {
+    result[eq.id] = canonicalToScadaTelemetry(eq);
+  }
+  return result;
 }

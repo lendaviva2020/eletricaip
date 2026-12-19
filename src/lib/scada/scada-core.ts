@@ -54,6 +54,7 @@ export function mapEngineAlarms(instances: ExtendedAlarmInstance[]): ScadaAlarmI
     timestamp: inst.triggeredAt,
     acknowledgedAt: inst.acknowledgedAt,
     acknowledgedBy: inst.acknowledgedBy,
+    ackComment: inst.ackComment ?? null,
     clearedAt: inst.clearedAt,
     origin: "ENGINE",
   }));

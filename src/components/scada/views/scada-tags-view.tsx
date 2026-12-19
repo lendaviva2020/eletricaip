@@ -20,6 +20,8 @@ import {
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { ForceTagDialog } from "@/components/scada/force-tag-dialog";
+import { LimitAlarmDialog } from "@/components/scada/limit-alarm-dialog";
+import { useHmiStore } from "@/lib/hmi/hmi-store";
 
 export function ScadaTagsView() {
   const tags = useScadaStore((s) => s.tags);
@@ -28,6 +30,8 @@ export function ScadaTagsView() {
   const [search, setSearch] = useState("");
   const [driverFilter, setDriverFilter] = useState("ALL");
   const [forceTarget, setForceTarget] = useState<ScadaTagDefinition | null>(null);
+  const [alarmTarget, setAlarmTarget] = useState<ScadaTagDefinition | null>(null);
+  const limitAlarms = useHmiStore((s) => s.doc.alarms);
 
   const tagList = Object.values(tags)
     .filter((t): t is ScadaTagDefinition => Boolean(t && t.name))
@@ -199,10 +203,19 @@ export function ScadaTagsView() {
                     <td className="py-2 px-3 text-zinc-400 whitespace-nowrap">{t.driver}</td>
                     <td className="py-2 px-3 text-zinc-500 whitespace-nowrap">{t.sourceAddress}</td>
                     <td className="py-2 px-3 text-right whitespace-nowrap">
+                      {t.dataType !== "STRING" && t.dataType !== "TIME" && (
+                        <button
+                          onClick={() => setAlarmTarget(t)}
+                          className="inline-flex items-center gap-1 h-8 px-2 mr-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white border border-zinc-700 text-[10px] font-semibold transition-colors"
+                          data-testid={`tag-alarm-${t.name}`}
+                        >
+                          Alarmes ({(limitAlarms ?? []).filter((a) => a.tag === t.name).length})
+                        </button>
+                      )}
                       {t.forced ? (
                         <button
                           onClick={() => handleReleaseForce(t.name)}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-600/20 hover:bg-amber-600 text-amber-300 hover:text-white border border-amber-500/30 text-[10px] font-semibold transition-colors"
+                          className="inline-flex items-center gap-1 h-8 px-2 rounded bg-amber-600/20 hover:bg-amber-600 text-amber-300 hover:text-white border border-amber-500/30 text-[10px] font-semibold transition-colors"
                         >
                           <ArrowCounterClockwise className="w-3 h-3" />
                           <span>Liberar</span>
@@ -210,7 +223,7 @@ export function ScadaTagsView() {
                       ) : (
                         <button
                           onClick={() => setForceTarget(t)}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white border border-zinc-700 text-[10px] font-semibold transition-colors"
+                          className="inline-flex items-center gap-1 h-8 px-2 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white border border-zinc-700 text-[10px] font-semibold transition-colors"
                         >
                           <PencilSimple className="w-3 h-3" />
                           <span>Forçar</span>
@@ -226,6 +239,13 @@ export function ScadaTagsView() {
       </div>
 
       <ForceTagDialog tag={forceTarget} onClose={() => setForceTarget(null)} />
+      {alarmTarget && (
+        <LimitAlarmDialog
+          key={alarmTarget.name}
+          tag={alarmTarget}
+          onClose={() => setAlarmTarget(null)}
+        />
+      )}
     </div>
   );
 }

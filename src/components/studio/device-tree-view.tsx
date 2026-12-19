@@ -43,16 +43,13 @@ export const DeviceTreeView: React.FC = () => {
   return (
     <div className="flex flex-col h-full bg-[#18181b] text-zinc-200">
       {/* Cabeçalho do Hardware Rack */}
-      <div className="p-4 border-b border-zinc-800 bg-[#121215] flex items-center justify-between">
+      <div className="p-3 sm:p-4 border-b border-zinc-800 bg-[#121215] flex flex-wrap items-center justify-between gap-2">
         <div>
           <div className="flex items-center gap-2">
             <Cpu className="w-6 h-6 text-indigo-400" />
             <h2 className="text-base font-bold text-zinc-100">
               {controller?.name || "Controlador virtual IEC 61131-3"}
             </h2>
-            <span className="text-xs px-2 py-0.5 rounded bg-zinc-800 text-zinc-400 font-mono">
-              IP: {controller?.ipAddress}
-            </span>
           </div>
           <p className="text-xs text-zinc-400 mt-1">
             Configuração de Rack Físico / Virtual, Módulos de E/S e Mapeamento de Canais IEC
@@ -60,16 +57,16 @@ export const DeviceTreeView: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="text-xs px-2.5 py-1 rounded-full bg-emerald-950/60 text-emerald-400 border border-emerald-800 flex items-center gap-1.5 font-mono">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            Online / Sincronizado
+          <span className="text-xs px-2.5 py-1 rounded-full bg-zinc-800 text-zinc-300 border border-zinc-700 flex items-center gap-1.5 font-mono">
+            <span className="w-2 h-2 rounded-full bg-zinc-500" />
+            Controlador virtual · simulação local
           </span>
         </div>
       </div>
 
-      <div className="flex-1 flex overflow-hidden">
+      <div className="flex-1 flex flex-col md:flex-row overflow-auto md:overflow-hidden">
         {/* Lista de Slots do Rack (Esquerda) */}
-        <div className="w-80 border-r border-zinc-800 bg-[#141417] p-3 flex flex-col gap-2 overflow-y-auto">
+        <div className="md:w-80 max-h-56 md:max-h-none shrink-0 border-b md:border-b-0 md:border-r border-zinc-800 bg-[#141417] p-3 flex flex-col gap-2 overflow-y-auto">
           <div className="text-xs font-semibold text-zinc-400 uppercase tracking-wider px-2 py-1">
             Módulos no Rack ({controller?.rackModules.length || 0})
           </div>
@@ -115,7 +112,7 @@ export const DeviceTreeView: React.FC = () => {
         </div>
 
         {/* Tabela de Canais de E/S & Mapeamento de Tags (Direita) */}
-        <div className="flex-1 flex flex-col bg-[#18181b] overflow-hidden">
+        <div className="flex-1 min-h-[16rem] flex flex-col bg-[#18181b] overflow-hidden">
           {selectedModule ? (
             <div className="flex-1 flex flex-col p-4 overflow-y-auto">
               <div className="flex items-center justify-between pb-3 border-b border-zinc-800 mb-4">
@@ -137,7 +134,7 @@ export const DeviceTreeView: React.FC = () => {
                   Este módulo de CPU não possui canais físicos diretos mapeados.
                 </div>
               ) : (
-                <div className="border border-zinc-800 rounded-lg overflow-hidden bg-[#121215]">
+                <div className="border border-zinc-800 rounded-lg overflow-x-auto bg-[#121215]">
                   <table className="w-full text-left text-xs">
                     <thead className="bg-zinc-900/80 text-zinc-400 uppercase font-mono text-[10px] border-b border-zinc-800">
                       <tr>

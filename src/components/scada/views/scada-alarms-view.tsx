@@ -35,6 +35,16 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
+import { MAX_ACK_COMMENT, sortAlarms, type AlarmSort } from "@/lib/scada/alarm-list";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
 import { useI18n } from "@/lib/i18n";
 import { toast } from "sonner";
 
@@ -70,6 +80,9 @@ export function ScadaAlarmsView() {
   const [search, setSearch] = useState("");
   const [priorityFilter, setPriorityFilter] = useState<string>("ALL");
   const [stateFilter, setStateFilter] = useState<string>("ALL");
+  const [sortMode, setSortMode] = useState<AlarmSort>("unackFirst");
+  const [ackTarget, setAckTarget] = useState<ScadaAlarmItem | null>(null);
+  const [ackComment, setAckComment] = useState("");
   const [dialog, setDialog] = useState<{ alarm: ScadaAlarmItem; action: AlarmPointAction } | null>(
     null,
   );
@@ -87,8 +100,8 @@ export function ScadaAlarmsView() {
   const active = part.visible.filter((a): a is ScadaAlarmItem => Boolean(a && a.id));
   const unackCount = active.filter((a) => a.state === "UNACK").length;
   const q = search.trim().toLowerCase();
-  const filtered = active
-    .filter((a) => {
+  const filtered = sortAlarms(
+    active.filter((a) => {
       if (q && !a.tag.toLowerCase().includes(q) && !(a.description || "").toLowerCase().includes(q))
         return false;
       if (priorityFilter !== "ALL" && a.priority !== priorityFilter) return false;
@@ -96,8 +109,9 @@ export function ScadaAlarmsView() {
       if (stateFilter === "ACK" && a.state !== "ACK") return false;
       if (stateFilter === "CLEARED" && a.clearedAt == null) return false;
       return true;
-    })
-    .sort((a, b) => b.timestamp - a.timestamp);
+    }),
+    sortMode,
+  );
 
   const handleExportCsv = () => {
     const header =
@@ -202,7 +216,7 @@ export function ScadaAlarmsView() {
             <select
               value={priorityFilter}
               onChange={(e) => setPriorityFilter(e.target.value)}
-              className="bg-zinc-900 border border-zinc-800 rounded-md px-2 py-1 text-xs text-zinc-300 font-mono"
+              className="h-8 bg-zinc-900 border border-zinc-800 rounded-md px-2 text-xs text-zinc-300 font-mono"
               aria-label={t("scada2.alarms.priorityAria")}
             >
               <option value="ALL">{t("scada2.alarms.priorityAll")}</option>
@@ -214,13 +228,25 @@ export function ScadaAlarmsView() {
             <select
               value={stateFilter}
               onChange={(e) => setStateFilter(e.target.value)}
-              className="bg-zinc-900 border border-zinc-800 rounded-md px-2 py-1 text-xs text-zinc-300 font-mono"
+              className="h-8 bg-zinc-900 border border-zinc-800 rounded-md px-2 text-xs text-zinc-300 font-mono"
               aria-label={t("scada2.alarms.stateAria")}
             >
               <option value="ALL">{t("scada2.alarms.stateAll")}</option>
               <option value="UNACK">{t("scada2.alarms.stUnack")}</option>
               <option value="ACK">{t("scada2.alarms.stAck")}</option>
               <option value="CLEARED">{t("scada2.alarms.stCleared")}</option>
+            </select>
+            <select
+              value={sortMode}
+              onChange={(e) => setSortMode(e.target.value as AlarmSort)}
+              className="h-8 bg-zinc-900 border border-zinc-800 rounded-md px-2 text-xs text-zinc-300 font-mono"
+              aria-label="Ordenar alarmes"
+              data-testid="alarm-sort"
+            >
+              <option value="unackFirst">Não reconhecidos primeiro</option>
+              <option value="priority">Por prioridade</option>
+              <option value="recent">Mais recentes</option>
+              <option value="tag">Por tag</option>
             </select>
             <div className="flex items-center gap-2 ml-auto">
               <button
@@ -229,13 +255,13 @@ export function ScadaAlarmsView() {
                   toast.success(t("scada2.alarms.ackedToast"));
                 }}
                 disabled={unackCount === 0}
-                className="px-3 py-1.5 rounded-md border border-zinc-600 bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 text-white font-mono text-xs"
+                className="h-8 px-3 rounded-md border border-zinc-600 bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 text-white font-mono text-xs"
               >
                 {t("scada2.alarms.ackAll", { n: unackCount })}
               </button>
               <button
                 onClick={handleExportCsv}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-zinc-800 hover:bg-zinc-800 text-zinc-300 font-mono text-xs"
+                className="flex items-center gap-1.5 h-8 px-3 rounded-md border border-zinc-800 hover:bg-zinc-800 text-zinc-300 font-mono text-xs"
               >
                 <DownloadSimple className="w-3.5 h-3.5" /> {t("scada2.alarms.csv")}
               </button>
@@ -314,7 +340,7 @@ export function ScadaAlarmsView() {
                         {a.state === "UNACK" ? (
                           <button
                             onClick={() => acknowledgeAlarm(a.id)}
-                            className="px-2 py-0.5 rounded border border-zinc-600 hover:bg-zinc-800 text-[10px]"
+                            className="h-8 px-2.5 rounded border border-zinc-600 hover:bg-zinc-800 text-[11px]"
                           >
                             {t("scada2.alarms.btnAck")}
                           </button>
@@ -322,7 +348,7 @@ export function ScadaAlarmsView() {
                           a.clearedAt != null && (
                             <button
                               onClick={() => clearAlarm(a.id)}
-                              className="px-2 py-0.5 rounded border border-zinc-700 hover:bg-zinc-800 text-[10px] text-zinc-400"
+                              className="h-8 px-2.5 rounded border border-zinc-700 hover:bg-zinc-800 text-[10px] text-zinc-400"
                             >
                               {t("scada2.alarms.btnArchive")}
                             </button>
@@ -330,13 +356,24 @@ export function ScadaAlarmsView() {
                         )}
                         <DropdownMenu>
                           <DropdownMenuTrigger
-                            className="p-1 rounded hover:bg-zinc-800"
+                            className="h-8 w-8 grid place-items-center rounded hover:bg-zinc-800"
                             aria-label={t("scada2.alarms.menuAria", { tag: a.tag })}
                             data-testid={`alarm-menu-${a.id}`}
                           >
                             <DotsThreeVertical className="w-4 h-4" />
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
+                            {a.state === "UNACK" && (
+                              <DropdownMenuItem
+                                onSelect={() => {
+                                  setAckComment("");
+                                  setAckTarget(a);
+                                }}
+                                data-testid={`alarm-ack-comment-${a.id}`}
+                              >
+                                Reconhecer com comentário
+                              </DropdownMenuItem>
+                            )}
                             <DropdownMenuItem
                               disabled={a.category === "SAFETY"}
                               onSelect={() => setDialog({ alarm: a, action: "shelve" })}
@@ -360,6 +397,15 @@ export function ScadaAlarmsView() {
                         </DropdownMenu>
                       </div>
                     </div>
+                    {a.ackComment && (
+                      <p
+                        className="mt-1 text-[11px] text-zinc-400"
+                        data-testid={`alarm-comment-${a.id}`}
+                      >
+                        <span className="text-zinc-500">Comentário:</span> {a.ackComment}
+                        {a.acknowledgedBy ? ` — ${a.acknowledgedBy}` : ""}
+                      </p>
+                    )}
                     {rationalized && s ? (
                       <p
                         className="mt-1 text-[11px] text-zinc-300"
@@ -414,6 +460,47 @@ export function ScadaAlarmsView() {
       )}
 
       {tab === "kpis" && <AlarmKpiPanel />}
+
+      <Dialog open={ackTarget !== null} onOpenChange={(o) => !o && setAckTarget(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-sm">Reconhecer {ackTarget?.tag}</DialogTitle>
+            <DialogDescription className="text-[11px]">
+              {ackTarget?.description}. O comentário fica na trilha de eventos. Reconhecer não
+              elimina a condição do alarme.
+            </DialogDescription>
+          </DialogHeader>
+          <textarea
+            value={ackComment}
+            onChange={(e) => setAckComment(e.target.value.slice(0, MAX_ACK_COMMENT))}
+            rows={3}
+            placeholder="Ex.: equipe de manutenção a caminho"
+            className="w-full rounded-md border border-border bg-background p-2 text-xs"
+            aria-label="Comentário do operador"
+            data-testid="alarm-ack-comment-input"
+          />
+          <p className="text-[10px] text-muted-foreground text-right">
+            {ackComment.length}/{MAX_ACK_COMMENT}
+          </p>
+          <DialogFooter>
+            <Button variant="ghost" size="sm" onClick={() => setAckTarget(null)}>
+              Cancelar
+            </Button>
+            <Button
+              size="sm"
+              onClick={() => {
+                if (!ackTarget) return;
+                acknowledgeAlarm(ackTarget.id, "OPERADOR", ackComment);
+                toast.success(`${ackTarget.tag} reconhecido.`);
+                setAckTarget(null);
+              }}
+              data-testid="alarm-ack-comment-confirm"
+            >
+              Reconhecer
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <AlarmPointDialog
         alarm={dialog?.alarm ?? null}

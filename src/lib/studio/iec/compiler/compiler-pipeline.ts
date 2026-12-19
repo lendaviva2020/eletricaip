@@ -4,7 +4,8 @@
 // ============================================================================
 
 import { StParser } from "../parser/st-parser";
-import { StSemanticAnalyzer } from "../parser/st-semantic";
+import { StSemanticAnalyzer, type UserFbSignature } from "../parser/st-semantic";
+import { generateIRFromSTAst, type FbInstanceInfo } from "./st-codegen";
 import type {
   IndustrialProject,
   POU,
@@ -51,29 +52,63 @@ export class IECCompilerPipeline {
       }
     }
 
+    // 2a. Assinaturas dos FUNCTION_BLOCKs do usuário (para instâncias e chamadas).
+    const userFbs = new Map<string, UserFbSignature>();
+    for (const pou of project.pous) {
+      if (pou.language !== "ST" || pou.pouType !== "FUNCTION_BLOCK") continue;
+      const res = new StParser(pou.rawSourceST || "").parse();
+      if (!res.ast) continue;
+      const pin = (scope: string) =>
+        res
+          .ast!.varBlocks.filter((b) => b.scope === scope)
+          .flatMap((b) => b.declarations)
+          .map((d) => ({ name: d.name, dataType: d.dataType.toUpperCase(), description: "" }));
+      userFbs.set(pou.name.toLowerCase(), {
+        name: pou.name,
+        inputs: [...pin("VAR_INPUT"), ...pin("VAR_IN_OUT")],
+        outputs: pin("VAR_OUTPUT"),
+      });
+    }
+    const globalNames = new Map<string, string>();
+    for (const tag of project.tags) globalNames.set(tag.name.toLowerCase(), tag.name);
+    for (const gvl of project.globalVariableLists) {
+      for (const v of gvl.variables) globalNames.set(v.name.toLowerCase(), v.name);
+    }
+
     // 2. Compila cada POU
     for (const pou of project.pous) {
       if (pou.language === "ST") {
-        const source = pou.rawSourceST.trim() || `PROGRAM ${pou.name}\nEND_PROGRAM`;
+        const source =
+          pou.rawSourceST.trim() ||
+          `${pou.pouType} ${pou.name}${pou.pouType === "FUNCTION" ? ` : ${pou.returnType ?? "BOOL"}` : ""}\nEND_${pou.pouType}`;
         const parser = new StParser(source);
         const parseRes = parser.parse();
 
-        if (parseRes.diagnostics.length > 0) {
-          for (const d of parseRes.diagnostics) {
-            diagnostics.push({
-              id: uuidv4(),
-              pouId: pou.id,
-              line: d.line,
-              column: d.column,
-              severity: d.severity,
-              code: "IEC_SYNTAX_ERROR",
-              message: `[${pou.name}] ${d.message}`,
-            });
-          }
+        for (const d of parseRes.diagnostics) {
+          diagnostics.push({
+            id: uuidv4(),
+            pouId: pou.id,
+            line: d.line,
+            column: d.column,
+            severity: d.severity,
+            code: "IEC_SYNTAX_ERROR",
+            message: `[${pou.name}] ${d.message}`,
+          });
         }
 
         if (parseRes.ast) {
-          const semantic = new StSemanticAnalyzer(parseRes.ast, externalSymbols);
+          if (parseRes.ast.name.toLowerCase() !== pou.name.toLowerCase()) {
+            diagnostics.push({
+              id: uuidv4(),
+              pouId: pou.id,
+              line: parseRes.ast.loc.line,
+              column: parseRes.ast.loc.column,
+              severity: "WARNING",
+              code: "IEC_POU_NAME",
+              message: `[${pou.name}] O nome no código ('${parseRes.ast.name}') difere do nome da POU no projeto.`,
+            });
+          }
+          const semantic = new StSemanticAnalyzer(parseRes.ast, externalSymbols, userFbs);
           const semDiagnostics = semantic.analyze();
           for (const sd of semDiagnostics) {
             sd.pouId = pou.id;
@@ -81,15 +116,25 @@ export class IECCompilerPipeline {
             diagnostics.push(sd);
           }
 
-          // Se não houver erros fatais, gera as instruções IR
           const hasFatal = diagnostics.some((d) => d.pouId === pou.id && d.severity === "ERROR");
           if (!hasFatal) {
-            const block = this.generateIRFromST(
-              pou.name,
-              parseRes.ast.body,
-              semantic.getSymbolTable(),
-            );
-            irBlocks[pou.name] = block;
+            const symbols = semantic.getSymbolTable();
+            const fbInstances = new Map<string, FbInstanceInfo>();
+            for (const [key, sym] of symbols.entries()) {
+              const pins = semantic.fbPinsOfInstance(sym.name);
+              if (pins) {
+                fbInstances.set(key, {
+                  typeName: pins.typeName,
+                  inputs: pins.inputs.map((p) => p.name),
+                  outputs: pins.outputs.map((p) => p.name),
+                });
+              }
+            }
+            irBlocks[pou.name] = generateIRFromSTAst(pou.name, parseRes.ast, {
+              symbols,
+              globalNames,
+              fbInstances,
+            });
           }
         }
       } else if (pou.language === "LD") {
@@ -188,126 +233,6 @@ export class IECCompilerPipeline {
   // --------------------------------------------------------------------------
   // Geradores de IR
   // --------------------------------------------------------------------------
-  private static generateIRFromST(
-    pouName: string,
-    statements: Statement[],
-    symbols: Map<string, any>,
-  ): IRBlock {
-    const instructions: IRInstruction[] = [];
-    const localVariables: Record<string, any> = {};
-
-    for (const [key, sym] of symbols.entries()) {
-      localVariables[sym.name] = sym.dataType === "BOOL" ? false : 0;
-    }
-
-    let tempCounter = 0;
-    const nextTemp = () => `_t${tempCounter++}`;
-    let labelCounter = 0;
-    const nextLabel = (prefix: string) => `${prefix}_${labelCounter++}`;
-
-    const compileExpression = (expr: Expression): string => {
-      if (expr.type === "LITERAL_EXPR") {
-        const t = nextTemp();
-        instructions.push({
-          op: "LOAD_CONST",
-          arg1: expr.value,
-          dest: t,
-          sourceLine: expr.loc.line,
-        });
-        return t;
-      }
-      if (expr.type === "IDENTIFIER_EXPR") {
-        const t = nextTemp();
-        instructions.push({ op: "LOAD_VAR", arg1: expr.name, dest: t, sourceLine: expr.loc.line });
-        return t;
-      }
-      if (expr.type === "BINARY_EXPR") {
-        const leftReg = compileExpression(expr.left);
-        const rightReg = compileExpression(expr.right);
-        const dest = nextTemp();
-        const opMap: Record<string, any> = {
-          "+": "ADD",
-          "-": "SUB",
-          "*": "MUL",
-          "/": "DIV",
-          MOD: "MOD",
-          AND: "AND",
-          OR: "OR",
-          XOR: "XOR",
-          "=": "EQ",
-          "<>": "NEQ",
-          "<": "LT",
-          "<=": "LE",
-          ">": "GT",
-          ">=": "GE",
-        };
-        instructions.push({
-          op: opMap[expr.operator] || "ADD",
-          arg1: leftReg,
-          arg2: rightReg,
-          dest,
-          sourceLine: expr.loc.line,
-        });
-        return dest;
-      }
-      if (expr.type === "UNARY_EXPR") {
-        const opReg = compileExpression(expr.operand);
-        const dest = nextTemp();
-        instructions.push({
-          op: expr.operator === "NOT" ? "NOT" : "SUB",
-          arg1: opReg,
-          dest,
-          sourceLine: expr.loc.line,
-        });
-        return dest;
-      }
-      return nextTemp();
-    };
-
-    const compileStatement = (stmt: Statement) => {
-      if (stmt.type === "ASSIGNMENT_STMT") {
-        const valReg = compileExpression(stmt.value);
-        if (stmt.target.type === "IDENTIFIER_EXPR") {
-          instructions.push({
-            op: "STORE_VAR",
-            arg1: stmt.target.name,
-            arg2: valReg,
-            sourceLine: stmt.loc.line,
-          });
-        }
-      } else if (stmt.type === "IF_STMT") {
-        const condReg = compileExpression(stmt.condition);
-        const elseLabel = nextLabel("L_ELSE");
-        const endLabel = nextLabel("L_ENDIF");
-
-        instructions.push({
-          op: "JUMP_IF_FALSE",
-          arg1: condReg,
-          arg2: elseLabel,
-          sourceLine: stmt.loc.line,
-        });
-        for (const s of stmt.thenStatements) compileStatement(s);
-        instructions.push({ op: "JUMP", arg1: endLabel });
-
-        instructions.push({ op: "NOP", label: elseLabel });
-        for (const s of stmt.elseStatements) compileStatement(s);
-        instructions.push({ op: "NOP", label: endLabel });
-      }
-    };
-
-    for (const stmt of statements) {
-      compileStatement(stmt);
-    }
-
-    instructions.push({ op: "RETURN" });
-
-    return {
-      pouName,
-      instructions,
-      localVariables,
-    };
-  }
-
   private static generateIRFromLadder(pou: POU): IRBlock {
     const instructions: IRInstruction[] = [];
     const localVariables: Record<string, any> = {};
