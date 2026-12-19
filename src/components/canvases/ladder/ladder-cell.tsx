@@ -101,10 +101,62 @@ interface Props {
   rungId: string;
   isOutputCol: boolean;
   energized: boolean;
-  diagnostic?: { kind: string; value: number; preset: number; done: boolean; text?: string };
+  diagnostic?: {
+    kind: string;
+    value: number;
+    preset: number;
+    done: boolean;
+    text?: string;
+    isErr?: boolean;
+  };
   onChange: (next: LadderCell) => void;
   onDelete?: () => void;
 }
+
+/** Mnemônicos IEC/fabricante exibidos nos blocos. */
+const MNEMONIC: Partial<Record<LadderCellKind, string>> = {
+  CMP_EQ: "EQU",
+  CMP_NE: "NEQ",
+  CMP_GT: "GRT",
+  CMP_LT: "LES",
+  CMP_GE: "GEQ",
+  CMP_LE: "LEQ",
+  MOVE: "MOV",
+  INT_TO_REAL: "I_TO_R",
+  REAL_TO_INT: "R_TO_I",
+};
+
+/** Pinos editáveis de cada bloco (mesmos nomes lidos pelo scan-core). */
+const BLOCK_PINS: Partial<Record<LadderCellKind, string[]>> = {
+  CTU: ["PV"],
+  CTD: ["PV", "LD"],
+  CTUD: ["PV", "CD", "R", "LD"],
+  ADD: ["IN1", "IN2", "OUT"],
+  SUB: ["IN1", "IN2", "OUT"],
+  MUL: ["IN1", "IN2", "OUT"],
+  DIV: ["IN1", "IN2", "OUT"],
+  MOD: ["IN1", "IN2", "OUT"],
+  ABS: ["IN1", "OUT"],
+  SQRT: ["IN1", "OUT"],
+  MOVE: ["IN", "OUT"],
+  INT_TO_REAL: ["IN", "OUT"],
+  REAL_TO_INT: ["IN", "OUT"],
+  AND: ["IN1", "IN2", "OUT"],
+  OR: ["IN1", "IN2", "OUT"],
+  XOR: ["IN1", "IN2", "OUT"],
+  NOT: ["IN", "OUT"],
+};
+
+const PIN_LABEL: Record<string, string> = {
+  IN: "Origem",
+  IN1: "Entrada 1",
+  IN2: "Entrada 2",
+  OUT: "Destino",
+  PV: "Valor de preset",
+  CD: "Contagem regressiva",
+  R: "Reset",
+  LD: "Carregar",
+};
 
 const IEC_OPERAND_RE = /^%(I|Q|M)(W|D)?(\d+)(\.(\d+))?$/i;
 const TAG_NAME_RE = /^[A-Za-z_][\w_]*$/;
@@ -192,10 +244,15 @@ export function LadderCellView({
 
       const nextCell: LadderCell = {
         kind,
-        operand: cell.operand || (isOutputCol ? "%Q0.0" : "%I0.0"),
+        operand: cell.operand || "",
         preset,
         params: el.params
-          ? Object.fromEntries(Object.entries(el.params).map(([k, p]) => [k, p.defaultValue]))
+          ? Object.fromEntries(
+              Object.entries(el.params).map(([k, p]) => [
+                k,
+                k === "PT" || k === "PV" ? p.defaultValue : "",
+              ]),
+            )
           : {},
       };
 
@@ -245,7 +302,8 @@ export function LadderCellView({
 
   // RENDERIZAÇÃO DE BLOCO FUNCIONAL (TON, TOF, TP, TONR) - IDÊNTICO À IMAGEM 1
   if (isTimerBlock && cell.kind !== "EMPTY") {
-    const elapsedText = diagnostic?.text || "00:00:00 / 10s";
+    // Antes da 1ª varredura mostra só o preset real (nada de "10s" fixo).
+    const elapsedText = diagnostic?.text || `0 / ${cell.preset ?? 0} ms`;
     return (
       <Popover open={open} onOpenChange={handlePopoverOpenChange}>
         <PopoverTrigger asChild>
@@ -266,7 +324,7 @@ export function LadderCellView({
             {/* Cabeçalho do Bloco Funcional */}
             <div className="bg-primary/10 border-b border-primary/20 px-2.5 py-1 flex items-center justify-between">
               <span className="font-mono text-[11px] font-bold text-primary">
-                {cell.operand || "TON_01"} ({cell.kind})
+                {cell.operand || "sem tag"} ({cell.kind})
               </span>
               <span className="text-[9px] font-mono text-muted-foreground">FB</span>
             </div>
@@ -328,8 +386,8 @@ export function LadderCellView({
 
   // RENDERIZAÇÃO DE BLOCO COMPARADOR (>=, ==, etc.) - IDÊNTICO À IMAGEM 1
   if (isCmpBlock && cell.kind !== "EMPTY") {
-    const in1 = String(cell.params?.IN1 ?? cell.operand ?? "VALOR");
-    const in2 = String(cell.params?.IN2 ?? "LIMITE");
+    const in1 = String(cell.params?.IN1 ?? cell.operand ?? "");
+    const in2 = String(cell.params?.IN2 ?? "");
     const opSym =
       cell.kind === "CMP_GE"
         ? ">="
@@ -362,12 +420,12 @@ export function LadderCellView({
           >
             <div className="bg-primary/10 border-b border-primary/20 px-2 py-0.5 flex items-center justify-between">
               <span className="font-mono text-[10px] font-bold text-primary">
-                {cell.operand || "COMP_01"} ({opSym})
+                {MNEMONIC[cell.kind] ?? cell.kind} ({opSym})
               </span>
             </div>
             <div className="p-2 text-[10px] font-mono space-y-1">
-              <div className="text-muted-foreground truncate">{in1}</div>
-              <div className="text-muted-foreground truncate">{in2}</div>
+              <div className="text-muted-foreground truncate">A: {in1 || "?"}</div>
+              <div className="text-muted-foreground truncate">B: {in2 || "?"}</div>
               <div className="text-right font-bold text-primary">{opSym}</div>
             </div>
           </div>
@@ -381,7 +439,6 @@ export function LadderCellView({
               onChange={(e) =>
                 onChange({
                   ...cell,
-                  operand: e.target.value,
                   params: { ...(cell.params ?? {}), IN1: e.target.value },
                 })
               }
@@ -409,6 +466,117 @@ export function LadderCellView({
                 onDelete();
               }}
               className="w-full rounded border border-destructive/40 bg-destructive/10 px-2 py-1 text-[11px] font-semibold text-destructive hover:bg-destructive/20"
+            >
+              Excluir instrução
+            </button>
+          )}
+        </PopoverContent>
+      </Popover>
+    );
+  }
+
+  // RENDERIZAÇÃO DE BLOCOS COM PINOS (contadores, matemáticos, MOVE, lógicos,
+  // conversões): mostra os pinos reais e o resultado da última varredura.
+  const pinKeys = BLOCK_PINS[cell.kind];
+  if (pinKeys && cell.kind !== "EMPTY") {
+    const isCounter = cell.kind === "CTU" || cell.kind === "CTD" || cell.kind === "CTUD";
+    const setPin = (k: string, v: string) => {
+      if (k === "PV") {
+        const n = Number(v);
+        const pv = Number.isFinite(n) ? n : 0;
+        onChange({ ...cell, preset: pv, params: { ...(cell.params ?? {}), PV: pv } });
+        return;
+      }
+      onChange({ ...cell, params: { ...(cell.params ?? {}), [k]: v } });
+    };
+    const pinValue = (k: string) =>
+      k === "PV" ? String(cell.preset ?? cell.params?.PV ?? 0) : String(cell.params?.[k] ?? "");
+    return (
+      <Popover open={open} onOpenChange={handlePopoverOpenChange}>
+        <PopoverTrigger asChild>
+          <div
+            onClick={handleClick}
+            onDoubleClick={handleDoubleClick}
+            onDragOver={onDragOver}
+            onDrop={onDrop}
+            data-testid={`ladder-block-${cell.kind}`}
+            title="Clique para selecionar · Duplo clique para editar"
+            className={`flex flex-col min-w-[150px] max-w-[200px] rounded border transition-all cursor-pointer select-none bg-card/95 shadow-md ${
+              isSelected
+                ? "border-primary ring-1 ring-primary shadow-glow"
+                : diagnostic?.isErr
+                  ? "border-destructive/80"
+                  : energized
+                    ? "border-emerald-500/80 bg-emerald-950/20"
+                    : "border-border/80 hover:border-primary/60"
+            }`}
+          >
+            <div className="bg-primary/10 border-b border-primary/20 px-2 py-0.5 flex items-center justify-between gap-2">
+              <span className="font-mono text-[10px] font-bold text-primary truncate">
+                {isCounter ? cell.operand || "sem tag" : (MNEMONIC[cell.kind] ?? cell.kind)}
+              </span>
+              <span className="text-[9px] font-mono text-muted-foreground">{cell.kind}</span>
+            </div>
+            <div className="p-2 text-[10px] font-mono space-y-0.5">
+              {pinKeys.map((k) => (
+                <div key={k} className="flex justify-between gap-2">
+                  <span className="text-muted-foreground">{k}</span>
+                  <span className="truncate text-foreground/90">{pinValue(k) || "?"}</span>
+                </div>
+              ))}
+              {diagnostic?.text && (
+                <div
+                  className={`pt-0.5 text-right font-bold truncate ${
+                    diagnostic.isErr ? "text-destructive" : "text-primary"
+                  }`}
+                >
+                  {diagnostic.text}
+                </div>
+              )}
+            </div>
+          </div>
+        </PopoverTrigger>
+        <PopoverContent className="w-64 space-y-2 p-3" align="center">
+          <div className="text-xs font-semibold">Configurar {MNEMONIC[cell.kind] ?? cell.kind}</div>
+          {isCounter && (
+            <div>
+              <label className="text-[10px] text-muted-foreground">Tag do contador</label>
+              <Input
+                value={cell.operand}
+                onChange={(e) => onChange({ ...cell, operand: e.target.value })}
+                className="h-8 text-xs font-mono"
+                list={datalistId}
+              />
+            </div>
+          )}
+          {pinKeys.map((k) => (
+            <div key={k}>
+              <label className="text-[10px] text-muted-foreground">
+                {PIN_LABEL[k] ?? k} ({k})
+              </label>
+              <Input
+                value={pinValue(k)}
+                type={k === "PV" ? "number" : "text"}
+                placeholder={k === "OUT" ? "tag de destino" : "tag ou número"}
+                onChange={(e) => setPin(k, e.target.value)}
+                className="h-8 text-xs font-mono"
+                list={k === "PV" ? undefined : datalistId}
+              />
+            </div>
+          ))}
+          <datalist id={datalistId}>
+            {tagNames.map((name) => (
+              <option key={name} value={name} />
+            ))}
+          </datalist>
+          {onDelete && (
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                onDelete();
+              }}
+              className="w-full rounded border border-destructive/40 bg-destructive/10 px-2 py-1.5 text-[11px] font-semibold text-destructive hover:bg-destructive/20"
             >
               Excluir instrução
             </button>

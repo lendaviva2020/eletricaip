@@ -373,9 +373,7 @@ export function RightPropertyPanel() {
                 <ValidatedParamField
                   key={key}
                   spec={spec}
-                  value={
-                    (node.params as unknown as Record<string, unknown>)[key] ?? spec.defaultValue
-                  }
+                  value={(node.params as unknown as Record<string, unknown>)[key]}
                   onCommit={(value) => commitParam(node.id, node.params, key, value)}
                 />
               ))

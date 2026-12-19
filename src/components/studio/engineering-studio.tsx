@@ -10,6 +10,7 @@ import { MotionPanel } from "./motion-panel";
 import { SimulationMonitor } from "./simulation-monitor";
 import type { IntegrityCheckResult } from "../../lib/studio/canonical/project-service";
 import { isDemoProject } from "@/lib/use-project-persistence";
+import { downloadStudioPlcOpenXml } from "../../lib/studio/plcopen-export";
 import {
   Code,
   TreeStructure,
@@ -25,6 +26,7 @@ import {
   CaretUp,
   CaretDown,
   FloppyDisk,
+  FileArrowDown,
 } from "@phosphor-icons/react";
 
 export interface EngineeringStudioProps {
@@ -213,6 +215,18 @@ export const EngineeringStudio: React.FC<EngineeringStudioProps> = ({ projectId 
           >
             <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0" />
             <span className="hidden sm:inline whitespace-nowrap">Validar integridade</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => downloadStudioPlcOpenXml(project)}
+            data-testid="studio-export-plcopen"
+            aria-label="Exportar PLCopen XML"
+            title="Baixar POUs ST/SFC e tags em PLCopen XML (TC6 v2.01)"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium bg-zinc-800 hover:bg-zinc-700 text-zinc-200 transition-colors border border-zinc-700"
+          >
+            <FileArrowDown className="w-4 h-4 text-sky-400 shrink-0" />
+            <span className="hidden sm:inline whitespace-nowrap">Exportar PLCopen</span>
           </button>
         </div>
 

@@ -1244,7 +1244,7 @@ export const ptBR = {
     originHint:
       "Rede gerada a partir do equipamento do unifilar. Se você editar, ela passa a ser sua e não é mais atualizada automaticamente.",
     emptyHint:
-      "Desenhe motores e contatores no unifilar: as redes de comando aparecem aqui automaticamente. Você também pode criar redes do seu jeito ou pedir à IA. O exemplo abaixo é só demonstração e não pertence ao seu projeto.",
+      "Desenhe motores e contatores no unifilar: as redes de comando aparecem aqui automaticamente. Você também pode criar redes do seu jeito ou pedir à IA. Dica: clique numa instrução da biblioteca para inseri-la.",
   },
   arcPanel: {
     title: "Arco elétrico por quadro (IEEE 1584-2002)",

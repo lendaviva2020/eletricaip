@@ -7,8 +7,18 @@
 import { formatAddress, parseAddress } from "./io-addressing";
 import type { PlcProject, PlcProgramBlock, PlcVariable } from "./types";
 
-const esc = (s: string) =>
-  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+/** Escapa texto para XML (conteúdo e atributos); remove caracteres de controle proibidos no XML 1.0. */
+export const escapeXml = (s: string) =>
+  s
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+
+const esc = escapeXml;
 
 const langTag = (lang: PlcProgramBlock["language"]) =>
   lang === "ladder" ? "LD" : lang === "fbd" ? "FBD" : "ST";

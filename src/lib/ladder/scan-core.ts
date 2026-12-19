@@ -451,6 +451,10 @@ function evalInstructionNode(
   const op = inst.operand || "";
   const params = inst.params ?? {};
   let outPower = false;
+  // Blocos na mesma rede leem os valores já escritos por blocos anteriores
+  // (ADD → SUB → MOV encadeados), como num CLP real.
+  const blockTags: PureTags =
+    isBlockKind(kind) && Object.keys(writes).length > 0 ? { ...tags, ...writes } : tags;
 
   // Contatos, comparadores, blocos matemáticos, conversões e lógica não conduzem sem energia de entrada
   if (
@@ -631,8 +635,8 @@ function evalInstructionNode(
   }
   // 5. Comparadores
   else if (kind.startsWith("CMP_")) {
-    const in1 = readNum(params.IN1 ?? params.A ?? op, tags);
-    const in2 = readNum(params.IN2 ?? params.B, tags);
+    const in1 = readNum(params.IN1 ?? params.A ?? op, blockTags);
+    const in2 = readNum(params.IN2 ?? params.B, blockTags);
     let match = false;
     if (kind === "CMP_EQ") match = in1 === in2;
     else if (kind === "CMP_NE") match = in1 !== in2;
@@ -651,8 +655,8 @@ function evalInstructionNode(
   }
   // 6. Blocos Matemáticos
   else if (["ADD", "SUB", "MUL", "DIV", "MOD", "ABS", "SQRT"].includes(kind)) {
-    const in1 = readNum(params.IN1, tags);
-    const in2 = readNum(params.IN2, tags);
+    const in1 = readNum(params.IN1, blockTags);
+    const in2 = readNum(params.IN2, blockTags);
     const targetOp = String(params.OUT || op || "");
     const targetType = String(params.TYPE || "").toUpperCase();
     const isLReal = targetType === "LREAL";
@@ -777,7 +781,7 @@ function evalInstructionNode(
   // 7. Movimentação de Registradores
   else if (kind === "MOVE") {
     const rawSrc = params.IN !== undefined ? params.IN : op;
-    const src = readNum(rawSrc, tags);
+    const src = readNum(rawSrc, blockTags);
     const targetOp = String(params.OUT || "");
     const targetType = String(params.TYPE || "").toUpperCase();
     let isErr = false;
@@ -837,7 +841,7 @@ function evalInstructionNode(
   // 8. Conversões Numéricas
   else if (kind === "INT_TO_REAL") {
     const rawIn = params.IN !== undefined ? params.IN : op;
-    const inVal = readNum(rawIn, tags);
+    const inVal = readNum(rawIn, blockTags);
     const targetOp = String(params.OUT || "");
     const targetType = String(params.TYPE || "REAL").toUpperCase();
     let isErr = false;
@@ -879,7 +883,7 @@ function evalInstructionNode(
     outPower = incomingPower && !isErr;
   } else if (kind === "REAL_TO_INT") {
     const rawIn = params.IN !== undefined ? params.IN : op;
-    const inVal = readNum(rawIn, tags);
+    const inVal = readNum(rawIn, blockTags);
     const targetOp = String(params.OUT || "");
     const limits = getProfileIntLimits(profile);
     let isErr = false;
@@ -944,7 +948,7 @@ function evalInstructionNode(
         isErr = true;
         errText = "ERR: MISSING_OPERAND";
       } else {
-        const b1 = readBool(String(in1Raw), tags);
+        const b1 = readBool(String(in1Raw), blockTags);
         resBool = !b1;
       }
     } else {
@@ -952,8 +956,8 @@ function evalInstructionNode(
         isErr = true;
         errText = "ERR: MISSING_OPERAND";
       } else {
-        const b1 = readBool(String(in1Raw), tags);
-        const b2 = readBool(String(in2Raw), tags);
+        const b1 = readBool(String(in1Raw), blockTags);
+        const b2 = readBool(String(in2Raw), blockTags);
         if (kind === "AND") resBool = b1 && b2;
         else if (kind === "OR") resBool = b1 || b2;
         else if (kind === "XOR") resBool = b1 !== b2;

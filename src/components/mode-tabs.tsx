@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import { MODES, type WorkspaceMode } from "@/lib/workspace-data";
 import { cn } from "@/lib/utils";
@@ -30,7 +38,11 @@ const MODE_CATEGORIES: { id: ModeCategoryId; title: string; modes: WorkspaceMode
   { id: "supervision", title: "Supervisão & Operação", modes: ["scada", "sim", "alarms"] },
 ];
 
-export function ModeTabs() {
+/**
+ * `mobileActions`: ações do workspace (salvamento, prompt/importar IA, dossiê) que no
+ * celular entram nesta barra em vez de ocupar uma linha própria acima do canvas.
+ */
+export function ModeTabs({ mobileActions }: { mobileActions?: ReactNode } = {}) {
   const mode = useEditorStore((s) => s.activeMode);
   const setMode = useEditorStore((s) => s.setActiveMode);
   const focusMode = useEditorStore((s) => s.focusMode);
@@ -279,7 +291,7 @@ export function ModeTabs() {
           aria-haspopup="menu"
           onClick={() => setMenuOpen((prev) => !prev)}
           className={cn(
-            "h-7 px-2 rounded flex items-center gap-1.5 text-[11px] font-semibold tracking-wide transition-colors cursor-pointer whitespace-nowrap",
+            "h-7 px-2 rounded flex items-center gap-1.5 text-[11px] font-semibold tracking-wide transition-colors cursor-pointer whitespace-nowrap [@media(pointer:coarse)]:h-8",
             menuOpen
               ? "bg-primary text-primary-foreground"
               : "bg-accent/50 text-foreground hover:bg-accent border border-border/70",
@@ -481,7 +493,8 @@ export function ModeTabs() {
       )}
 
       {/* Ações direitas: Modo Foco + Sync 60Hz */}
-      <div className="flex items-center gap-2 px-2 shrink-0 border-l border-border h-full">
+      <div className="flex items-center gap-1 md:gap-2 px-1 md:px-2 shrink-0 border-l border-border h-full">
+        {mobileActions ? <div className="md:hidden flex items-center">{mobileActions}</div> : null}
         <button
           type="button"
           data-testid="focus-mode-toggle"
@@ -489,7 +502,7 @@ export function ModeTabs() {
           aria-pressed={focusMode}
           title="Modo Foco de Engenharia (Ctrl+Shift+F)"
           className={cn(
-            "h-6 px-2 rounded text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap",
+            "h-6 px-2 rounded text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap [@media(pointer:coarse)]:h-9",
             focusMode
               ? "bg-primary text-primary-foreground hover:bg-primary/90"
               : "text-muted-foreground hover:text-foreground hover:bg-accent/50",

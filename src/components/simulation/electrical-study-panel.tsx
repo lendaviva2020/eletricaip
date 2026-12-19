@@ -26,6 +26,7 @@ import {
   studySourcesFromDiagram,
   type StudySource,
 } from "@/lib/simulation/study-inputs-from-diagram";
+import { downloadStudyPdf } from "@/lib/simulation/electrical-study-pdf";
 import { useProjectStore } from "@/lib/project-store";
 import { useDiagramStore } from "@/lib/diagram/store";
 import { useUnifiedProjectStore, type UnifiedProjectDoc } from "@/lib/model";
@@ -393,6 +394,17 @@ interface Shown {
   label: string;
   computed: ComputedStudy;
   inputs: Array<[string, string]>;
+  /** Campos opcionais não informados no momento do cálculo. */
+  pending: string[];
+  /** Premissas da origem dos dados (unifilar). */
+  notes: string[];
+}
+
+/** Campos opcionais deixados em branco (o cálculo seguiu sem eles). */
+export function optionalFieldsMissing(kind: StudyKind, v: Record<string, string>): string[] {
+  return FIELDS[kind]
+    .filter((f) => !f.required && (v[f.key] ?? "").trim() === "")
+    .map((f) => `${f.label} (opcional, não informado)`);
 }
 
 export function ElectricalStudyPanel() {
@@ -468,7 +480,14 @@ export function ElectricalStudyPanel() {
           f.type === "select" ? (f.options.find(([k]) => k === raw)?.[1] ?? raw) : raw;
         return [f.label + (f.type === "number" && f.unit ? ` (${f.unit})` : ""), shownValue];
       });
-    const shown: Shown = { kind, label, computed, inputs };
+    const shown: Shown = {
+      kind,
+      label,
+      computed,
+      inputs,
+      pending: optionalFieldsMissing(kind, values),
+      notes: source?.notes ?? [],
+    };
     setPrevious(result && result.kind === kind ? result : null);
     setResult(shown);
     useUnifiedProjectStore.getState().upsertStudy({
@@ -512,6 +531,17 @@ export function ElectricalStudyPanel() {
       result.inputs,
     );
     downloadText(`estudo-${result.kind}.csv`, csv, "text/csv;charset=utf-8");
+  };
+
+  const exportPdf = () => {
+    if (!result) return;
+    downloadStudyPdf(result.kind, {
+      title: `${KIND_LABEL[result.kind]} — ${result.label}`,
+      computed: result.computed,
+      inputs: result.inputs,
+      pending: result.pending,
+      notes: result.notes,
+    });
   };
 
   const rows = result ? studyResultRows(result.computed.results) : [];
@@ -666,6 +696,15 @@ export function ElectricalStudyPanel() {
                 </Badge>
                 <Button size="sm" variant="outline" className="h-9" onClick={exportCsv}>
                   <DownloadSimple className="mr-1 h-3.5 w-3.5" /> CSV
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-9"
+                  onClick={exportPdf}
+                  data-testid="study-export-pdf"
+                >
+                  <DownloadSimple className="mr-1 h-3.5 w-3.5" /> PDF
                 </Button>
               </div>
             </div>

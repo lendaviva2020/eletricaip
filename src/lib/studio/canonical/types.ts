@@ -659,6 +659,9 @@ export const MotionAxisSchema = z.object({
   targetPosition: z.number().default(0),
   currentVelocity: z.number().default(0),
   isVirtual: z.boolean().default(true),
+  /** Limites de software de posição (unidade do eixo), só quando digitados pelo engenheiro. */
+  minPosition: z.number().optional(),
+  maxPosition: z.number().optional(),
 });
 export type MotionAxis = z.infer<typeof MotionAxisSchema>;
 

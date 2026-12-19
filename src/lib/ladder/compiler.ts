@@ -71,22 +71,101 @@ function instructionToStTerm(inst: LadderInstruction): string {
   return op;
 }
 
-function branchToStExpression(branch: LadderBranch): string {
+/** Blocos que executam uma ação (escrevem OUT) e repassam a energia (ENO). */
+const SERIES_ACTION_KINDS = new Set([
+  "ADD",
+  "SUB",
+  "MUL",
+  "DIV",
+  "MOD",
+  "ABS",
+  "SQRT",
+  "MOVE",
+  "INT_TO_REAL",
+  "REAL_TO_INT",
+  "AND",
+  "OR",
+  "XOR",
+  "NOT",
+]);
+
+const pv = (v: unknown, fallback: string): string => {
+  const s = v === undefined || v === null ? "" : String(v).trim();
+  return s === "" ? fallback : s;
+};
+
+/** Atribuição ST de um bloco de ação (mesma semântica do scan-core). */
+export function actionBlockToSt(inst: LadderInstruction): string | null {
+  const p = inst.params ?? {};
+  const dst = pv(p.OUT, "");
+  if (!dst) return null;
+  const in1 = pv(p.IN1, "_");
+  const in2 = pv(p.IN2, "_");
+  const src = pv(p.IN ?? p.IN1 ?? inst.operand, "_");
+  switch (inst.kind) {
+    case "ADD":
+      return `${dst} := ${in1} + ${in2};`;
+    case "SUB":
+      return `${dst} := ${in1} - ${in2};`;
+    case "MUL":
+      return `${dst} := ${in1} * ${in2};`;
+    case "DIV":
+      return `${dst} := ${in1} / ${in2};`;
+    case "MOD":
+      return `${dst} := ${in1} MOD ${in2};`;
+    case "ABS":
+      return `${dst} := ABS(${in1});`;
+    case "SQRT":
+      return `${dst} := SQRT(${in1});`;
+    case "MOVE":
+      return `${dst} := ${src};`;
+    case "INT_TO_REAL":
+      return `${dst} := INT_TO_REAL(${src});`;
+    case "REAL_TO_INT":
+      return `${dst} := REAL_TO_INT(${src});`;
+    case "AND":
+      return `${dst} := ${in1} AND ${in2};`;
+    case "OR":
+      return `${dst} := ${in1} OR ${in2};`;
+    case "XOR":
+      return `${dst} := ${in1} XOR ${in2};`;
+    case "NOT":
+      return `${dst} := NOT ${src};`;
+    default:
+      return null;
+  }
+}
+
+function branchToStExpression(
+  branch: LadderBranch,
+  actions?: string[],
+  outerTerms: readonly string[] = [],
+): string {
   const terms: string[] = [];
   const isParallel = (branch as any).type === "PARALLEL";
 
   for (const item of branch.items ?? []) {
     const anyItem = item as any;
-    if (anyItem.instruction) {
+    if (anyItem.instruction && SERIES_ACTION_KINDS.has(anyItem.instruction.kind)) {
+      // Bloco de ação em série: executa quando a energia chega até ele e repassa (ENO).
+      const stmt = actionBlockToSt(anyItem.instruction);
+      if (stmt && actions) {
+        const guardTerms = [...outerTerms, ...terms];
+        const guard = guardTerms.length === 0 ? "" : guardTerms.join(" AND ");
+        actions.push(guard ? `IF ${guard} THEN\n  ${stmt}\nEND_IF;` : stmt);
+      }
+    } else if (anyItem.instruction) {
       terms.push(instructionToStTerm(anyItem.instruction));
     } else if (anyItem.kind) {
       terms.push(instructionToStTerm(anyItem));
     } else if (anyItem.branches && anyItem.branches.length > 0) {
-      const subExprs = anyItem.branches.map(branchToStExpression).filter(Boolean);
+      const subExprs = anyItem.branches
+        .map((b: LadderBranch) => branchToStExpression(b, actions, [...outerTerms, ...terms]))
+        .filter(Boolean);
       if (subExprs.length === 1) terms.push(subExprs[0]);
       else if (subExprs.length > 1) terms.push(`(${subExprs.join(" OR ")})`);
     } else if (anyItem.type === "PARALLEL" || (anyItem.items && anyItem.type === "PARALLEL")) {
-      const sub = branchToStExpression(anyItem);
+      const sub = branchToStExpression(anyItem, actions, [...outerTerms, ...terms]);
       if (sub) terms.push(`(${sub})`);
     }
   }
@@ -146,7 +225,15 @@ export function branchToILInstructions(branch: LadderBranch): string[] {
   }
 
   // Série (AND)
-  const items = branch.items ?? [];
+  const items = (branch.items ?? []).filter((it) => {
+    const inst = (it as any).instruction ?? it;
+    if (inst && typeof inst.kind === "string" && SERIES_ACTION_KINDS.has(inst.kind)) {
+      // Bloco de ação em série repassa a energia: não entra na expressão booleana.
+      lines.push(`(* ${inst.kind} em série: ação descrita na exportação ST *)`);
+      return false;
+    }
+    return true;
+  });
   for (let i = 0; i < items.length; i++) {
     const item = items[i] as any;
     if (item.instruction || item.kind) {
@@ -185,7 +272,8 @@ export function branchToILInstructions(branch: LadderBranch): string[] {
     }
   }
 
-  return lines.length === 0 ? ["LD    TRUE"] : lines;
+  if (!lines.some((l) => !l.startsWith("(*"))) lines.push("LD    TRUE");
+  return lines;
 }
 
 export const compileRungToIL = (rung: LadderRung): string => {
@@ -193,11 +281,12 @@ export const compileRungToIL = (rung: LadderRung): string => {
   const ilSeq = branchToILInstructions(topology.rootBranch);
   const ilPrefix = ilSeq.join("\n");
 
-  if (topology.outputs.length === 0 || !topology.outputs[0]?.operand) {
-    return `${ilPrefix}\nST    _`;
+  const outputs = topology.outputs.filter((o) => Boolean(o.operand) || Boolean(o.params?.OUT));
+  if (outputs.length === 0) {
+    return `${ilPrefix}\n(* sem bobina de saída ligada a uma tag *)`;
   }
 
-  return topology.outputs
+  return outputs
     .map((out) => {
       const op = out.operand || "_";
       const preset = out.preset ?? 0;
@@ -325,91 +414,98 @@ export const compileRungToIL = (rung: LadderRung): string => {
 
 export const compileRungToST = (rung: LadderRung): string => {
   const topology = ensureRungTopology(rung);
-  const expr = branchToStExpression(topology.rootBranch);
+  const actions: string[] = [];
+  const expr = branchToStExpression(topology.rootBranch, actions);
+  // Saídas sem tag (bobina vazia padrão de rede nova) não geram código.
+  const outputs = topology.outputs.filter((o) => Boolean(o.operand) || Boolean(o.params?.OUT));
 
-  if (topology.outputs.length === 0 || !topology.outputs[0]?.operand) {
-    return "// Sem bobina de saída";
+  if (outputs.length === 0) {
+    return actions.length > 0 ? actions.join("\n") : "// Sem bobina de saída";
   }
 
-  return topology.outputs
-    .map((out) => {
-      const op = out.operand || "_";
-      const preset = out.preset ?? 0;
-      switch (out.kind) {
-        case "OTE":
-          return `${op} := ${expr};`;
-        case "OTL":
-          return `IF ${expr} THEN\n  ${op} := TRUE;\nEND_IF;`;
-        case "OTU":
-          return `IF ${expr} THEN\n  ${op} := FALSE;\nEND_IF;`;
-        case "NEG_COIL":
-          return `${op} := NOT (${expr});`;
-        case "TON":
-          return `${op}(IN := ${expr}, PT := T#${preset}ms);`;
-        case "TOF":
-          return `${op}_TOF(IN := ${expr}, PT := T#${preset}ms); ${op} := ${op}_TOF.Q;`;
-        case "TP":
-          return `${op}_TP(IN := ${expr}, PT := T#${preset}ms); ${op} := ${op}_TP.Q;`;
-        case "TONR":
-          return `${op}_TONR(IN := ${expr}, PT := T#${preset}ms); ${op} := ${op}_TONR.Q;`;
-        case "CTU":
-          return `${op}(CU := ${expr}, PV := ${preset});`;
-        case "CTD": {
-          const ld = out.params?.LD || "FALSE";
-          return `${op}(CD := ${expr}, LD := ${ld}, PV := ${preset});`;
+  const prefix = actions.length > 0 ? `${actions.join("\n")}\n` : "";
+  return (
+    prefix +
+    outputs
+      .map((out) => {
+        const op = out.operand || "_";
+        const preset = out.preset ?? 0;
+        switch (out.kind) {
+          case "OTE":
+            return `${op} := ${expr};`;
+          case "OTL":
+            return `IF ${expr} THEN\n  ${op} := TRUE;\nEND_IF;`;
+          case "OTU":
+            return `IF ${expr} THEN\n  ${op} := FALSE;\nEND_IF;`;
+          case "NEG_COIL":
+            return `${op} := NOT (${expr});`;
+          case "TON":
+            return `${op}(IN := ${expr}, PT := T#${preset}ms);`;
+          case "TOF":
+            return `${op}_TOF(IN := ${expr}, PT := T#${preset}ms); ${op} := ${op}_TOF.Q;`;
+          case "TP":
+            return `${op}_TP(IN := ${expr}, PT := T#${preset}ms); ${op} := ${op}_TP.Q;`;
+          case "TONR":
+            return `${op}_TONR(IN := ${expr}, PT := T#${preset}ms); ${op} := ${op}_TONR.Q;`;
+          case "CTU":
+            return `${op}(CU := ${expr}, PV := ${preset});`;
+          case "CTD": {
+            const ld = out.params?.LD || "FALSE";
+            return `${op}(CD := ${expr}, LD := ${ld}, PV := ${preset});`;
+          }
+          case "CTUD": {
+            const cd = out.params?.CD || "FALSE";
+            const r = out.params?.R || "FALSE";
+            const ld = out.params?.LD || "FALSE";
+            return `IF ${expr} THEN\n  ${op}(CU := TRUE, CD := ${cd}, R := ${r}, LD := ${ld}, PV := ${preset});\nELSE\n  ${op}(CU := FALSE, CD := ${cd}, R := ${r}, LD := ${ld}, PV := ${preset});\nEND_IF;`;
+          }
+          case "SR": {
+            const r = out.params?.R || "FALSE";
+            return `${op}_SR(S1 := ${expr}, R := ${r}); ${op} := ${op}_SR.Q1;`;
+          }
+          case "RS": {
+            const r1 = out.params?.R1 || out.params?.R || "FALSE";
+            return `${op}_RS(S := ${expr}, R1 := ${r1}); ${op} := ${op}_RS.Q1;`;
+          }
+          case "INT_TO_REAL": {
+            const src = out.params?.IN || op;
+            const dst = out.params?.OUT || op;
+            return `IF ${expr} THEN ${dst} := INT_TO_REAL(${src}); END_IF;`;
+          }
+          case "REAL_TO_INT": {
+            const src = out.params?.IN || op;
+            const dst = out.params?.OUT || op;
+            return `IF ${expr} THEN ${dst} := REAL_TO_INT(${src}); END_IF;`;
+          }
+          case "AND": {
+            const dst = out.params?.OUT || op;
+            const in1 = out.params?.IN1 || "_";
+            const in2 = out.params?.IN2 || "_";
+            return `IF ${expr} THEN ${dst} := ${in1} AND ${in2}; END_IF;`;
+          }
+          case "OR": {
+            const dst = out.params?.OUT || op;
+            const in1 = out.params?.IN1 || "_";
+            const in2 = out.params?.IN2 || "_";
+            return `IF ${expr} THEN ${dst} := ${in1} OR ${in2}; END_IF;`;
+          }
+          case "XOR": {
+            const dst = out.params?.OUT || op;
+            const in1 = out.params?.IN1 || "_";
+            const in2 = out.params?.IN2 || "_";
+            return `IF ${expr} THEN ${dst} := ${in1} XOR ${in2}; END_IF;`;
+          }
+          case "NOT": {
+            const dst = out.params?.OUT || op;
+            const in1 = out.params?.IN || out.params?.IN1 || op || "_";
+            return `IF ${expr} THEN ${dst} := NOT ${in1}; END_IF;`;
+          }
+          default:
+            return `${op} := ${expr};`;
         }
-        case "CTUD": {
-          const cd = out.params?.CD || "FALSE";
-          const r = out.params?.R || "FALSE";
-          const ld = out.params?.LD || "FALSE";
-          return `IF ${expr} THEN\n  ${op}(CU := TRUE, CD := ${cd}, R := ${r}, LD := ${ld}, PV := ${preset});\nELSE\n  ${op}(CU := FALSE, CD := ${cd}, R := ${r}, LD := ${ld}, PV := ${preset});\nEND_IF;`;
-        }
-        case "SR": {
-          const r = out.params?.R || "FALSE";
-          return `${op}_SR(S1 := ${expr}, R := ${r}); ${op} := ${op}_SR.Q1;`;
-        }
-        case "RS": {
-          const r1 = out.params?.R1 || out.params?.R || "FALSE";
-          return `${op}_RS(S := ${expr}, R1 := ${r1}); ${op} := ${op}_RS.Q1;`;
-        }
-        case "INT_TO_REAL": {
-          const src = out.params?.IN || op;
-          const dst = out.params?.OUT || op;
-          return `IF ${expr} THEN ${dst} := INT_TO_REAL(${src}); END_IF;`;
-        }
-        case "REAL_TO_INT": {
-          const src = out.params?.IN || op;
-          const dst = out.params?.OUT || op;
-          return `IF ${expr} THEN ${dst} := REAL_TO_INT(${src}); END_IF;`;
-        }
-        case "AND": {
-          const dst = out.params?.OUT || op;
-          const in1 = out.params?.IN1 || "_";
-          const in2 = out.params?.IN2 || "_";
-          return `IF ${expr} THEN ${dst} := ${in1} AND ${in2}; END_IF;`;
-        }
-        case "OR": {
-          const dst = out.params?.OUT || op;
-          const in1 = out.params?.IN1 || "_";
-          const in2 = out.params?.IN2 || "_";
-          return `IF ${expr} THEN ${dst} := ${in1} OR ${in2}; END_IF;`;
-        }
-        case "XOR": {
-          const dst = out.params?.OUT || op;
-          const in1 = out.params?.IN1 || "_";
-          const in2 = out.params?.IN2 || "_";
-          return `IF ${expr} THEN ${dst} := ${in1} XOR ${in2}; END_IF;`;
-        }
-        case "NOT": {
-          const dst = out.params?.OUT || op;
-          const in1 = out.params?.IN || out.params?.IN1 || op || "_";
-          return `IF ${expr} THEN ${dst} := NOT ${in1}; END_IF;`;
-        }
-        default:
-          return `${op} := ${expr};`;
-      }
-    })
-    .join("\n");
+      })
+      .join("\n")
+  );
 };
 
 export const compileProgram = (rungs: LadderRung[], format: "IL" | "ST" = "IL"): string => {

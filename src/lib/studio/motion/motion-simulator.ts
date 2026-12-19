@@ -37,6 +37,8 @@ export class MotionSimulator {
       return false;
     }
 
+    // Alvo fora dos limites de software digitados pelo engenheiro: comando recusado.
+    if (!this.withinLimits(targetPos)) return false;
     const vel = Math.min(velocity || this.axis.maxVelocity, this.axis.maxVelocity);
     this.activeCommand = {
       type: "MOVE_ABS",
@@ -74,11 +76,35 @@ export class MotionSimulator {
     };
   }
 
+  /** Verdadeiro se a posição respeita os limites de software (quando definidos). */
+  public withinLimits(pos: number): boolean {
+    const { minPosition, maxPosition } = this.axis;
+    if (minPosition !== undefined && pos < minPosition) return false;
+    if (maxPosition !== undefined && pos > maxPosition) return false;
+    return true;
+  }
+
+  /** Ao atingir um limite de software o eixo para no limite em ERROR_STOP. */
+  private enforceLimits(): void {
+    const { minPosition, maxPosition } = this.axis;
+    const hitMin = minPosition !== undefined && this.axis.currentPosition < minPosition;
+    const hitMax = maxPosition !== undefined && this.axis.currentPosition > maxPosition;
+    if (!hitMin && !hitMax) return;
+    this.axis.currentPosition = hitMin ? (minPosition as number) : (maxPosition as number);
+    this.axis.currentVelocity = 0;
+    this.axis.state = "ERROR_STOP";
+    this.activeCommand = null;
+  }
+
   /**
    * Integração trapezoidal determinística por ciclo de varredura.
    */
   public update(deltaSec: number): void {
-    if (this.axis.state === "DISABLED" || this.axis.state === "STANDSTILL") {
+    if (
+      this.axis.state === "DISABLED" ||
+      this.axis.state === "STANDSTILL" ||
+      this.axis.state === "ERROR_STOP"
+    ) {
       this.axis.currentVelocity = 0;
       return;
     }
@@ -108,6 +134,7 @@ export class MotionSimulator {
       const vel = this.activeCommand.velocity || this.axis.maxVelocity;
       this.axis.currentVelocity = this.currentDirection * vel;
       this.axis.currentPosition += this.axis.currentVelocity * deltaSec;
+      this.enforceLimits();
     } else if (this.activeCommand.type === "STOP") {
       const dec = this.activeCommand.deceleration || this.axis.maxDeceleration;
       const decStep = dec * deltaSec;

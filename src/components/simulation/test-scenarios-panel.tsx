@@ -1,5 +1,6 @@
 // Painel de cenários de teste — lista, cria, executa e mostra o histórico.
-// Tudo atrás de server functions autenticadas; nada de dados mockados.
+// Projeto salvo: server functions autenticadas. Projeto local de demonstração:
+// executa no navegador com o MESMO motor puro (nada é gravado).
 import { Fragment, useCallback, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { isDemoProject } from "@/lib/use-project-persistence";
@@ -60,13 +61,15 @@ import {
   ArrowCounterClockwise,
 } from "@phosphor-icons/react";
 import { useI18n } from "@/lib/i18n";
+import { runLocalScenario, type LocalScenarioRun } from "@/lib/simulation/local-scenarios";
 
 // ---------------------------------------------------------------------------
 // Tipos (espelham o retorno das server functions)
 // ---------------------------------------------------------------------------
 
 interface RunResult {
-  runId: string;
+  /** Ausente nas execuções locais (não há registro no servidor). */
+  runId?: string;
   passed: boolean;
   failures: string[];
   metrics: {
@@ -378,8 +381,88 @@ function RunResultCard({ result, onClose }: { result: RunResult; onClose: () => 
       )}
 
       <p className="mt-3 font-mono text-[11px] text-muted-foreground">
-        Execução {result.durationMs} ms · registro {result.runId}
+        Execução {result.durationMs} ms ·{" "}
+        {result.runId ? `registro ${result.runId}` : "execução local (não gravada)"}
       </p>
+    </div>
+  );
+}
+
+/** Projeto local: escolhe o roteiro e executa no navegador, sem servidor. */
+function LocalScenarioRunner() {
+  const doc = useDiagramStore((st) => st.doc);
+  const { motors, missingPower } = useMemo(() => scenarioMotorsFromDiagram(doc), [doc]);
+  const [type, setType] = useState<ScenarioType>("normal");
+  const [runs, setRuns] = useState<LocalScenarioRun[]>([]);
+  const [last, setLast] = useState<LocalScenarioRun | null>(null);
+  const preset = buildScenarioPreset(type, motors);
+
+  const run = () => {
+    const r = runLocalScenario(type, motors);
+    if (!r.ok) {
+      toast.error(r.error);
+      return;
+    }
+    setLast(r.run);
+    setRuns((prev) => [r.run, ...prev].slice(0, 20));
+  };
+
+  return (
+    <div className="space-y-3" data-testid="local-scenarios">
+      <p className="text-sm text-muted-foreground">
+        Projeto local de demonstração: o cenário roda no navegador com o mesmo motor do servidor e
+        não é gravado.
+      </p>
+      <div className="flex flex-wrap items-end gap-2">
+        <div className="space-y-1">
+          <Label>Tipo de cenário</Label>
+          <Select value={type} onValueChange={(v) => setType(v as ScenarioType)}>
+            <SelectTrigger className="w-56" data-testid="local-scenario-type">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {Object.entries(TYPE_LABEL).map(([value, label]) => (
+                <SelectItem key={value} value={value}>
+                  {label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <Button
+          onClick={run}
+          disabled={motors.length === 0}
+          className="h-9"
+          data-testid="local-scenario-run"
+        >
+          <Play className="mr-1 h-3.5 w-3.5" /> Executar localmente
+        </Button>
+      </div>
+      <div className="rounded-lg border border-border/50 bg-muted/20 p-3 text-sm">
+        <p className="font-medium">{preset.label}</p>
+        <p className="mt-1 text-muted-foreground">{preset.description}</p>
+        <p className="mt-2 text-[11px] text-muted-foreground" data-testid="scenario-motors">
+          {motors.length > 0
+            ? `Motores do projeto: ${motors.map((m) => `${m.name} (${m.power_kW} kW)`).join(", ")}`
+            : "O unifilar deste projeto ainda não tem motor com potência informada."}
+        </p>
+        {missingPower.length > 0 && (
+          <p className="mt-1 text-[11px] text-amber-600">
+            Sem potência (fora do cenário): {missingPower.join(", ")}
+          </p>
+        )}
+      </div>
+      {last && <RunResultCard result={last} onClose={() => setLast(null)} />}
+      {runs.length > 1 && (
+        <ul className="space-y-1 text-xs text-muted-foreground" data-testid="local-scenario-runs">
+          {runs.map((r) => (
+            <li key={r.id} className="font-mono">
+              {new Date(r.ranAt).toLocaleTimeString("pt-BR")} · {TYPE_LABEL[r.type]} ·{" "}
+              {r.passed ? "aprovado" : "reprovado"} · pico {r.metrics.maxCurrent_A} A
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }
@@ -464,7 +547,7 @@ export function TestScenariosPanel() {
             <Flask className="h-4 w-4" />
             <CardTitle>Cenários de Teste</CardTitle>
           </div>
-          <div className="flex gap-2">
+          <div className={`flex gap-2 ${localProject ? "hidden" : ""}`}>
             <Button variant="outline" size="sm" onClick={() => refetch()}>
               <ArrowCounterClockwise className="mr-1 h-3.5 w-3.5" /> Atualizar
             </Button>
@@ -481,10 +564,7 @@ export function TestScenariosPanel() {
 
       <CardContent className="space-y-4">
         {localProject ? (
-          <p className="py-6 text-sm text-muted-foreground">
-            Projeto local de demonstração: cenários são gravados no servidor e exigem um projeto
-            salvo na sua conta.
-          </p>
+          <LocalScenarioRunner />
         ) : isError ? (
           <div className="py-6 text-sm text-destructive">
             Não foi possível carregar os cenários: {(error as Error).message}{" "}
